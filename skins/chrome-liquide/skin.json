@@ -1,0 +1,10 @@
+{
+  "id": "chrome-liquide",
+  "nom": "Chrome liquide",
+  "description": "Métal poli aux formes organiques, écran de verre bleu, orbe de lecture lumineux.",
+  "auteur": "Tchangy Studio",
+  "version": "1.0.0",
+  "polices": ["https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&display=swap"],
+  "css": "skin.css",
+  "apercu": null
+}

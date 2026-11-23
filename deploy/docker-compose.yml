@@ -1,0 +1,55 @@
+# Baladeur — pile complète
+#   navidrome : serveur de musique (API Subsonic), lit la bibliothèque du NAS
+#   baladeur  : l'interface web (PWA) avec ses skins ; relaie /rest et /share
+#               vers Navidrome pour tout servir depuis la même adresse
+#   beets     : rangement et étiquetage de la bibliothèque (lancé à la demande)
+#
+# Démarrage : cp .env.example .env && docker compose up -d
+services:
+  navidrome:
+    image: deluan/navidrome:latest
+    container_name: navidrome
+    restart: unless-stopped
+    user: "${PUID}:${PGID}"
+    ports:
+      - "4533:4533"
+    environment:
+      ND_MUSICFOLDER: /music
+      ND_SCANSCHEDULE: "@every 15m"
+      ND_LOGLEVEL: info
+      ND_ENABLESHARING: "true"
+      ND_DEFAULTLANGUAGE: fr
+    volumes:
+      - navidrome-data:/data
+      - "${MUSIQUE_DIR}:/music:ro"
+
+  baladeur:
+    image: nginx:alpine
+    container_name: baladeur
+    restart: unless-stopped
+    ports:
+      - "8090:80"
+    volumes:
+      - ../app:/usr/share/nginx/html:ro
+      - ../skins:/usr/share/nginx/html/skins:ro
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - navidrome
+
+  beets:
+    image: lscr.io/linuxserver/beets:latest
+    container_name: beets
+    profiles: ["outils"]
+    environment:
+      PUID: "${PUID}"
+      PGID: "${PGID}"
+      TZ: Europe/Paris
+    volumes:
+      - ../beets/config.yaml:/config/config.yaml:ro
+      - beets-data:/config/data
+      - "${MUSIQUE_DIR}:/music"
+      - "${A_IMPORTER_DIR}:/downloads"
+
+volumes:
+  navidrome-data:
+  beets-data:

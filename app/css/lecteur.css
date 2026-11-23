@@ -1,0 +1,44 @@
+/* Structure du lecteur. Les skins ne changent que des variables et,
+   au besoin, ajoutent leur propre CSS limité à .lecteur[data-skin="…"]. */
+.lecteur {
+  --l-fond: #2A2B33; --l-bord-clair: #5C5E6B; --l-bord-sombre: #121318; --l-rayon: 6px;
+  --l-titre: #F2C14E; --l-police-titre: 'VT323', monospace;
+  --lcd-fond: #050806; --lcd-texte: #3BFF6B; --lcd-police: 'VT323', monospace; --lcd-lueur: 0 0 6px #3BFF6B80; --lcd-rayon: 0;
+  --spectre-bas: #3BFF6B; --spectre-milieu: #F2C14E; --spectre-haut: #FF5C3A;
+  --b-fond: #C9C6D6; --b-texte: #17161A; --b-rayon: 0; --b-bord: 2px outset #E8E6EF; --b-principal: #C9C6D6;
+  --file-fond: #050806; --file-texte: #3BFF6B; --file-actif-fond: #1F3FA8; --file-actif-texte: #FFFFFF;
+
+  background: var(--l-fond); border: 2px solid; border-color: var(--l-bord-clair) var(--l-bord-sombre) var(--l-bord-sombre) var(--l-bord-clair);
+  border-radius: var(--l-rayon); padding: 10px; display: flex; flex-direction: column; gap: 10px;
+  max-width: 440px; width: 100%; margin: 0 auto; position: relative; overflow: hidden;
+}
+.lecteur-titre { display: flex; align-items: center; gap: 8px; font: 18px var(--l-police-titre); letter-spacing: .15em; color: var(--l-titre); }
+.lecteur-titre.petit { font-size: 15px; }
+.lecteur-titre span { flex-grow: 1; }
+.voyant { width: 10px; height: 10px; border-radius: 50%; background: var(--l-bord-clair); }
+.lecteur.en-lecture .voyant { background: var(--lcd-texte); box-shadow: 0 0 8px var(--lcd-texte); }
+
+.lcd { background: var(--lcd-fond); border-radius: var(--lcd-rayon); padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; color: var(--lcd-texte); font-family: var(--lcd-police); text-shadow: var(--lcd-lueur); border: 2px solid; border-color: var(--l-bord-sombre) var(--l-bord-clair) var(--l-bord-clair) var(--l-bord-sombre); }
+.lcd-haut { display: flex; justify-content: space-between; align-items: flex-end; }
+.lcd-temps { font-size: 44px; line-height: .9; }
+.lcd-infos { font-size: 14px; text-align: right; }
+.lcd-defile { overflow: hidden; white-space: nowrap; font-size: 18px; }
+.lcd-defile span { display: inline-block; padding-left: 100%; animation: defile 14s linear infinite; }
+@keyframes defile { to { transform: translateX(-100%); } }
+.spectre { width: 100%; height: 60px; display: block; }
+
+.progression, .volume input { width: 100%; accent-color: var(--lcd-texte); }
+.volume { display: flex; align-items: center; gap: 8px; font: 15px var(--lcd-police); color: var(--l-titre); }
+
+.commandes { display: flex; align-items: center; gap: 6px; }
+.commandes button { width: 48px; height: 48px; display: grid; place-items: center; background: var(--b-fond); color: var(--b-texte); border: var(--b-bord); border-radius: var(--b-rayon); padding: 0; }
+.commandes button svg { fill: currentColor; stroke: none; width: 20px; height: 20px; }
+.commandes .principal { background: var(--b-principal); }
+.commandes .bascule { margin-left: auto; width: auto; padding: 0 10px; font: 16px var(--lcd-police); }
+.commandes .bascule[aria-pressed="true"] { color: var(--lcd-texte); background: var(--lcd-fond); }
+
+.file ol { list-style: none; margin: 6px 0; padding: 4px 0; background: var(--file-fond); max-height: 260px; overflow-y: auto; font: 18px/1.3 var(--lcd-police); }
+.file li button { width: 100%; display: flex; justify-content: space-between; gap: 8px; padding: 2px 8px; background: none; border: none; color: var(--file-texte); text-align: left; font: inherit; }
+.file li.actif button { background: var(--file-actif-fond); color: var(--file-actif-texte); }
+.file-actions { display: flex; gap: 6px; }
+.file-actions button { height: 32px; padding: 0 10px; background: var(--b-fond); color: var(--b-texte); border: var(--b-bord); border-radius: var(--b-rayon); font: 15px var(--lcd-police); }

@@ -1,0 +1,6 @@
+deploy/.env
+app/rapport-qualite.json
+app/skins
+__pycache__/
+*.pyc
+.DS_Store

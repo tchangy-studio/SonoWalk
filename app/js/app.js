@@ -1,0 +1,434 @@
+// Baladeur — appli principale
+import { Subsonic, creerJeton } from './subsonic.js';
+
+const $ = (sel) => document.querySelector(sel);
+const CLE_PROFILS = 'baladeur.profils';
+const COULEURS = ['#FF8A3D', '#F2C14E', '#7FD1B9', '#4FB3FF', '#FF8FB1', '#B8E05A', '#C9C3B8'];
+const ICONE_LUNE = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>';
+const ICONE_SOLEIL = '<svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
+const ICONE_LECTURE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"/></svg>';
+const ICONE_PAUSE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg>';
+
+const etat = {
+  profils: [],
+  profil: null,
+  api: null,
+  skins: [],
+  file: [],
+  index: -1,
+  aleatoire: false,
+  historique: [],
+  tri: 'newest',
+};
+
+// ---------- Stockage des profils ----------
+function chargerProfils() {
+  try { etat.profils = JSON.parse(localStorage.getItem(CLE_PROFILS)) || []; }
+  catch { etat.profils = []; }
+}
+function sauverProfils() {
+  try { localStorage.setItem(CLE_PROFILS, JSON.stringify(etat.profils)); } catch { /* navigation privée */ }
+}
+function majProfil(champs) {
+  Object.assign(etat.profil, champs);
+  sauverProfils();
+}
+
+// ---------- Navigation ----------
+function afficher(nom, { pousser = true } = {}) {
+  const actuel = document.querySelector('.ecran:not([hidden])');
+  if (pousser && actuel && actuel.id !== `ecran-${nom}`) etat.historique.push(actuel.id.replace('ecran-', ''));
+  document.querySelectorAll('.ecran').forEach((e) => { e.hidden = e.id !== `ecran-${nom}`; });
+  const connecte = nom !== 'profils';
+  $('#onglets').hidden = !connecte;
+  $('#mini-lecteur').hidden = !connecte || nom === 'lecteur' || etat.index < 0;
+  document.querySelectorAll('#onglets button').forEach((b) => b.classList.toggle('actif', b.dataset.ecran === nom));
+  window.scrollTo(0, 0);
+  if (nom === 'skins') afficherSkins();
+  if (nom === 'upgrade') afficherUpgrade();
+}
+function retour() { afficher(etat.historique.pop() || 'biblio', { pousser: false }); }
+
+// ---------- Thème ----------
+function appliquerTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  document.querySelector('meta[name="theme-color"]').content = theme === 'sombre' ? '#111114' : '#F6F3EE';
+  document.querySelectorAll('[data-action="theme"]').forEach((b) => {
+    b.innerHTML = theme === 'sombre' ? ICONE_SOLEIL : ICONE_LUNE;
+    b.setAttribute('aria-label', theme === 'sombre' ? 'Passer en thème clair' : 'Passer en thème sombre');
+  });
+}
+function basculerTheme() {
+  const theme = document.documentElement.dataset.theme === 'sombre' ? 'clair' : 'sombre';
+  appliquerTheme(theme);
+  if (etat.profil) majProfil({ theme });
+}
+
+// ---------- Skins ----------
+async function chargerSkins() {
+  try {
+    const ids = await (await fetch('skins/index.json')).json();
+    etat.skins = (await Promise.all(ids.map(async (id) => {
+      try { return await (await fetch(`skins/${id}/skin.json`)).json(); } catch { return null; }
+    }))).filter(Boolean);
+  } catch { etat.skins = []; }
+}
+function appliquerSkin(id) {
+  const skin = etat.skins.find((s) => s.id === id) || etat.skins[0];
+  if (!skin) return;
+  $('#lecteur').dataset.skin = skin.id;
+  $('#nom-skin').textContent = `Skin : ${skin.nom}`;
+  (skin.polices || []).forEach((url) => {
+    if (!document.querySelector(`link[href="${url}"]`)) {
+      const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = url; document.head.append(l);
+    }
+  });
+  $('#css-skin').href = skin.css ? `skins/${skin.id}/${skin.css}` : '';
+}
+function afficherSkins() {
+  const grille = $('#grille-skins');
+  grille.replaceChildren(...etat.skins.map((s) => {
+    const b = document.createElement('button');
+    b.className = 'carte-skin';
+    b.setAttribute('aria-pressed', String(s.id === (etat.profil.skin || 'retro-99')));
+    b.innerHTML = `${s.apercu ? `<img src="skins/${s.id}/${s.apercu}" alt="">` : ''}<b></b><small></small>`;
+    b.querySelector('b').textContent = s.nom;
+    b.querySelector('small').textContent = `${s.description} — ${s.auteur}`;
+    b.onclick = () => { majProfil({ skin: s.id }); appliquerSkin(s.id); afficherSkins(); toast(`Skin « ${s.nom} » appliqué`); };
+    return b;
+  }));
+}
+
+// ---------- Profils ----------
+function afficherProfils() {
+  const liste = $('#liste-profils');
+  liste.replaceChildren(...etat.profils.map((p) => {
+    const b = document.createElement('button');
+    b.className = 'profil';
+    b.innerHTML = '<span></span><b></b>';
+    b.querySelector('span').style.background = p.couleur;
+    b.querySelector('span').textContent = p.nom.charAt(0).toUpperCase();
+    b.querySelector('b').textContent = p.nom;
+    b.onclick = () => ouvrirProfil(p);
+    return b;
+  }));
+  $('.ajout-profil').open = etat.profils.length === 0;
+}
+async function ouvrirProfil(p) {
+  etat.profil = p;
+  etat.api = new Subsonic(p);
+  appliquerTheme(p.theme || 'clair');
+  appliquerSkin(p.skin || 'retro-99');
+  const av = $('#avatar');
+  av.textContent = p.nom.charAt(0).toUpperCase();
+  av.style.background = p.couleur;
+  etat.historique = [];
+  afficher('biblio');
+  chargerAlbums();
+}
+async function ajouterProfil(ev) {
+  ev.preventDefault();
+  const f = new FormData(ev.target);
+  const { t, s } = creerJeton(f.get('motdepasse'));
+  const profil = {
+    id: crypto.randomUUID(),
+    nom: f.get('nom').trim(),
+    serveur: f.get('serveur').trim(),
+    utilisateur: f.get('utilisateur').trim(),
+    t, s,
+    couleur: COULEURS[etat.profils.length % COULEURS.length],
+    theme: 'clair',
+    skin: 'retro-99',
+  };
+  $('#erreur-profil').textContent = '';
+  try {
+    await new Subsonic(profil).ping();
+  } catch (e) {
+    $('#erreur-profil').textContent = `Connexion impossible : ${e.message}`;
+    return;
+  }
+  etat.profils.push(profil);
+  sauverProfils();
+  ev.target.reset();
+  afficherProfils();
+  ouvrirProfil(profil);
+}
+
+// ---------- Bibliothèque ----------
+function carteAlbum(a) {
+  const b = document.createElement('button');
+  b.className = 'album';
+  b.innerHTML = '<img alt="" loading="lazy"><b></b><small></small>';
+  b.querySelector('img').src = etat.api.pochette(a.coverArt, 300);
+  b.querySelector('b').textContent = a.name;
+  b.querySelector('small').textContent = a.artist || '';
+  b.onclick = () => ouvrirAlbum(a.id);
+  return b;
+}
+async function chargerAlbums() {
+  const grille = $('#grille-albums');
+  $('#etat-biblio').textContent = 'Chargement…';
+  try {
+    const albums = await etat.api.albums(etat.tri, 60);
+    grille.replaceChildren(...albums.map(carteAlbum));
+    $('#etat-biblio').textContent = albums.length ? '' : 'Aucun album pour l’instant.';
+  } catch (e) {
+    $('#etat-biblio').textContent = `Erreur : ${e.message}`;
+  }
+}
+let minuterieRecherche;
+function rechercher(texte) {
+  clearTimeout(minuterieRecherche);
+  minuterieRecherche = setTimeout(async () => {
+    if (!texte.trim()) return chargerAlbums();
+    const r = await etat.api.recherche(texte).catch(() => ({}));
+    $('#grille-albums').replaceChildren(...(r.album || []).map(carteAlbum));
+    $('#etat-biblio').textContent = (r.album || []).length ? '' : 'Rien trouvé.';
+  }, 300);
+}
+async function ouvrirAlbum(id) {
+  const a = await etat.api.album(id);
+  const zone = $('#detail-album');
+  zone.innerHTML = `<div class="detail"><img alt=""><h1></h1><p class="discret"></p>
+    <button class="bouton" id="tout-lire">Tout lire</button><ol class="pistes"></ol></div>`;
+  zone.querySelector('img').src = etat.api.pochette(a.coverArt, 600);
+  zone.querySelector('h1').textContent = a.name;
+  zone.querySelector('p').textContent = [a.artist, a.year].filter(Boolean).join(' · ');
+  const titres = a.song || [];
+  zone.querySelector('#tout-lire').onclick = () => lireFile(titres, 0);
+  zone.querySelector('.pistes').replaceChildren(...titres.map((t, i) => {
+    const li = document.createElement('li');
+    li.innerHTML = '<button><span></span><small></small></button>';
+    li.querySelector('span').textContent = `${t.track ? `${t.track}. ` : ''}${t.title}`;
+    li.querySelector('small').textContent = duree(t.duration);
+    li.querySelector('button').onclick = () => lireFile(titres, i);
+    return li;
+  }));
+  afficher('album');
+}
+async function lancerMix(type) {
+  let titres = [];
+  if (type === 'aleatoire') titres = await etat.api.aleatoire(40);
+  else {
+    const albums = await etat.api.albums(type === 'frequent' ? 'frequent' : 'newest', 8);
+    const detail = await Promise.all(albums.map((a) => etat.api.album(a.id)));
+    titres = detail.flatMap((a) => a.song || []).sort(() => Math.random() - 0.5).slice(0, 40);
+  }
+  if (titres.length) lireFile(titres, 0);
+}
+
+// ---------- Lecture ----------
+const audio = $('#audio');
+let analyseur;
+function lireFile(titres, index) {
+  etat.file = titres.slice();
+  lireIndex(index);
+  afficher('lecteur');
+}
+function lireIndex(i) {
+  if (i < 0 || i >= etat.file.length) return;
+  etat.index = i;
+  const t = etat.file[i];
+  audio.src = etat.api.flux(t.id);
+  audio.play().catch(() => {});
+  demarrerSpectre();
+  $('#titre-defile').textContent = `${i + 1}. ${t.artist} – ${t.title} (${duree(t.duration)}) ***`;
+  const infos = [t.suffix?.toUpperCase(), t.bitRate ? `${t.bitRate} kbps` : null, t.samplingRate ? `${Math.round(t.samplingRate / 1000)} kHz` : null];
+  $('#infos-audio').textContent = infos.filter(Boolean).join(' · ') || '—';
+  $('#mini-titre').textContent = t.title;
+  $('#mini-artiste').textContent = t.artist || '';
+  $('#mini-pochette').src = etat.api.pochette(t.coverArt, 100);
+  afficherFile();
+  if ('mediaSession' in navigator) {
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: t.title, artist: t.artist, album: t.album,
+      artwork: [{ src: etat.api.pochette(t.coverArt, 512), sizes: '512x512' }],
+    });
+  }
+}
+function suivant() {
+  if (etat.aleatoire) return lireIndex(Math.floor(Math.random() * etat.file.length));
+  if (etat.index + 1 < etat.file.length) lireIndex(etat.index + 1);
+}
+function precedent() {
+  if (audio.currentTime > 3) { audio.currentTime = 0; return; }
+  lireIndex(Math.max(0, etat.index - 1));
+}
+function basculerLecture() {
+  if (etat.index < 0) return;
+  if (audio.paused) audio.play(); else audio.pause();
+}
+function afficherFile() {
+  $('#file-attente').replaceChildren(...etat.file.map((t, i) => {
+    const li = document.createElement('li');
+    li.className = i === etat.index ? 'actif' : '';
+    li.innerHTML = '<button><span></span><span></span></button>';
+    const [a, b] = li.querySelectorAll('span');
+    a.textContent = `${i + 1}. ${t.artist} – ${t.title}`;
+    b.textContent = duree(t.duration);
+    li.querySelector('button').onclick = () => lireIndex(i);
+    return li;
+  }));
+}
+function duree(s) {
+  if (!s && s !== 0) return '';
+  s = Math.floor(s);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+// Spectre : Web Audio si le serveur autorise CORS, sinon animation simulée
+function demarrerSpectre() {
+  if (analyseur !== undefined) return;
+  try {
+    const ctx = new AudioContext();
+    const source = ctx.createMediaElementSource(audio);
+    analyseur = ctx.createAnalyser();
+    analyseur.fftSize = 64;
+    source.connect(analyseur).connect(ctx.destination);
+    audio.addEventListener('play', () => ctx.resume());
+  } catch { analyseur = null; }
+  requestAnimationFrame(dessinerSpectre);
+}
+function dessinerSpectre() {
+  const canvas = $('#spectre');
+  const c = canvas.getContext('2d');
+  const style = getComputedStyle($('#lecteur'));
+  const w = canvas.width, h = canvas.height, nb = 20;
+  const valeurs = new Uint8Array(32);
+  if (analyseur && !audio.paused) analyseur.getByteFrequencyData(valeurs);
+  else if (!audio.paused) for (let i = 0; i < 32; i++) valeurs[i] = 120 + 120 * Math.abs(Math.sin(Date.now() / 300 + i));
+  c.clearRect(0, 0, w, h);
+  const grad = c.createLinearGradient(0, h, 0, 0);
+  grad.addColorStop(0, style.getPropertyValue('--spectre-bas').trim() || '#3BFF6B');
+  grad.addColorStop(0.6, style.getPropertyValue('--spectre-milieu').trim() || '#F2C14E');
+  grad.addColorStop(1, style.getPropertyValue('--spectre-haut').trim() || '#FF5C3A');
+  c.fillStyle = grad;
+  const larg = w / nb;
+  for (let i = 0; i < nb; i++) {
+    const v = valeurs[Math.floor(i * 30 / nb)] / 255;
+    const hb = Math.max(2, v * h);
+    c.fillRect(i * larg + 1, h - hb, larg - 2, hb);
+  }
+  requestAnimationFrame(dessinerSpectre);
+}
+
+audio.addEventListener('timeupdate', () => {
+  const t = Math.floor(audio.currentTime);
+  $('#temps').textContent = `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
+  if (audio.duration) $('#progression').value = Math.round((audio.currentTime / audio.duration) * 1000);
+});
+audio.addEventListener('play', () => {
+  $('#lecteur').classList.add('en-lecture');
+  $('#bouton-lecture').innerHTML = ICONE_PAUSE;
+  $('#bouton-lecture').setAttribute('aria-label', 'Pause');
+});
+audio.addEventListener('pause', () => {
+  $('#lecteur').classList.remove('en-lecture');
+  $('#bouton-lecture').innerHTML = ICONE_LECTURE;
+  $('#bouton-lecture').setAttribute('aria-label', 'Lecture');
+});
+audio.addEventListener('ended', () => {
+  const t = etat.file[etat.index];
+  if (t) etat.api.scrobbler(t.id);
+  suivant();
+});
+
+// ---------- Playlists & partage ----------
+async function sauverPlaylist() {
+  if (!etat.file.length) return;
+  const nom = prompt('Nom de la playlist ?', `Mix du ${new Date().toLocaleDateString('fr-FR')}`);
+  if (!nom) return;
+  await etat.api.creerPlaylist(nom, etat.file.map((t) => t.id));
+  toast('Playlist enregistrée');
+}
+async function partager() {
+  const t = etat.file[etat.index];
+  if (!t) return;
+  try {
+    const url = await etat.api.partager(t.albumId || t.id, `${t.artist} – ${t.album}`);
+    if (!url) throw new Error('lien vide');
+    if (navigator.share) await navigator.share({ title: t.album, url });
+    else { await navigator.clipboard.writeText(url); toast('Lien copié'); }
+  } catch {
+    toast('Partage impossible (activer le partage dans Navidrome)');
+  }
+}
+
+// ---------- À upgrader ----------
+async function afficherUpgrade() {
+  const zone = $('#contenu-upgrade');
+  zone.innerHTML = '<p class="discret">Chargement du rapport…</p>';
+  try {
+    const rapport = await (await fetch('rapport-qualite.json', { cache: 'no-store' })).json();
+    const albums = rapport.albums.filter((a) => ['perte_basse', 'faux_sans_perte'].includes(a.categorie));
+    const entete = document.createElement('p');
+    entete.className = 'discret';
+    entete.textContent = `${albums.length} albums à remplacer`;
+    zone.replaceChildren(entete, ...albums.map((a) => {
+      const d = document.createElement('div');
+      d.className = 'ligne-upgrade';
+      d.innerHTML = '<span><b></b><br><small class="discret"></small></span><span class="badge"></span>';
+      d.querySelector('b').textContent = a.dossier;
+      d.querySelector('small').textContent = a.raisons.join(', ');
+      d.querySelector('.badge').textContent = a.categorie === 'faux_sans_perte' ? 'Faux FLAC'
+        : (a.pire_debit_kbps ? `${a.pire_debit_kbps} kbps` : 'Avec perte');
+      return d;
+    }));
+  } catch {
+    zone.innerHTML = '<p class="discret">Pas encore de rapport. Lance <code>tools/qualite/analyse_qualite.py --spectre --json app/rapport-qualite.json</code> sur ta bibliothèque.</p>';
+  }
+}
+
+// ---------- Divers ----------
+let minuterieToast;
+function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg; t.hidden = false;
+  clearTimeout(minuterieToast);
+  minuterieToast = setTimeout(() => { t.hidden = true; }, 2500);
+}
+
+document.addEventListener('click', (ev) => {
+  const el = ev.target.closest('[data-action], [data-ecran], [data-mix], [data-tri]');
+  if (!el) return;
+  if (el.dataset.ecran) return afficher(el.dataset.ecran);
+  if (el.dataset.mix) return lancerMix(el.dataset.mix);
+  if (el.dataset.tri) {
+    etat.tri = el.dataset.tri;
+    document.querySelectorAll('[data-tri]').forEach((b) => b.classList.toggle('actif', b === el));
+    return chargerAlbums();
+  }
+  const actions = {
+    theme: basculerTheme,
+    profils: () => { audio.pause(); etat.profil = null; afficherProfils(); afficher('profils', { pousser: false }); },
+    retour,
+    lecteur: () => afficher('lecteur'),
+    skins: () => afficher('skins'),
+    lecture: basculerLecture,
+    suivant,
+    precedent,
+    aleatoire: () => { etat.aleatoire = !etat.aleatoire; el.setAttribute('aria-pressed', String(etat.aleatoire)); },
+    'sauver-playlist': sauverPlaylist,
+    partager,
+  };
+  actions[el.dataset.action]?.();
+});
+$('#form-profil').addEventListener('submit', ajouterProfil);
+$('#recherche').addEventListener('input', (e) => rechercher(e.target.value));
+$('#progression').addEventListener('input', (e) => {
+  if (audio.duration) audio.currentTime = (e.target.value / 1000) * audio.duration;
+});
+$('#volume').addEventListener('input', (e) => { audio.volume = e.target.value / 100; });
+if ('mediaSession' in navigator) {
+  navigator.mediaSession.setActionHandler('nexttrack', suivant);
+  navigator.mediaSession.setActionHandler('previoustrack', precedent);
+}
+
+// ---------- Démarrage ----------
+chargerProfils();
+$('#champ-serveur').value = location.origin;
+appliquerTheme('clair');
+await chargerSkins();
+appliquerSkin('retro-99');
+afficherProfils();
+afficher('profils', { pousser: false });

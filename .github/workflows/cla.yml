@@ -1,0 +1,37 @@
+# Vérifie que chaque contributeur a accepté le CLA avant fusion.
+# Les signatures sont stockées dans .github/cla/signatures.json (branche main).
+name: Accord de contribution
+
+on:
+  issue_comment:
+    types: [created]
+  pull_request_target:
+    types: [opened, closed, synchronize]
+
+permissions:
+  actions: write
+  contents: write
+  pull-requests: write
+  statuses: write
+
+jobs:
+  cla:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Vérification du CLA
+        if: (github.event.comment.body == 'J''ai lu l''accord de contribution (CLA) et j''en accepte les termes.' || github.event.comment.body == 'recheck') || github.event_name == 'pull_request_target'
+        uses: contributor-assistant/github-action@v2.6.1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          path-to-signatures: '.github/cla/signatures.json'
+          path-to-document: 'https://github.com/${{ github.repository }}/blob/main/CLA.md'
+          branch: 'main'
+          allowlist: tchangy,bot*
+          custom-pr-sign-comment: "J'ai lu l'accord de contribution (CLA) et j'en accepte les termes."
+          custom-notsigned-prcomment: |
+            Merci pour ta contribution ! 🙏
+            Avant de pouvoir la fusionner, il faut accepter l'[accord de contribution](https://github.com/${{ github.repository }}/blob/main/CLA.md) :
+            tu y **cèdes tes droits** sur ce que tu envoies à Tchangy Studio.
+            Pour l'accepter, réponds avec exactement ce commentaire :
+          custom-allsigned-prcomment: 'Tous les contributeurs ont accepté le CLA. ✅'

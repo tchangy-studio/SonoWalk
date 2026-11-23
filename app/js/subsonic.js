@@ -1,0 +1,111 @@
+// Client minimal de l'API Subsonic (Navidrome et tout serveur compatible).
+// Authentification par jeton : t = md5(motdepasse + sel), s = sel.
+// Le mot de passe n'est jamais stocké : seuls le jeton et le sel le sont.
+
+const CLIENT = 'baladeur';
+const VERSION_API = '1.16.1';
+
+export function creerJeton(motDePasse) {
+  const sel = Array.from(crypto.getRandomValues(new Uint8Array(8)))
+    .map((o) => o.toString(16).padStart(2, '0')).join('');
+  return { t: md5(motDePasse + sel), s: sel };
+}
+
+export class Subsonic {
+  constructor({ serveur, utilisateur, t, s }) {
+    this.serveur = serveur.replace(/\/+$/, '');
+    this.auth = { u: utilisateur, t, s, v: VERSION_API, c: CLIENT, f: 'json' };
+  }
+
+  url(methode, params = {}) {
+    const q = new URLSearchParams({ ...this.auth, ...params });
+    return `${this.serveur}/rest/${methode}?${q}`;
+  }
+
+  async appel(methode, params = {}) {
+    const rep = await fetch(this.url(methode, params));
+    if (!rep.ok) throw new Error(`Serveur injoignable (${rep.status})`);
+    const corps = (await rep.json())['subsonic-response'];
+    if (!corps || corps.status !== 'ok') {
+      throw new Error(corps?.error?.message || 'Réponse invalide du serveur');
+    }
+    return corps;
+  }
+
+  ping() { return this.appel('ping'); }
+
+  async albums(type = 'newest', taille = 60, decalage = 0) {
+    const r = await this.appel('getAlbumList2', { type, size: taille, offset: decalage });
+    return r.albumList2?.album || [];
+  }
+
+  async album(id) {
+    const r = await this.appel('getAlbum', { id });
+    return r.album;
+  }
+
+  async aleatoire(taille = 30) {
+    const r = await this.appel('getRandomSongs', { size: taille });
+    return r.randomSongs?.song || [];
+  }
+
+  async recherche(texte) {
+    const r = await this.appel('search3', { query: texte, albumCount: 30, songCount: 30, artistCount: 10 });
+    return r.searchResult3 || {};
+  }
+
+  async playlists() {
+    const r = await this.appel('getPlaylists');
+    return r.playlists?.playlist || [];
+  }
+
+  async creerPlaylist(nom, idsTitres) {
+    const q = new URLSearchParams({ ...this.auth, name: nom });
+    idsTitres.forEach((id) => q.append('songId', id));
+    const rep = await fetch(`${this.serveur}/rest/createPlaylist?${q}`);
+    return (await rep.json())['subsonic-response'];
+  }
+
+  async partager(id, description = '') {
+    const r = await this.appel('createShare', { id, description });
+    return r.shares?.share?.[0]?.url;
+  }
+
+  scrobbler(id) { return this.appel('scrobble', { id, submission: true }).catch(() => {}); }
+
+  pochette(id, taille = 400) { return id ? this.url('getCoverArt', { id, size: taille }) : ''; }
+
+  flux(id) { return this.url('stream', { id }); }
+}
+
+// --- MD5 (domaine public, d'après l'algorithme RFC 1321) -------------------
+function md5(texte) {
+  const octets = new TextEncoder().encode(texte);
+  const n = (((octets.length + 8) >>> 6) + 1) * 16;
+  const m = new Array(n).fill(0);
+  for (let i = 0; i < octets.length; i++) m[i >> 2] |= octets[i] << ((i % 4) * 8);
+  m[octets.length >> 2] |= 0x80 << ((octets.length % 4) * 8);
+  m[n - 2] = octets.length * 8;
+  const S = [7, 12, 17, 22, 5, 9, 14, 20, 4, 11, 16, 23, 6, 10, 15, 21];
+  const K = Array.from({ length: 64 }, (_, i) => Math.floor(Math.abs(Math.sin(i + 1)) * 2 ** 32) | 0);
+  let [a0, b0, c0, d0] = [0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476];
+  const rotl = (x, c) => (x << c) | (x >>> (32 - c));
+  for (let bloc = 0; bloc < n; bloc += 16) {
+    let [a, b, c, d] = [a0, b0, c0, d0];
+    for (let i = 0; i < 64; i++) {
+      let f, g;
+      if (i < 16) { f = (b & c) | (~b & d); g = i; }
+      else if (i < 32) { f = (d & b) | (~d & c); g = (5 * i + 1) % 16; }
+      else if (i < 48) { f = b ^ c ^ d; g = (3 * i + 5) % 16; }
+      else { f = c ^ (b | ~d); g = (7 * i) % 16; }
+      const tmp = d; d = c; c = b;
+      b = (b + rotl((a + f + K[i] + m[bloc + g]) | 0, S[(i >> 4) * 4 + (i % 4)])) | 0;
+      a = tmp;
+    }
+    a0 = (a0 + a) | 0; b0 = (b0 + b) | 0; c0 = (c0 + c) | 0; d0 = (d0 + d) | 0;
+  }
+  return [a0, b0, c0, d0].map((x) => Array.from({ length: 4 }, (_, i) =>
+    ((x >>> (i * 8)) & 0xff).toString(16).padStart(2, '0')).join('')).join('');
+}
+
+export { md5 };

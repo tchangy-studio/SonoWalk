@@ -1,0 +1,11 @@
+{
+  "name": "Baladeur",
+  "short_name": "Baladeur",
+  "description": "Ta musique du NAS, avec des skins comme à l'époque.",
+  "lang": "fr",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#F6F3EE",
+  "theme_color": "#F6F3EE",
+  "icons": [{ "src": "icone.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="fr" data-theme="clair">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#F6F3EE">
+<title>Baladeur</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icone.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/lecteur.css">
+<link rel="stylesheet" id="css-skin" href="">
+<script type="module" src="js/app.js"></script>
+</head>
+<body>
+
+<!-- 1. Choix du profil -->
+<main id="ecran-profils" class="ecran" hidden>
+  <header class="entete">
+    <div class="marque"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="8" cy="12" r="2"/><circle cx="16" cy="12" r="2"/><path d="M10 12h4"/></svg>Baladeur</div>
+    <button class="bouton-icone" data-action="theme" aria-label="Changer de thème"></button>
+  </header>
+  <h1>Qui écoute ?</h1>
+  <p class="discret">Chaque profil garde ses playlists, son thème et son skin.</p>
+  <div id="liste-profils" class="grille-profils"></div>
+  <details class="ajout-profil">
+    <summary class="bouton secondaire">Ajouter un profil</summary>
+    <form id="form-profil">
+      <label>Prénom<input name="nom" required autocomplete="off"></label>
+      <label>Serveur<input name="serveur" type="url" id="champ-serveur" required></label>
+      <label>Utilisateur Navidrome<input name="utilisateur" required autocomplete="username"></label>
+      <label>Mot de passe<input name="motdepasse" type="password" required autocomplete="current-password"></label>
+      <button class="bouton" type="submit">Se connecter</button>
+      <p id="erreur-profil" class="erreur" role="alert"></p>
+    </form>
+  </details>
+</main>
+
+<!-- 2. Bibliothèque -->
+<main id="ecran-biblio" class="ecran" hidden>
+  <header class="entete">
+    <h1>Bibliothèque</h1>
+    <button class="bouton-icone" data-action="theme" aria-label="Changer de thème"></button>
+    <button id="avatar" class="avatar" data-action="profils" aria-label="Changer de profil"></button>
+  </header>
+  <label class="recherche">
+    <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+    <input id="recherche" type="search" placeholder="Artiste, album, titre…">
+  </label>
+  <section>
+    <h2>Tes mixes du jour</h2>
+    <div class="mixes">
+      <button class="mix" data-mix="aleatoire" style="--c:#FF8A3D"><small>Mix</small>Redécouvertes</button>
+      <button class="mix" data-mix="frequent" style="--c:#7FD1B9"><small>Toi</small>Tes classiques</button>
+      <button class="mix" data-mix="recent" style="--c:#F2C14E"><small>Nouveau</small>Derniers ajouts</button>
+    </div>
+  </section>
+  <nav class="filtres" aria-label="Tri">
+    <button class="puce actif" data-tri="newest">Récents</button>
+    <button class="puce" data-tri="alphabeticalByName">A → Z</button>
+    <button class="puce" data-tri="frequent">Les plus écoutés</button>
+    <button class="puce" data-tri="starred">Favoris</button>
+  </nav>
+  <div id="grille-albums" class="grille-albums"></div>
+  <p id="etat-biblio" class="discret"></p>
+</main>
+
+<!-- 3. Album -->
+<main id="ecran-album" class="ecran" hidden>
+  <header class="entete">
+    <button class="bouton-icone" data-action="retour" aria-label="Retour"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
+  </header>
+  <div id="detail-album"></div>
+</main>
+
+<!-- 4. Lecteur (habillé par le skin) -->
+<main id="ecran-lecteur" class="ecran" hidden>
+  <header class="entete">
+    <button class="bouton-icone" data-action="retour" aria-label="Retour"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+    <button class="puce" data-action="skins" id="nom-skin">Skin</button>
+    <button class="bouton-icone" data-action="theme" aria-label="Changer de thème"></button>
+  </header>
+  <section class="lecteur" id="lecteur" data-skin="retro-99">
+    <div class="lecteur-titre"><span>BALADEUR</span><i class="voyant"></i></div>
+    <div class="lcd">
+      <div class="lcd-haut">
+        <span class="lcd-temps" id="temps">00:00</span>
+        <span class="lcd-infos" id="infos-audio">—</span>
+      </div>
+      <div class="lcd-defile"><span id="titre-defile">Rien en lecture</span></div>
+      <canvas class="spectre" id="spectre" width="320" height="60" aria-hidden="true"></canvas>
+    </div>
+    <input class="progression" id="progression" type="range" min="0" max="1000" value="0" aria-label="Position dans le morceau">
+    <div class="commandes">
+      <button data-action="precedent" aria-label="Précédent"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h3v14H6zM20 5v14L9 12z"/></svg></button>
+      <button data-action="lecture" class="principal" aria-label="Lecture" id="bouton-lecture"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"/></svg></button>
+      <button data-action="suivant" aria-label="Suivant"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v14l11-7zM15 5h3v14h-3z"/></svg></button>
+      <button data-action="aleatoire" aria-label="Aléatoire" aria-pressed="false" class="bascule">ALÉA</button>
+    </div>
+    <label class="volume"><span>VOL</span><input id="volume" type="range" min="0" max="100" value="80" aria-label="Volume"></label>
+    <div class="file">
+      <div class="lecteur-titre petit"><span>FILE D'ATTENTE</span></div>
+      <ol id="file-attente"></ol>
+      <div class="file-actions">
+        <button data-action="sauver-playlist">+ PLAYLIST</button>
+        <button data-action="partager">PARTAGER</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- 5. Skins -->
+<main id="ecran-skins" class="ecran" hidden>
+  <header class="entete">
+    <button class="bouton-icone" data-action="retour" aria-label="Retour"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
+    <h1>Skins</h1>
+  </header>
+  <p class="discret">Un skin par profil.</p>
+  <div id="grille-skins" class="grille-skins"></div>
+</main>
+
+<!-- 6. À upgrader -->
+<main id="ecran-upgrade" class="ecran" hidden>
+  <header class="entete">
+    <button class="bouton-icone" data-action="retour" aria-label="Retour"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
+    <h1>À upgrader</h1>
+  </header>
+  <div id="contenu-upgrade"></div>
+</main>
+
+<!-- Mini-lecteur + navigation -->
+<button id="mini-lecteur" class="mini-lecteur" data-action="lecteur" hidden>
+  <img id="mini-pochette" alt="">
+  <span><b id="mini-titre"></b><small id="mini-artiste"></small></span>
+</button>
+<nav id="onglets" class="onglets" hidden>
+  <button data-ecran="biblio" class="actif">Bibliothèque</button>
+  <button data-ecran="lecteur">Lecteur</button>
+  <button data-ecran="skins">Skins</button>
+  <button data-ecran="upgrade">À upgrader</button>
+</nav>
+
+<audio id="audio" crossorigin="anonymous" preload="auto"></audio>
+<div id="toast" class="toast" role="status" hidden></div>
+</body>
+</html>

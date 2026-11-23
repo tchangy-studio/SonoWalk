@@ -1,0 +1,32 @@
+# Configuration beets pour Baladeur
+# Import : docker compose --profile outils run --rm beets beet import /downloads
+directory: /music
+library: /config/data/musique.db
+
+import:
+  move: yes
+  write: yes
+  languages: fr en
+  duplicate_action: ask   # « remove » remplace l'ancienne version (upgrade)
+  log: /config/data/import.log
+
+paths:
+  default: $albumartist/$year - $album%aunique{}/$disc$track - $title
+  singleton: Divers/$artist - $title
+  comp: Compilations/$year - $album%aunique{}/$disc$track - $artist - $title
+
+plugins: fetchart embedart lastgenre scrub duplicates info missing
+
+fetchart:
+  auto: yes
+  minwidth: 600
+  maxwidth: 1500
+  sources: coverart itunes amazon albumart
+
+embedart:
+  auto: yes
+  maxwidth: 1000
+
+lastgenre:
+  auto: yes
+  count: 2
