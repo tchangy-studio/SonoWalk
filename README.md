@@ -4,7 +4,7 @@
 Profils pour toute la famille, mixes générés depuis ta bibliothèque, partage de
 playlists… et des skins comme à la grande époque.
 
-Un projet [Tchangy Studio](https://github.com/tchangy).
+Un projet [Tchangy Studio](https://github.com/tchangy-studio).
 
 ## Ce que ça fait
 
@@ -43,7 +43,7 @@ Un projet [Tchangy Studio](https://github.com/tchangy).
 Prérequis : Docker, et la musique du NAS montée sur la machine.
 
 ```sh
-git clone https://github.com/tchangy/baladeur.git
+git clone https://github.com/tchangy-studio/baladeur.git
 cd baladeur/deploy
 cp .env.example .env        # renseigne le dossier musique
 docker compose up -d

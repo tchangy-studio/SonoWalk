@@ -8,7 +8,7 @@ projet : son code, sa licence et son avenir.
 
 ## 1. Définitions
 
-- **« Tchangy Studio »** : le mainteneur du projet Baladeur (compte GitHub `tchangy`).
+- **« Tchangy Studio »** : le mainteneur du projet Baladeur (organisation GitHub `tchangy-studio`).
 - **« Contribution »** : tout code, documentation, skin, image, traduction ou autre
   élément que tu proposes au projet (pull request, issue, patch, fichier envoyé…).
 - **« Toi »** : la personne qui envoie la Contribution.
