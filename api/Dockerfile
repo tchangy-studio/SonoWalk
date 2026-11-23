@@ -1,0 +1,7 @@
+FROM python:3.12-slim
+RUN pip install --no-cache-dir fastapi==0.115.6 uvicorn==0.32.1 argon2-cffi==23.1.0
+WORKDIR /srv
+COPY app /srv/app
+ENV SONOWALK_DATA=/data RETRO_DATA=/data
+EXPOSE 8000
+CMD ["python", "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips=*"]

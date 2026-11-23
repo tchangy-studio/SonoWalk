@@ -1,7 +1,8 @@
 # SonoWalk — pile complète
 #   navidrome : serveur de musique (API Subsonic), lit la bibliothèque du NAS
 #   sonowalk  : l'interface web (PWA) avec ses skins ; relaie /rest et /share
-#               vers Navidrome pour tout servir depuis la même adresse
+#               vers Navidrome et /api vers sonowalk-api, tout depuis la même adresse
+#   sonowalk-api : profils, codes et comptes Navidrome (créés automatiquement)
 #   beets     : rangement et étiquetage de la bibliothèque (lancé à la demande)
 #
 # Démarrage : cp .env.example .env && docker compose up -d
@@ -31,10 +32,20 @@ services:
       - "8090:80"
     volumes:
       - ../app:/usr/share/nginx/html:ro
-      - ../skins:/usr/share/nginx/html/skins:ro
+      - ../skins:/usr/share/nginx/skins:ro   # à part : un montage dans un dossier en lecture seule échoue
       - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
     depends_on:
       - navidrome
+      - sonowalk-api
+
+  sonowalk-api:
+    build: ../api
+    container_name: sonowalk-api
+    restart: unless-stopped
+    environment:
+      SONOWALK_NAVIDROME: http://navidrome:4533
+    volumes:
+      - sonowalk-data:/data   # profils, codes, comptes Navidrome des profils (sonowalk.db)
 
   beets:
     image: lscr.io/linuxserver/beets:latest
@@ -51,5 +62,6 @@ services:
       - "${A_IMPORTER_DIR}:/downloads"
 
 volumes:
+  sonowalk-data:
   navidrome-data:
   beets-data:

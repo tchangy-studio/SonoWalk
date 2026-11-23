@@ -1,9 +1,8 @@
 // SonoWalk — appli principale
-import { Subsonic, creerJeton } from './subsonic.js';
+import { Subsonic } from './subsonic.js';
+import { api, demanderCode, demanderImages, installation, codeOublie, gerer } from './profils.js';
 
 const $ = (sel) => document.querySelector(sel);
-const CLE_PROFILS = 'sonowalk.profils';
-const COULEURS = ['#FF8A3D', '#F2C14E', '#7FD1B9', '#4FB3FF', '#FF8FB1', '#B8E05A', '#C9C3B8'];
 const ICONE_LUNE = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>';
 const ICONE_SOLEIL = '<svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
 const ICONE_LECTURE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"/></svg>';
@@ -21,17 +20,15 @@ const etat = {
   tri: 'newest',
 };
 
-// ---------- Stockage des profils ----------
-function chargerProfils() {
-  try { etat.profils = JSON.parse(localStorage.getItem(CLE_PROFILS)) || []; }
-  catch { etat.profils = []; }
-}
-function sauverProfils() {
-  try { localStorage.setItem(CLE_PROFILS, JSON.stringify(etat.profils)); } catch { /* navigation privée */ }
+// ---------- Profils (gardés sur le serveur, comme le thème et le skin de chacun) ----------
+async function chargerProfils() {
+  const r = await api('/api/profils');
+  etat.profils = r.ok ? r.data.profils : [];
+  return r.ok ? r.data : null;
 }
 function majProfil(champs) {
   Object.assign(etat.profil, champs);
-  sauverProfils();
+  api('/api/moi/preferences', { methode: 'PUT', json: champs });
 }
 
 // ---------- Navigation ----------
@@ -100,58 +97,73 @@ function afficherSkins() {
 }
 
 // ---------- Profils ----------
+const initiale = (nom) => (nom || '?').trim().charAt(0).toUpperCase();
 function afficherProfils() {
   const liste = $('#liste-profils');
-  liste.replaceChildren(...etat.profils.map((p) => {
+  const boutons = etat.profils.map((p) => {
     const b = document.createElement('button');
-    b.className = 'profil';
-    b.innerHTML = '<span></span><b></b>';
+    b.className = 'profil' + (p.actif ? '' : ' inactif');
+    b.innerHTML = '<span></span><b></b><small></small>';
     b.querySelector('span').style.background = p.couleur;
-    b.querySelector('span').textContent = p.nom.charAt(0).toUpperCase();
+    b.querySelector('span').textContent = initiale(p.nom);
     b.querySelector('b').textContent = p.nom;
-    b.onclick = () => ouvrirProfil(p);
+    b.querySelector('small').textContent = p.actif ? (p.type === 'parent' ? 'Code' : (p.a_code_image ? 'Code image' : '')) : 'Pas activé';
+    b.onclick = () => choisirProfil(p);
     return b;
-  }));
-  $('.ajout-profil').open = etat.profils.length === 0;
+  });
+  const g = document.createElement('button');
+  g.className = 'profil gerer';
+  g.innerHTML = '<span>⚙</span><b>Gérer</b><small>Espace adulte</small>';
+  g.onclick = ouvrirGerer;
+  liste.replaceChildren(...boutons, g);
 }
-async function ouvrirProfil(p) {
+async function ouvrirGerer() {
+  const adultes = etat.profils.filter((p) => p.type === 'parent');
+  const ok = await demanderCode({
+    titre: 'Gérer les profils', texte: 'Code d’un adulte.',
+    verifier: async (code) => { const r = await api('/api/gerer/ouvrir', { methode: 'POST', json: { pin: code } }); return r.ok ? { ok: true } : { erreur: r.data.detail }; },
+    oubli: adultes.length === 1 ? () => codeOublie(adultes[0], toast) : null,
+  });
+  if (ok) gerer(toast, async () => { await chargerProfils(); afficherProfils(); });
+}
+async function choisirProfil(p) {
+  if (!p.actif) { toast(`Le profil de ${p.nom} n’est pas activé (Gérer).`); return; }
+  const connecter = async (corps) => {
+    const r = await api('/api/connexion', { methode: 'POST', json: { profil: p.id, ...corps } });
+    return r.ok ? { ok: r.data } : { erreur: r.data.detail };
+  };
+  let res;
+  if (p.type === 'parent') {
+    res = await demanderCode({ titre: p.nom, texte: `Code de ${p.nom}.`, verifier: (c) => connecter({ pin: c }), oubli: () => codeOublie(p, toast) });
+    if (res && res.resultat.profil.pin_provisoire) {
+      const nouveau = await demanderCode({ titre: 'Ton propre code', texte: `Bienvenue ${p.nom} ! Ce code était provisoire : choisis maintenant le tien.` });
+      if (nouveau) {
+        const r = await api('/api/pin/changer', { methode: 'POST', json: { profil: p.id, ancien: res.code, nouveau: nouveau.code } });
+        toast(r.ok ? 'Code personnel enregistré.' : (r.data.detail || 'Code non changé.'));
+      }
+    }
+    res = res && res.resultat;
+  } else if (p.a_code_image) {
+    res = await demanderImages({ titre: `Coucou ${p.nom} !`, texte: 'Touche tes 3 images secrètes.', verifier: (c) => connecter({ code_image: c }) });
+    res = res && res.resultat;
+  } else {
+    const r = await connecter({});
+    if (r.erreur) { toast(r.erreur); return; }
+    res = r.ok;
+  }
+  if (res) ouvrirProfil(res);
+}
+async function ouvrirProfil({ profil: p, subsonic }) {
   etat.profil = p;
-  etat.api = new Subsonic(p);
+  etat.api = new Subsonic({ serveur: location.origin, ...subsonic });
   appliquerTheme(p.theme || 'clair');
   appliquerSkin(p.skin || 'retro-99');
   const av = $('#avatar');
-  av.textContent = p.nom.charAt(0).toUpperCase();
+  av.textContent = initiale(p.nom);
   av.style.background = p.couleur;
   etat.historique = [];
   afficher('biblio');
   chargerAlbums();
-}
-async function ajouterProfil(ev) {
-  ev.preventDefault();
-  const f = new FormData(ev.target);
-  const { t, s } = creerJeton(f.get('motdepasse'));
-  const profil = {
-    id: crypto.randomUUID(),
-    nom: f.get('nom').trim(),
-    serveur: f.get('serveur').trim(),
-    utilisateur: f.get('utilisateur').trim(),
-    t, s,
-    couleur: COULEURS[etat.profils.length % COULEURS.length],
-    theme: 'clair',
-    skin: 'retro-99',
-  };
-  $('#erreur-profil').textContent = '';
-  try {
-    await new Subsonic(profil).ping();
-  } catch (e) {
-    $('#erreur-profil').textContent = `Connexion impossible : ${e.message}`;
-    return;
-  }
-  etat.profils.push(profil);
-  sauverProfils();
-  ev.target.reset();
-  afficherProfils();
-  ouvrirProfil(profil);
 }
 
 // ---------- Bibliothèque ----------
@@ -400,7 +412,7 @@ document.addEventListener('click', (ev) => {
   }
   const actions = {
     theme: basculerTheme,
-    profils: () => { audio.pause(); etat.profil = null; afficherProfils(); afficher('profils', { pousser: false }); },
+    profils: async () => { audio.pause(); etat.profil = null; api('/api/deconnexion', { methode: 'POST' }); await chargerProfils(); afficherProfils(); afficher('profils', { pousser: false }); },
     retour,
     lecteur: () => afficher('lecteur'),
     skins: () => afficher('skins'),
@@ -413,7 +425,6 @@ document.addEventListener('click', (ev) => {
   };
   actions[el.dataset.action]?.();
 });
-$('#form-profil').addEventListener('submit', ajouterProfil);
 $('#recherche').addEventListener('input', (e) => rechercher(e.target.value));
 $('#progression').addEventListener('input', (e) => {
   if (audio.duration) audio.currentTime = (e.target.value / 1000) * audio.duration;
@@ -425,10 +436,17 @@ if ('mediaSession' in navigator) {
 }
 
 // ---------- Démarrage ----------
-chargerProfils();
-$('#champ-serveur').value = location.origin;
 appliquerTheme('clair');
 await chargerSkins();
 appliquerSkin('retro-99');
+const infos = await chargerProfils();
 afficherProfils();
 afficher('profils', { pousser: false });
+if (infos && !infos.installe) {
+  await installation(toast);
+  await chargerProfils(); afficherProfils();
+  gerer(toast, async () => { await chargerProfils(); afficherProfils(); });
+} else {
+  const moi = await api('/api/moi');          // toujours connecté (cookie) : on reprend directement
+  if (moi.ok) ouvrirProfil(moi.data);
+}

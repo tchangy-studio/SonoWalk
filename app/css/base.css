@@ -84,3 +84,44 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .onglets button.actif { color: var(--accent); }
 .toast { position: fixed; left: 50%; top: 20px; transform: translateX(-50%); background: var(--texte); color: var(--fond); padding: 10px 16px; border-radius: 12px; z-index: 10; }
 [hidden] { display: none !important; }
+
+/* ---------- Profils sur le serveur : fenêtres, codes, Gérer ---------- */
+.profil small { color: var(--discret); font-size: 12px; min-height: 1em; }
+.profil.inactif { opacity: .45; }
+.profil.gerer span { background: var(--surface); border: 2px dashed var(--bord); color: var(--discret); font-size: 30px; }
+dialog.fenetre { border: 1px solid var(--bord); border-radius: 24px; background: var(--fond); color: var(--texte); padding: 0; width: min(520px, calc(100vw - 24px)); max-height: calc(100vh - 32px); box-shadow: 0 30px 80px var(--ombre); }
+dialog.fenetre::backdrop { background: #0008; backdrop-filter: blur(4px); }
+.fenetre-corps { padding: 22px; display: grid; gap: 14px; }
+.code { display: grid; gap: 14px; justify-items: center; text-align: center; }
+.points { display: flex; gap: 12px; }
+.points span { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--texte); }
+.points span.plein { background: var(--texte); }
+.pave { display: grid; grid-template-columns: repeat(3, 72px); gap: 10px; }
+.touche { height: 58px; border-radius: 16px; border: 1px solid var(--bord); background: var(--surface); font: 600 22px 'Space Grotesk', sans-serif; }
+.cases { display: flex; gap: 10px; }
+.cases span { width: 54px; height: 54px; border-radius: 14px; border: 2px dashed var(--bord); display: grid; place-items: center; }
+.cases svg, .touche-image svg, .code-image svg { width: 36px; height: 36px; }
+.grille-images { display: grid; grid-template-columns: repeat(3, 76px); gap: 10px; }
+.touche-image { height: 76px; border-radius: 18px; border: 1px solid var(--bord); background: var(--surface); display: grid; place-items: center; }
+.rangee { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+.cle { font: 600 22px ui-monospace, Menlo, monospace; letter-spacing: .08em; padding: 14px 18px; border-radius: 14px; border: 2px dashed var(--accent); color: var(--accent); }
+.coche { display: flex; gap: 8px; align-items: center; font-size: 14px; }
+.formulaire { display: grid; gap: 12px; }
+.formulaire label { display: grid; gap: 4px; font-size: 13px; color: var(--discret); }
+.formulaire input { height: 46px; border-radius: 14px; border: 1px solid var(--bord); background: var(--surface); color: var(--texte); padding: 0 14px; font: inherit; }
+.petit { font-size: 12px; }
+.bouton.petit { height: 34px; padding: 0 12px; border-radius: 12px; font-size: 13px; }
+.gerer { display: grid; gap: 14px; }
+.liste-gerer { display: grid; gap: 12px; max-height: 52vh; overflow-y: auto; overflow-x: hidden; }
+.ligne-profil { min-width: 0; display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 8px 10px; align-items: center; padding: 12px; border-radius: 16px; border: 1px solid var(--bord); background: var(--surface); }
+.ligne-profil .pastille { width: 44px; height: 44px; border-radius: 14px; background: var(--c); display: grid; place-items: center; font: 700 20px 'Space Grotesk', sans-serif; color: #17161A; }
+.ligne-profil .nom { min-width: 0; width: 100%; height: 40px; border-radius: 12px; border: 1px solid var(--bord); background: var(--fond); color: var(--texte); padding: 0 10px; font: inherit; }
+.ligne-profil select { height: 40px; border-radius: 12px; border: 1px solid var(--bord); background: var(--fond); color: var(--texte); padding: 0 8px; }
+.ligne-profil .coche, .ligne-profil .options, .ligne-profil .couleurs { grid-column: 1 / -1; }
+.ligne-profil .options { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.ligne-profil [data-suppr] { grid-column: 1 / -1; justify-self: end; }
+.code-image { display: flex; align-items: center; gap: 4px; font-size: 13px; color: var(--discret); }
+.etiquette { font-size: 12px; padding: 4px 8px; border-radius: 8px; background: #F2C14E33; color: var(--accent); }
+.couleurs { display: flex; gap: 8px; }
+.couleurs button { width: 26px; height: 26px; border-radius: 50%; border: 2px solid transparent; background: var(--s); }
+.couleurs button.choisie { border-color: var(--texte); }

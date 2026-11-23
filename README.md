@@ -10,8 +10,9 @@ Un projet [Tchangy Studio](https://github.com/tchangy-studio).
 
 ## Ce que ça fait
 
-- **Profils** : chacun choisit son profil au lancement, et garde ses playlists,
-  son thème (clair ou sombre) et son skin.
+- **Profils** : chacun choisit son profil au lancement (code pour les adultes, code
+  image pour les enfants) et retrouve partout ses playlists, son thème et son skin.
+  Les comptes Navidrome sont créés automatiquement.
 - **Bibliothèque** : grille de pochettes, recherche, tri (récents, A → Z, les plus
   écoutés, favoris).
 - **Mixes du jour** : redécouvertes au hasard, tes classiques, derniers ajouts.
@@ -51,10 +52,16 @@ cp .env.example .env        # renseigne le dossier musique
 docker compose up -d
 ```
 
-1. Ouvre `http://<serveur>:4533` et crée le compte administrateur Navidrome,
-   puis un compte par membre de la famille.
-2. Ouvre `http://<serveur>:8090` : c'est SonoWalk. Ajoute un profil par personne.
-3. Sur téléphone, « Ajouter à l'écran d'accueil » pour l'avoir comme une appli.
+1. Ouvre `http://<serveur>:4533` et crée le compte administrateur Navidrome.
+2. Ouvre `http://<serveur>:8090` : c'est SonoWalk. À la première visite, il demande ton prénom,
+   le compte administrateur Navidrome (une seule fois : il sert à créer le compte de service de
+   SonoWalk et n'est pas gardé), puis ton code à 4 chiffres, et affiche une clé de secours à noter.
+3. Dans **Gérer**, ajoute un profil par personne : SonoWalk crée tout seul son compte Navidrome.
+   Les enfants peuvent avoir un code image (3 dessins) ou aucun code.
+4. Sur téléphone, « Ajouter à l'écran d'accueil » pour l'avoir comme une appli.
+
+Les profils, leurs codes, leur thème et leur skin sont gardés sur le serveur (`sonowalk-api`) :
+ajoutés une fois, ils sont là sur tous les appareils.
 
 ## Analyse de la qualité
 

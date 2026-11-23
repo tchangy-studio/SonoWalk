@@ -1,0 +1,375 @@
+"""Profils, codes et sessions de SonoWalk — tout est gardé sur le serveur (data/sonowalk.db).
+
+Chaque profil a son propre compte Navidrome, créé automatiquement par SonoWalk avec un mot de passe aléatoire
+que personne n'a besoin de connaître : la page reçoit seulement un jeton Subsonic (md5(mot de passe + sel)).
+
+- Adultes : code à 4 chiffres haché (Argon2), blocage progressif après 5 erreurs, code provisoire à remplacer
+  à la première connexion, clé de secours donnée à l'installation (hachée aussi).
+- Enfants : code image (3 dessins parmi 9), visible des adultes dans Gérer. Pas de procédure d'oubli.
+- Sessions : un jeton aléatoire dans un cookie HttpOnly. « Gérer » demande sa propre session, courte.
+Aucun prénom en dur : le premier adulte est créé par l'assistant de première installation.
+"""
+import json
+import os
+import secrets
+import sqlite3
+import threading
+import time
+from pathlib import Path
+
+from argon2 import PasswordHasher
+from argon2.exceptions import InvalidHashError, VerificationError
+
+DATA = Path(os.environ.get("SONOWALK_DATA", "/data"))
+BASE = DATA / "sonowalk.db"
+COULEURS = ["#FF8A3D", "#F2C14E", "#7FD1B9", "#4FB3FF", "#FF8FB1", "#B8E05A", "#C9C3B8", "#A78BFA"]
+DUREE_SESSION = 12 * 3600
+DUREE_GERER = 20 * 60
+_ph = PasswordHasher()
+_verrou = threading.Lock()
+
+
+class ErreurCode(Exception):
+    """Code refusé ; `attente` = secondes avant de pouvoir réessayer (0 si pas bloqué)."""
+
+    def __init__(self, message: str, attente: int = 0):
+        super().__init__(message)
+        self.attente = attente
+
+
+def _cx() -> sqlite3.Connection:
+    DATA.mkdir(parents=True, exist_ok=True)
+    c = sqlite3.connect(BASE, timeout=10)
+    c.row_factory = sqlite3.Row
+    return c
+
+
+def initialiser() -> None:
+    with _verrou, _cx() as c:
+        c.executescript("""
+        CREATE TABLE IF NOT EXISTS profils (
+            id TEXT PRIMARY KEY, nom TEXT NOT NULL, couleur TEXT NOT NULL, type TEXT NOT NULL CHECK (type IN ('enfant','parent')),
+            minutes INTEGER NOT NULL DEFAULT 30, actif INTEGER NOT NULL DEFAULT 1, ordre INTEGER NOT NULL DEFAULT 0,
+            code_image TEXT, pin_hash TEXT, pin_provisoire INTEGER NOT NULL DEFAULT 0,
+            favoris TEXT NOT NULL DEFAULT '[]',
+            theme TEXT NOT NULL DEFAULT 'clair', skin TEXT NOT NULL DEFAULT 'retro-99',
+            nd_id TEXT, nd_user TEXT, nd_pass TEXT);
+        CREATE TABLE IF NOT EXISTS sessions (jeton TEXT PRIMARY KEY, profil_id TEXT NOT NULL, gerer INTEGER NOT NULL DEFAULT 0, expire INTEGER NOT NULL);
+        CREATE TABLE IF NOT EXISTS echecs (cle TEXT PRIMARY KEY, nombre INTEGER NOT NULL, bloque_jusqua INTEGER NOT NULL DEFAULT 0);
+        CREATE TABLE IF NOT EXISTS reglages (cle TEXT PRIMARY KEY, valeur TEXT NOT NULL);
+        """)
+        c.execute("DELETE FROM sessions WHERE expire < ?", (int(time.time()),))
+    os.chmod(BASE, 0o600)
+
+
+# ---------------------------------------------------------------- lecture
+def _publique(r: sqlite3.Row) -> dict:
+    return {"id": r["id"], "nom": r["nom"], "couleur": r["couleur"], "type": r["type"], "minutes": r["minutes"],
+            "actif": bool(r["actif"]), "a_code_image": bool(r["code_image"]), "pin_provisoire": bool(r["pin_provisoire"]),
+            "theme": r["theme"], "skin": r["skin"]}
+
+
+def _complete(r: sqlite3.Row) -> dict:
+    """Pour Gérer : le code image des enfants est visible des adultes (décision de la maison)."""
+    return {**_publique(r), "code_image": json.loads(r["code_image"]) if r["code_image"] else None,
+            "a_pin": bool(r["pin_hash"])}
+
+
+def liste(complete: bool = False) -> list[dict]:
+    with _cx() as c:
+        rows = c.execute("SELECT * FROM profils ORDER BY ordre, rowid").fetchall()
+    return [(_complete if complete else _publique)(r) for r in rows]
+
+
+def installe() -> bool:
+    with _cx() as c:
+        return c.execute("SELECT 1 FROM profils WHERE type='parent' AND pin_hash IS NOT NULL").fetchone() is not None
+
+
+def _profil(c, pid: str) -> sqlite3.Row | None:
+    return c.execute("SELECT * FROM profils WHERE id=?", (pid,)).fetchone()
+
+
+# ---------------------------------------------------------------- codes
+def _pin_valide(pin) -> str:
+    pin = str(pin or "")
+    if len(pin) != 4 or not pin.isdigit():
+        raise ValueError("Le code doit faire 4 chiffres.")
+    return pin
+
+
+def _code_image_valide(code):
+    if code is None:
+        return None
+    if not (isinstance(code, list) and len(code) == 3 and all(isinstance(i, int) and 0 <= i <= 8 for i in code)):
+        raise ValueError("Le code image doit être 3 dessins parmi 9.")
+    return code
+
+
+def _controle_blocage(c, cle: str) -> None:
+    r = c.execute("SELECT * FROM echecs WHERE cle=?", (cle,)).fetchone()
+    if r and r["bloque_jusqua"] > time.time():
+        attente = int(r["bloque_jusqua"] - time.time()) + 1
+        raise ErreurCode(f"Trop d'essais. Réessaie dans {attente} s.", attente)
+
+
+def _echec(c, cle: str, seuil: int = 5) -> ErreurCode:
+    r = c.execute("SELECT nombre FROM echecs WHERE cle=?", (cle,)).fetchone()
+    n = (r["nombre"] if r else 0) + 1
+    attente = min(3600, 30 * 2 ** (n - seuil)) if n >= seuil else 0
+    c.execute("INSERT INTO echecs (cle, nombre, bloque_jusqua) VALUES (?,?,?) "
+              "ON CONFLICT(cle) DO UPDATE SET nombre=excluded.nombre, bloque_jusqua=excluded.bloque_jusqua",
+              (cle, n, int(time.time()) + attente))
+    c.commit()          # l'erreur est levée juste après : sans ça, l'essai raté serait annulé avec la transaction
+    if attente:
+        return ErreurCode(f"Code incorrect. Trop d'essais : réessaie dans {attente} s.", attente)
+    reste = seuil - n
+    return ErreurCode("Code incorrect." + (f" Encore {reste} essai{'s' if reste > 1 else ''} avant un blocage." if reste <= 2 else ""))
+
+
+def _reussite(c, cle: str) -> None:
+    c.execute("DELETE FROM echecs WHERE cle=?", (cle,))
+
+
+def _verifier_hash(h: str | None, valeur: str) -> bool:
+    if not h:
+        return False
+    try:
+        return _ph.verify(h, valeur)
+    except (VerificationError, InvalidHashError):
+        return False
+
+
+# ---------------------------------------------------------------- sessions
+def _nouvelle_session(c, pid: str, gerer: bool) -> str:
+    jeton = secrets.token_urlsafe(32)
+    c.execute("INSERT INTO sessions (jeton, profil_id, gerer, expire) VALUES (?,?,?,?)",
+              (jeton, pid, int(gerer), int(time.time()) + (DUREE_GERER if gerer else DUREE_SESSION)))
+    return jeton
+
+
+def session(jeton: str | None, gerer: bool = False) -> dict | None:
+    if not jeton:
+        return None
+    with _cx() as c:
+        s = c.execute("SELECT * FROM sessions WHERE jeton=? AND gerer=? AND expire>?", (jeton, int(gerer), int(time.time()))).fetchone()
+        if not s:
+            return None
+        p = _profil(c, s["profil_id"])
+        if not p or not p["actif"]:
+            return None
+        if gerer:   # la session Gérer se prolonge tant qu'on s'en sert
+            c.execute("UPDATE sessions SET expire=? WHERE jeton=?", (int(time.time()) + DUREE_GERER, jeton))
+        return _publique(p)
+
+
+def fermer_session(jeton: str | None) -> None:
+    if jeton:
+        with _cx() as c:
+            c.execute("DELETE FROM sessions WHERE jeton=?", (jeton,))
+
+
+# ---------------------------------------------------------------- installation
+def installer(nom: str, pin, couleur: str | None = None) -> tuple[dict, str, str]:
+    """Premier adulte + clé de secours (montrée une seule fois). Refusé si un adulte existe déjà."""
+    nom = (nom or "").strip()[:30]
+    if not nom:
+        raise ValueError("Indique un prénom.")
+    pin = _pin_valide(pin)
+    cle = "-".join(secrets.token_hex(2).upper() for _ in range(4))
+    with _verrou, _cx() as c:
+        if c.execute("SELECT 1 FROM profils WHERE type='parent' AND pin_hash IS NOT NULL").fetchone():
+            raise PermissionError("Retro Home est déjà installé.")
+        pid = "p" + secrets.token_hex(4)
+        c.execute("INSERT INTO profils (id, nom, couleur, type, minutes, actif, ordre, pin_hash) VALUES (?,?,?,?,?,?,?,?)",
+                  (pid, nom, couleur or COULEURS[3], "parent", 0, 1, 0, _ph.hash(pin)))
+        c.execute("INSERT INTO reglages (cle, valeur) VALUES ('cle_secours', ?) ON CONFLICT(cle) DO UPDATE SET valeur=excluded.valeur",
+                  (_ph.hash(cle),))
+        jeton = _nouvelle_session(c, pid, gerer=True)
+        return _publique(_profil(c, pid)), cle, jeton
+
+
+def nouvelle_cle_secours() -> str:
+    cle = "-".join(secrets.token_hex(2).upper() for _ in range(4))
+    with _cx() as c:
+        c.execute("INSERT INTO reglages (cle, valeur) VALUES ('cle_secours', ?) ON CONFLICT(cle) DO UPDATE SET valeur=excluded.valeur",
+                  (_ph.hash(cle),))
+    return cle
+
+
+# ---------------------------------------------------------------- connexion
+def connecter(pid: str, pin=None, code_image=None) -> tuple[dict, str]:
+    with _verrou, _cx() as c:
+        p = _profil(c, pid)
+        if not p or not p["actif"]:
+            raise ErreurCode("Ce profil n'est pas activé.")
+        cle = "profil:" + pid
+        _controle_blocage(c, cle)
+        if p["type"] == "parent":
+            if not _verifier_hash(p["pin_hash"], str(pin or "")):
+                raise _echec(c, cle)
+        elif p["code_image"]:
+            if code_image != json.loads(p["code_image"]):
+                raise _echec(c, cle, seuil=8)
+        _reussite(c, cle)
+        return _publique(p), _nouvelle_session(c, pid, gerer=False)
+
+
+def ouvrir_gerer(pin) -> tuple[dict, str]:
+    """Le code de n'importe quel adulte actif ouvre Gérer."""
+    pin = str(pin or "")
+    with _verrou, _cx() as c:
+        _controle_blocage(c, "gerer")
+        for p in c.execute("SELECT * FROM profils WHERE type='parent' AND actif=1 AND pin_hash IS NOT NULL").fetchall():
+            if _verifier_hash(p["pin_hash"], pin):
+                _reussite(c, "gerer")
+                return _publique(p), _nouvelle_session(c, p["id"], gerer=True)
+        raise _echec(c, "gerer")
+
+
+def changer_pin(pid: str, ancien, nouveau) -> dict:
+    nouveau = _pin_valide(nouveau)
+    with _verrou, _cx() as c:
+        p = _profil(c, pid)
+        if not p or p["type"] != "parent":
+            raise ValueError("Profil inconnu.")
+        cle = "profil:" + pid
+        _controle_blocage(c, cle)
+        if not _verifier_hash(p["pin_hash"], str(ancien or "")):
+            raise _echec(c, cle)
+        _reussite(c, cle)
+        c.execute("UPDATE profils SET pin_hash=?, pin_provisoire=0 WHERE id=?", (_ph.hash(nouveau), pid))
+        return _publique(_profil(c, pid))
+
+
+def pin_par_cle_secours(pid: str, cle_secours: str, nouveau) -> dict:
+    nouveau = _pin_valide(nouveau)
+    with _verrou, _cx() as c:
+        _controle_blocage(c, "secours")
+        r = c.execute("SELECT valeur FROM reglages WHERE cle='cle_secours'").fetchone()
+        if not r or not _verifier_hash(r["valeur"], (cle_secours or "").strip().upper()):
+            raise _echec(c, "secours", seuil=3)
+        p = _profil(c, pid)
+        if not p or p["type"] != "parent":
+            raise ValueError("Profil inconnu.")
+        _reussite(c, "secours")
+        _reussite(c, "profil:" + pid)
+        c.execute("UPDATE profils SET pin_hash=?, pin_provisoire=0 WHERE id=?", (_ph.hash(nouveau), pid))
+        return _publique(_profil(c, pid))
+
+
+def definir_pin_provisoire(pid: str, pin) -> None:
+    """Depuis Gérer : code provisoire, à remplacer par l'adulte à sa première connexion."""
+    pin = _pin_valide(pin)
+    with _verrou, _cx() as c:
+        p = _profil(c, pid)
+        if not p or p["type"] != "parent":
+            raise ValueError("Profil adulte inconnu.")
+        c.execute("UPDATE profils SET pin_hash=?, pin_provisoire=1 WHERE id=?", (_ph.hash(pin), pid))
+        _reussite(c, "profil:" + pid)
+
+
+def reinitialiser_pin(nom: str, pin) -> str:
+    """Commande serveur (code oublié, seul adulte) : code provisoire à remplacer à la connexion."""
+    pin = _pin_valide(pin)
+    with _verrou, _cx() as c:
+        rows = c.execute("SELECT * FROM profils WHERE type='parent' AND lower(nom)=lower(?)", (nom.strip(),)).fetchall()
+        if len(rows) != 1:
+            raise ValueError(f"Aucun adulte unique nommé « {nom} ».")
+        c.execute("UPDATE profils SET pin_hash=?, pin_provisoire=1, actif=1 WHERE id=?", (_ph.hash(pin), rows[0]["id"]))
+        c.execute("DELETE FROM echecs")
+        return rows[0]["nom"]
+
+
+# ---------------------------------------------------------------- gestion (Gérer)
+def enregistrer_liste(nouvelle: list[dict]) -> list[dict]:
+    """Remplace la liste des profils. Les codes adultes ne passent pas par ici (routes dédiées)."""
+    with _verrou, _cx() as c:
+        existants = {r["id"]: r for r in c.execute("SELECT * FROM profils").fetchall()}
+        gardes, a_inserer = [], []
+        for ordre, p in enumerate(nouvelle):
+            nom = (p.get("nom") or "").strip()[:30] or "Joueur"
+            type_ = p.get("type") if p.get("type") in ("enfant", "parent") else "enfant"
+            couleur = p.get("couleur") if p.get("couleur") in COULEURS else COULEURS[ordre % len(COULEURS)]
+            minutes = max(0, min(1440, int(p.get("minutes") or 0)))
+            code = _code_image_valide(p.get("code_image")) if type_ == "enfant" else None
+            pid = p.get("id") if p.get("id") in existants else "p" + secrets.token_hex(4)
+            gardes.append(pid)
+            a_inserer.append((pid, nom, couleur, type_, minutes, int(bool(p.get("actif", True))), ordre,
+                              json.dumps(code) if code else None))
+        for pid, nom, couleur, type_, minutes, actif, ordre, code in a_inserer:
+            if pid in existants:
+                ancien = existants[pid]
+                pin_hash = ancien["pin_hash"] if type_ == "parent" else None
+                c.execute("UPDATE profils SET nom=?, couleur=?, type=?, minutes=?, actif=?, ordre=?, code_image=?, pin_hash=?, "
+                          "pin_provisoire=CASE WHEN ?='parent' THEN pin_provisoire ELSE 0 END WHERE id=?",
+                          (nom, couleur, type_, minutes, actif, ordre, code, pin_hash, type_, pid))
+            else:
+                c.execute("INSERT INTO profils (id, nom, couleur, type, minutes, actif, ordre, code_image) VALUES (?,?,?,?,?,?,?,?)",
+                          (pid, nom, couleur, type_, minutes, actif, ordre, code))
+        for pid in set(existants) - set(gardes):
+            c.execute("DELETE FROM profils WHERE id=?", (pid,))
+            c.execute("DELETE FROM sessions WHERE profil_id=?", (pid,))
+        if not c.execute("SELECT 1 FROM profils WHERE type='parent' AND actif=1 AND pin_hash IS NOT NULL").fetchone():
+            c.rollback()
+            raise ValueError("Il faut garder au moins un adulte actif avec un code.")
+        rows = c.execute("SELECT * FROM profils ORDER BY ordre, rowid").fetchall()
+        return [_complete(r) for r in rows]
+
+
+def supprimes_depuis(avant: set[str]) -> set[str]:
+    with _cx() as c:
+        return avant - {r["id"] for r in c.execute("SELECT id FROM profils").fetchall()}
+
+
+# ---------------------------------------------------------------- favoris
+def favoris(pid: str) -> list[str]:
+    with _cx() as c:
+        r = _profil(c, pid)
+        return json.loads(r["favoris"]) if r else []
+
+
+def enregistrer_favoris(pid: str, liste_: list[str]) -> list[str]:
+    liste_ = [str(x)[:300] for x in liste_][:2000]
+    with _cx() as c:
+        c.execute("UPDATE profils SET favoris=? WHERE id=?", (json.dumps(liste_), pid))
+    return liste_
+
+
+# ---------------------------------------------------------------- réglages, comptes Navidrome, préférences
+def reglage(cle: str) -> str | None:
+    with _cx() as c:
+        r = c.execute("SELECT valeur FROM reglages WHERE cle=?", (cle,)).fetchone()
+        return r["valeur"] if r else None
+
+
+def definir_reglage(cle: str, valeur: str) -> None:
+    with _cx() as c:
+        c.execute("INSERT INTO reglages (cle, valeur) VALUES (?, ?) ON CONFLICT(cle) DO UPDATE SET valeur=excluded.valeur", (cle, valeur))
+
+
+def compte(pid: str) -> dict | None:
+    with _cx() as c:
+        r = _profil(c, pid)
+        if not r or not r["nd_user"]:
+            return None
+        return {"id": r["nd_id"], "utilisateur": r["nd_user"], "mot_de_passe": r["nd_pass"]}
+
+
+def lier_compte(pid: str, nd_id: str, utilisateur: str, mot_de_passe: str) -> None:
+    with _cx() as c:
+        c.execute("UPDATE profils SET nd_id=?, nd_user=?, nd_pass=? WHERE id=?", (nd_id, utilisateur, mot_de_passe, pid))
+
+
+def sans_compte() -> list[dict]:
+    with _cx() as c:
+        return [{"id": r["id"], "nom": r["nom"]} for r in c.execute("SELECT id, nom FROM profils WHERE nd_user IS NULL").fetchall()]
+
+
+def preferences(pid: str, theme: str | None = None, skin: str | None = None) -> dict:
+    with _cx() as c:
+        if theme in ("clair", "sombre"):
+            c.execute("UPDATE profils SET theme=? WHERE id=?", (theme, pid))
+        if skin and len(skin) <= 60 and all(ch.isalnum() or ch in "-_" for ch in skin):
+            c.execute("UPDATE profils SET skin=? WHERE id=?", (skin, pid))
+        return _publique(_profil(c, pid))
