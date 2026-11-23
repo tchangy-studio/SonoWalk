@@ -1,6 +1,6 @@
 {
-  "name": "Baladeur",
-  "short_name": "Baladeur",
+  "name": "SonoWalk",
+  "short_name": "SonoWalk",
   "description": "Ta musique du NAS, avec des skins comme à l'époque.",
   "lang": "fr",
   "start_url": "./",

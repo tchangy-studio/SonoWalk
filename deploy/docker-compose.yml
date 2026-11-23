@@ -1,6 +1,6 @@
-# Baladeur — pile complète
+# SonoWalk — pile complète
 #   navidrome : serveur de musique (API Subsonic), lit la bibliothèque du NAS
-#   baladeur  : l'interface web (PWA) avec ses skins ; relaie /rest et /share
+#   sonowalk  : l'interface web (PWA) avec ses skins ; relaie /rest et /share
 #               vers Navidrome pour tout servir depuis la même adresse
 #   beets     : rangement et étiquetage de la bibliothèque (lancé à la demande)
 #
@@ -23,9 +23,9 @@ services:
       - navidrome-data:/data
       - "${MUSIQUE_DIR}:/music:ro"
 
-  baladeur:
+  sonowalk:
     image: nginx:alpine
-    container_name: baladeur
+    container_name: sonowalk
     restart: unless-stopped
     ports:
       - "8090:80"

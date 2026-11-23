@@ -1,4 +1,4 @@
-# Baladeur
+# SonoWalk
 
 **Ta musique du NAS, dans un lecteur qui a du style.**
 Profils pour toute la famille, mixes générés depuis ta bibliothèque, partage de
@@ -25,16 +25,16 @@ Un projet [Tchangy Studio](https://github.com/tchangy-studio).
 ## Comment c'est fait
 
 ```
- Téléphone / PC ──► Baladeur (nginx) ──/rest──► Navidrome ──► musique du NAS
+ Téléphone / PC ──► SonoWalk (nginx) ──/rest──► Navidrome ──► musique du NAS
                     appli web + skins            API Subsonic       ▲
                                                                      │
                      analyse_qualite.py ── rapport « À upgrader »    │
                      beets ── range et étiquette les CD rippés ──────┘
 ```
 
-- **Navidrome** sert la musique via l'API Subsonic. Baladeur n'utilise que cette
+- **Navidrome** sert la musique via l'API Subsonic. SonoWalk n'utilise que cette
   API standard : n'importe quel serveur compatible Subsonic fait l'affaire.
-- **Baladeur** est une appli web installable (PWA), sans dépendance : HTML, CSS et
+- **SonoWalk** est une appli web installable (PWA), sans dépendance : HTML, CSS et
   JavaScript simples.
 - **beets** range et étiquette les nouveaux albums.
 
@@ -43,15 +43,15 @@ Un projet [Tchangy Studio](https://github.com/tchangy-studio).
 Prérequis : Docker, et la musique du NAS montée sur la machine.
 
 ```sh
-git clone https://github.com/tchangy-studio/baladeur.git
-cd baladeur/deploy
+git clone https://github.com/tchangy-studio/SonoWalk.git
+cd SonoWalk/deploy
 cp .env.example .env        # renseigne le dossier musique
 docker compose up -d
 ```
 
 1. Ouvre `http://<serveur>:4533` et crée le compte administrateur Navidrome,
    puis un compte par membre de la famille.
-2. Ouvre `http://<serveur>:8090` : c'est Baladeur. Ajoute un profil par personne.
+2. Ouvre `http://<serveur>:8090` : c'est SonoWalk. Ajoute un profil par personne.
 3. Sur téléphone, « Ajouter à l'écran d'accueil » pour l'avoir comme une appli.
 
 ## Analyse de la qualité
@@ -74,7 +74,7 @@ tes droits sur ce que tu envoies à Tchangy Studio.
 ## Soutenir
 
 Fait en binôme avec Claude, sur le temps libre d'un papa de 4 enfants.
-Si Baladeur te plaît, un café est toujours apprécié :
+Si SonoWalk te plaît, un café est toujours apprécié :
 [ko-fi.com/tchangystudio](https://ko-fi.com/tchangystudio) ☕
 
 ## Licence

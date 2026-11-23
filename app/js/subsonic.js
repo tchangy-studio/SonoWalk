@@ -2,7 +2,7 @@
 // Authentification par jeton : t = md5(motdepasse + sel), s = sel.
 // Le mot de passe n'est jamais stocké : seuls le jeton et le sel le sont.
 
-const CLIENT = 'baladeur';
+const CLIENT = 'sonowalk';
 const VERSION_API = '1.16.1';
 
 export function creerJeton(motDePasse) {

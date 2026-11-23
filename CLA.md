@@ -1,14 +1,14 @@
-# Accord de contribution — Baladeur (Tchangy Studio)
+# Accord de contribution — SonoWalk (Tchangy Studio)
 
 *Version 1.0 — novembre 2026*
 
-Merci de vouloir contribuer à Baladeur ! Avant que ta contribution soit fusionnée,
+Merci de vouloir contribuer à SonoWalk ! Avant que ta contribution soit fusionnée,
 tu dois accepter cet accord. Il garantit que Tchangy Studio reste seul maître du
 projet : son code, sa licence et son avenir.
 
 ## 1. Définitions
 
-- **« Tchangy Studio »** : le mainteneur du projet Baladeur (organisation GitHub `tchangy-studio`).
+- **« Tchangy Studio »** : le mainteneur du projet SonoWalk (organisation GitHub `tchangy-studio`).
 - **« Contribution »** : tout code, documentation, skin, image, traduction ou autre
   élément que tu proposes au projet (pull request, issue, patch, fichier envoyé…).
 - **« Toi »** : la personne qui envoie la Contribution.

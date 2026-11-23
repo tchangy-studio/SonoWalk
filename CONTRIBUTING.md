@@ -1,4 +1,4 @@
-# Contribuer à Baladeur
+# Contribuer à SonoWalk
 
 Merci ! Les contributions sont les bienvenues, surtout les **skins**.
 

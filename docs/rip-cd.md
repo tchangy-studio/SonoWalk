@@ -32,4 +32,4 @@ qualité, réponds **R** (remove) pour remplacer l'ancienne version.
 ## 3. C'est tout
 
 Navidrome scanne la bibliothèque toutes les 15 minutes : l'album apparaît dans
-Baladeur, et sort de la liste « À upgrader » à la prochaine analyse.
+SonoWalk, et sort de la liste « À upgrader » à la prochaine analyse.

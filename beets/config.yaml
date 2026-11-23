@@ -1,4 +1,4 @@
-# Configuration beets pour Baladeur
+# Configuration beets pour SonoWalk
 # Import : docker compose --profile outils run --rm beets beet import /downloads
 directory: /music
 library: /config/data/musique.db
