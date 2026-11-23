@@ -1,3 +1,5 @@
+<p align="center"><img src="app/icone.svg" width="128" alt=""></p>
+
 # SonoWalk
 
 **Ta musique du NAS, dans un lecteur qui a du style.**
