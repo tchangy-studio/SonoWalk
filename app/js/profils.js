@@ -32,7 +32,8 @@ export async function api(url, { methode = 'GET', json } = {}) {
 function fenetre(titre, contenu) {
   const d = document.createElement('dialog');
   d.className = 'fenetre';
-  d.innerHTML = `<form method="dialog" class="fenetre-corps"><h2></h2><div class="fenetre-contenu"></div></form>`;
+  // pas de <form method="dialog"> ici : sur téléphone, la touche Entrée du clavier fermait la fenêtre sans enregistrer
+  d.innerHTML = `<div class="fenetre-corps"><h2></h2><div class="fenetre-contenu"></div></div>`;
   $('h2', d).textContent = titre;
   $('.fenetre-contenu', d).append(...[].concat(contenu));
   document.body.append(d);
@@ -194,7 +195,8 @@ export async function gerer(toast, apres) {
   d.addEventListener('close', async () => { await api('/api/gerer/fermer', { methode: 'POST' }); apres && apres(); });
 
   const enregistrer = async () => {
-    brouillon.forEach((p) => { p.nom = (p.nom || '').trim() || 'Profil'; });
+    brouillon.forEach((p) => { p.nom = (p.nom || '').trim(); });
+    if (brouillon.some((p) => !p.nom)) { toast('Donne un prénom à chaque profil.'); return false; }
     const rep = await api('/api/gerer/profils', { methode: 'PUT', json: brouillon });
     if (!rep.ok) { toast(rep.data.detail || 'Enregistrement refusé.'); return false; }
     brouillon = rep.data.profils.map((p) => ({ ...p }));
@@ -213,6 +215,8 @@ export async function gerer(toast, apres) {
         <button type="button" class="bouton secondaire petit" data-suppr>Supprimer</button></div>`);
       $('.pastille', ligne).textContent = (p.nom || '?').charAt(0).toUpperCase();
       const nom = $('.nom', ligne); nom.value = p.nom || ''; nom.oninput = () => { p.nom = nom.value; };
+      nom.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); nom.blur(); } };
+      nom.setAttribute('enterkeyhint', 'done');
       const type = $('select', ligne); type.value = p.type || 'enfant'; type.onchange = () => { p.type = type.value; dessiner(); };
       const actif = $('[data-actif]', ligne); actif.checked = p.actif !== false; actif.onchange = () => { p.actif = actif.checked; };
       const opts = $('.options', ligne);
@@ -240,7 +244,7 @@ export async function gerer(toast, apres) {
         t.onclick = async () => {
           const c = await demanderCode({ titre: 'Code provisoire', texte: `Code provisoire pour ${p.nom || 'ce profil'} : il devra le remplacer par le sien à sa première connexion.` });
           if (!c || !(await enregistrer())) return;
-          const cible = brouillon.find((x) => x.nom === ((p.nom || '').trim() || 'Profil') && x.type === 'parent') || p;
+          const cible = brouillon.find((x) => x.nom === (p.nom || '').trim() && x.type === 'parent') || p;
           const rep = await api('/api/gerer/pin-provisoire', { methode: 'POST', json: { profil: cible.id, pin: c.code } });
           if (rep.ok) { cible.a_pin = true; cible.pin_provisoire = true; dessiner(); toast('Code provisoire défini.'); } else toast(rep.data.detail || 'Code refusé.');
         };
