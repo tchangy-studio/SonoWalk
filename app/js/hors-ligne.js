@@ -2,6 +2,8 @@
 // Un morceau gardé par plusieurs albums ou profils n'est stocké qu'une fois ; il part quand plus rien ne le garde.
 // Ce qui se fait sans réseau (écoutes, nouvelles playlists) attend dans une file et part au retour à la maison.
 
+import { lisible } from './subsonic.js';
+
 const BASE = 'sonowalk-hors-ligne';
 const POCHETTES = 'sonowalk-pochettes-v1';     // même cache que le service worker
 const QUALITES = {
@@ -159,7 +161,8 @@ export class HorsLigne {
       const estime = (t.duration || 240) * (QUALITES[this.qualite].params.maxBitRate || 900) * 125;
       if (p.profil + estime > p.limite) { const e = new Error('Place maximale atteinte pour ce profil.'); e.arret = true; throw e; }
       if (p.libre !== null && estime * 2 > p.libre) { const e = new Error('Le téléphone n’a plus assez de place.'); e.arret = true; throw e; }
-      const rep = await fetch(this.api.url('stream', { id: t.id, ...QUALITES[this.qualite].params }));
+      const params = this.qualite === 'original' && !lisible(t.suffix) ? QUALITES.bon.params : QUALITES[this.qualite].params;
+      const rep = await fetch(this.api.url('stream', { id: t.id, ...params }));
       if (!rep.ok) throw new Error(`« ${t.title} » non téléchargé (${rep.status}).`);
       const blob = await rep.blob();
       const tx = db.transaction('titres', 'readwrite');

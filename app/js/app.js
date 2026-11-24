@@ -391,7 +391,7 @@ async function lireIndex(i, { lecture = true, position = 0 } = {}) {
   const local = await hl.source(t.id).catch(() => null);      // gardé sur le téléphone : pas de réseau utilisé
   if (etat.file[etat.index] !== t) return;                     // un autre titre a été choisi entre-temps
   if (!local && etat.horsLigne) { toast(`« ${t.title} » n’est pas sur le téléphone`); if (etat.index + 1 < etat.file.length) lireIndex(etat.index + 1, { lecture }); return; }
-  audio.src = local || etat.api.flux(t.id);
+  audio.src = local || etat.api.flux(t.id, t.suffix);
   if (position) audio.addEventListener('loadedmetadata', () => { audio.currentTime = position; }, { once: true });
   if (lecture) audio.play().catch(() => toast('Touche ▶ pour reprendre la musique'));
   demarrerSpectre();

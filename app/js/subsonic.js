@@ -11,6 +11,9 @@ export function creerJeton(motDePasse) {
   return { t: md5(motDePasse + sel), s: sel };
 }
 
+const ILLISIBLES = ['wma', 'ape', 'wv', 'mpc', 'ra', 'aiff', 'aif', 'dsf', 'dff', 'tta'];
+export const lisible = (suffixe) => !ILLISIBLES.includes(String(suffixe || '').toLowerCase());
+
 export class Subsonic {
   constructor({ serveur, utilisateur, t, s }) {
     this.serveur = serveur.replace(/\/+$/, '');
@@ -98,7 +101,10 @@ export class Subsonic {
 
   pochette(id, taille = 400) { return id ? this.url('getCoverArt', { id, size: taille }) : ''; }
 
-  flux(id) { return this.url('stream', { id }); }
+  // Formats que les navigateurs ne lisent pas (WMA…) : Navidrome les convertit en MP3 à la volée
+  flux(id, suffixe = '') {
+    return lisible(suffixe) ? this.url('stream', { id }) : this.url('stream', { id, format: 'mp3', maxBitRate: 320 });
+  }
 }
 
 // --- MD5 (domaine public, d'après l'algorithme RFC 1321) -------------------
