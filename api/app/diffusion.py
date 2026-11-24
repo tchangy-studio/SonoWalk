@@ -140,6 +140,9 @@ def lecteurs_ha(reglages: dict) -> list[dict]:
             continue
         if not int(att.get("supported_features") or 0) & SUPPORT_PLAY_MEDIA:
             continue
+        # Lecteurs injoignables (anciennes sessions Jellyfin, appareils débranchés) : on ne les montre pas
+        if e.get("state") in ("unavailable", "unknown"):
+            continue
         res.append({"type": "ha", "id": eid, "nom": att.get("friendly_name") or eid,
                     "detail": {"unavailable": "indisponible", "off": "éteint", "idle": "prêt", "playing": "en lecture",
                                "paused": "en pause", "on": "allumé"}.get(e.get("state"), e.get("state")),
