@@ -4,3 +4,11 @@ app/skins
 __pycache__/
 *.pyc
 .DS_Store
+# Android
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/signature.properties
+android/*.jks
+app/android/*.apk

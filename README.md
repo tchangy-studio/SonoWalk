@@ -114,3 +114,8 @@ SonoWalk s'installe sur le téléphone (« Ajouter à l'écran d'accueil ») et 
 - Sans réseau, la bibliothèque ne montre que la musique gardée ; les écoutes et les playlists créées attendent le retour du réseau.
 - Sans réseau, seuls les profils déjà ouverts sur ce téléphone peuvent être rouverts (les codes ne peuvent pas être vérifiés).
 - Même avec le réseau, un morceau gardé est lu depuis le téléphone (pas de données utilisées).
+
+## Appli Android
+
+Dossier `android/` : lecteur natif autonome (musique du téléphone, serveur optionnel), Android Auto. Voir `android/README.md`.
+Sur le serveur de la maison, l'APK est servi à `/android/sonowalk.apk`.
