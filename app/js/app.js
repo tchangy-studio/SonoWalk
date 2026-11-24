@@ -65,9 +65,9 @@ function basculerTheme() {
 // ---------- Skins ----------
 async function chargerSkins() {
   try {
-    const ids = await (await fetch('skins/index.json')).json();
+    const ids = await (await fetch('skins/index.json', { cache: 'no-cache' })).json();   // jamais une vieille liste de skins
     etat.skins = (await Promise.all(ids.map(async (id) => {
-      try { return await (await fetch(`skins/${id}/skin.json`)).json(); } catch { return null; }
+      try { return await (await fetch(`skins/${id}/skin.json`, { cache: 'no-cache' })).json(); } catch { return null; }
     }))).filter(Boolean);
   } catch { etat.skins = []; }
 }
@@ -81,7 +81,7 @@ function appliquerSkin(id) {
       const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = url; document.head.append(l);
     }
   });
-  $('#css-skin').href = skin.css ? `skins/${skin.id}/${skin.css}` : '';
+  $('#css-skin').href = skin.css ? `skins/${skin.id}/${skin.css}?v=${encodeURIComponent(skin.version || '')}` : '';
 }
 function afficherSkins() {
   const grille = $('#grille-skins');
@@ -166,6 +166,8 @@ async function ouvrirProfil({ profil: p, subsonic }) {
   etat.historique = [];
   afficher('biblio');
   chargerAlbums();
+  restaurerReprise();
+  $('#mini-lecteur').hidden = etat.index < 0;
 }
 
 // ---------- Pochettes ----------
@@ -265,12 +267,13 @@ function lireFile(titres, index) {
   lireIndex(index);
   afficher('lecteur');
 }
-function lireIndex(i) {
+function lireIndex(i, { lecture = true, position = 0 } = {}) {
   if (i < 0 || i >= etat.file.length) return;
   etat.index = i;
   const t = etat.file[i];
   audio.src = etat.api.flux(t.id);
-  audio.play().catch(() => {});
+  if (position) audio.addEventListener('loadedmetadata', () => { audio.currentTime = position; }, { once: true });
+  if (lecture) audio.play().catch(() => toast('Touche ▶ pour reprendre la musique'));
   demarrerSpectre();
   $('#titre-defile').textContent = `${i + 1}. ${t.artist} – ${t.title} (${duree(t.duration)}) ***`;
   const infos = [t.suffix?.toUpperCase(), t.bitRate ? `${t.bitRate} kbps` : null, t.samplingRate ? `${Math.round(t.samplingRate / 1000)} kHz` : null];
@@ -369,6 +372,33 @@ function majEq() {
   clearTimeout(minuterieEq);   // enregistré sur le profil, sans inonder le serveur pendant qu'on glisse
   minuterieEq = setTimeout(() => { if (etat.profil) majProfil({ egaliseur: reglageEq }); }, 800);
 }
+// ---------- Reprise après rechargement de la page ----------
+// La page rechargée coupe forcément le son : on garde la file, le titre et la position (par profil, sur cet
+// appareil) pour repartir au même endroit. Le navigateur peut exiger un toucher sur ▶ pour relancer le son.
+const cleReprise = () => etat.profil && `sonowalk.reprise.${etat.profil.id}`;
+function sauverReprise() {
+  if (!cleReprise() || etat.index < 0 || !etat.file.length) return;
+  try {
+    localStorage.setItem(cleReprise(), JSON.stringify({ file: etat.file, index: etat.index, position: audio.currentTime || 0,
+      enLecture: !audio.paused, repetition: etat.repetition || 'non', aleatoire: !!etat.aleatoire, le: Date.now() }));
+  } catch { /* stockage plein ou navigation privée */ }
+}
+function restaurerReprise() {
+  let r = null;
+  try { r = JSON.parse(localStorage.getItem(cleReprise()) || 'null'); } catch { /* rien */ }
+  if (!r || !Array.isArray(r.file) || !r.file.length || Date.now() - r.le > 12 * 3600e3) return;
+  etat.file = r.file;
+  etat.aleatoire = !!r.aleatoire;
+  $('[data-action=aleatoire]')?.setAttribute('aria-pressed', String(etat.aleatoire));
+  etat.repetition = r.repetition || 'non';
+  const rep = $('#bouton-repet');
+  if (rep) { rep.dataset.mode = etat.repetition; rep.setAttribute('aria-pressed', String(etat.repetition !== 'non')); }
+  lireIndex(Math.min(r.index, r.file.length - 1), { lecture: !!r.enLecture, position: r.position || 0 });
+}
+setInterval(sauverReprise, 5000);
+window.addEventListener('pagehide', sauverReprise);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') sauverReprise(); });
+
 function chargerEq(r) { reglageEq = normaliser(r || REGLAGE_DEFAUT); afficherEq(); egaliseur?.appliquer(reglageEq); }
 
 // Spectre : Web Audio si le serveur autorise CORS, sinon animation simulée
@@ -499,7 +529,7 @@ document.addEventListener('click', (ev) => {
   }
   const actions = {
     theme: basculerTheme,
-    profils: async () => { audio.pause(); etat.profil = null; api('/api/deconnexion', { methode: 'POST' }); await chargerProfils(); afficherProfils(); afficher('profils', { pousser: false }); },
+    profils: async () => { sauverReprise(); audio.pause(); etat.profil = null; etat.file = []; etat.index = -1; api('/api/deconnexion', { methode: 'POST' }); await chargerProfils(); afficherProfils(); afficher('profils', { pousser: false }); },
     retour,
     lecteur: () => afficher('lecteur'),
     skins: () => afficher('skins'),
