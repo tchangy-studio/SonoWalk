@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="fond" cx="30%" cy="20%" r="95%">
+      <stop offset="0" stop-color="#1E4F86"/><stop offset=".55" stop-color="#0A1A2F"/><stop offset="1" stop-color="#040A14"/>
+    </radialGradient>
+    <radialGradient id="orbe" cx="36%" cy="28%" r="75%">
+      <stop offset="0" stop-color="#FFFFFF"/><stop offset=".18" stop-color="#CFEFFF"/><stop offset=".55" stop-color="#3FA6F0"/><stop offset="1" stop-color="#0B3C7A"/>
+    </radialGradient>
+    <linearGradient id="chrome" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FDFEFF"/><stop offset=".3" stop-color="#9AA3B2"/><stop offset=".5" stop-color="#EEF2F7"/><stop offset=".75" stop-color="#6E7787"/><stop offset="1" stop-color="#DDE3EA"/>
+    </linearGradient>
+    <filter id="lueur" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="14"/></filter>
+  </defs>
+  <rect width="512" height="512" fill="url(#fond)"/>
+  <g transform="translate(256 256) scale(.78) translate(-256 -256)">
+  <g fill="none" stroke="#7FD6FF" stroke-linecap="round">
+    <path d="M150 150 A150 150 0 0 0 150 362" stroke-width="16" opacity=".55"/>
+    <path d="M362 150 A150 150 0 0 1 362 362" stroke-width="16" opacity=".55"/>
+    <path d="M108 110 A206 206 0 0 0 108 402" stroke-width="12" opacity=".28"/>
+    <path d="M404 110 A206 206 0 0 1 404 402" stroke-width="12" opacity=".28"/>
+  </g>
+  <circle cx="256" cy="256" r="118" fill="#7FD6FF" opacity=".55" filter="url(#lueur)"/>
+  <circle cx="256" cy="256" r="112" fill="url(#chrome)"/>
+  <circle cx="256" cy="256" r="96" fill="url(#orbe)"/>
+  <path d="M232 206 L232 306 L312 256 Z" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="14" stroke-linejoin="round"/>
+  <ellipse cx="222" cy="200" rx="46" ry="22" fill="#FFFFFF" opacity=".45" transform="rotate(-30 222 200)"/>
+  </g>
+</svg>
