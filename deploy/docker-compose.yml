@@ -20,6 +20,8 @@ services:
       ND_LOGLEVEL: info
       ND_ENABLESHARING: "true"
       ND_DEFAULTLANGUAGE: fr
+      # vrais chemins des fichiers dans l'API (l'onglet « À upgrader » relie ainsi chaque dossier à son album)
+      ND_SUBSONIC_DEFAULTREPORTREALPATH: "true"
     volumes:
       - navidrome-data:/data
       - "${MUSIQUE_DIR}:/music:ro"
@@ -53,6 +55,7 @@ services:
       SONOWALK_URL_LAN: ${SONOWALK_URL_LAN:-}
     volumes:
       - sonowalk-data:/data   # profils, codes, comptes Navidrome des profils (sonowalk.db)
+      - ../app:/rapport:ro    # rapport-qualite.json (onglet « À upgrader »)
 
   beets:
     image: lscr.io/linuxserver/beets:latest

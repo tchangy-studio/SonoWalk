@@ -171,3 +171,13 @@ dialog.fenetre::backdrop { background: #0008; backdrop-filter: blur(4px); }
 .hl-ligne small { color: var(--discret); }
 .pistes .radio-titre { flex: none; width: 36px; height: 36px; border: none; background: none; color: var(--discret); display: grid; place-items: center; }
 .pistes .radio-titre svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+
+/* À upgrader */
+.ligne-upgrade { display: grid; grid-template-columns: 52px minmax(0,1fr) auto; gap: 6px 12px; align-items: center; }
+.ligne-upgrade img { width: 52px; height: 52px; border-radius: 8px; object-fit: cover; grid-row: span 2; }
+.ligne-upgrade .upg-texte { display: grid; min-width: 0; }
+.ligne-upgrade .upg-texte b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ligne-upgrade .upg-actions { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 6px; }
+.ligne-upgrade .upg-actions:empty { display: none; }
+.ligne-upgrade .upg-actions .puce { padding: 4px 10px; font-size: 13px; text-decoration: none; }
+.liste-upgrade { display: grid; gap: 10px; margin-top: 10px; }

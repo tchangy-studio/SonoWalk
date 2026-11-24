@@ -14,6 +14,7 @@ from fastapi.responses import FileResponse, JSONResponse
 
 from . import diffusion as df
 from . import pochettes as po
+from . import upgrade as up
 from . import navidrome as nd
 from . import profils as pf
 
@@ -257,6 +258,44 @@ def _tous_les_albums() -> list[dict]:
 
 
 po.prechauffer(_tous_les_albums)
+
+
+# ---------------------------------------------------------------- « À upgrader »
+def _statuts_upgrade() -> dict:
+    try:
+        return json.loads(pf.reglage("upgrade_statuts") or "{}")
+    except ValueError:
+        return {}
+
+
+@app.get("/api/upgrade")
+def upgrade_liste(p: dict = Depends(joueur)):
+    comptes = []
+    for prof in pf.liste():
+        c = pf.compte(prof["id"])
+        if c:
+            comptes.append(({"utilisateur": c["utilisateur"]}, nd.jeton_subsonic(c["mot_de_passe"])))
+    try:
+        return {"albums": up.liste(comptes, nd.ND, _statuts_upgrade()), "peut_modifier": p.get("type") == "parent"}
+    except Exception as e:
+        log.exception("upgrade")
+        return JSONResponse({"detail": f"Liste indisponible ({e})."}, status_code=502)
+
+
+@app.put("/api/upgrade/statut")
+def upgrade_statut(corps: dict = Body(...), p: dict = Depends(joueur)):
+    if p.get("type") != "parent":
+        return JSONResponse({"detail": "Réservé aux adultes."}, status_code=403)
+    dossier, statut = str(corps.get("dossier") or ""), corps.get("statut")
+    if not dossier or (statut is not None and statut not in up.STATUTS):
+        return JSONResponse({"detail": "Statut inconnu."}, status_code=400)
+    s = _statuts_upgrade()
+    if statut:
+        s[dossier] = statut
+    else:
+        s.pop(dossier, None)
+    pf.definir_reglage("upgrade_statuts", json.dumps(s, ensure_ascii=False))
+    return {"dossier": dossier, "statut": statut}
 
 
 @app.get("/api/diffusion/appareils")

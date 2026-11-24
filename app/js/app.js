@@ -667,28 +667,77 @@ async function partager() {
 }
 
 // ---------- À upgrader ----------
+// « À upgrader » : albums de faible qualité, triés par écoutes ; un adulte note ce qu'il compte en faire
+const upg = { albums: [], peut: false, tri: 'ecoutes', filtre: 'a-traiter', montres: 60 };
+const STATUTS_UPG = { cd: 'J’ai le CD', acheter: 'À acheter', ok: 'Ça me va' };
 async function afficherUpgrade() {
   const zone = $('#contenu-upgrade');
-  zone.innerHTML = '<p class="discret">Chargement du rapport…</p>';
-  try {
-    const rapport = await (await fetch('rapport-qualite.json', { cache: 'no-store' })).json();
-    const albums = rapport.albums.filter((a) => ['perte_basse', 'faux_sans_perte'].includes(a.categorie));
-    const entete = document.createElement('p');
-    entete.className = 'discret';
-    entete.textContent = `${albums.length} albums à remplacer`;
-    zone.replaceChildren(entete, ...albums.map((a) => {
-      const d = document.createElement('div');
-      d.className = 'ligne-upgrade';
-      d.innerHTML = '<span><b></b><br><small class="discret"></small></span><span class="badge"></span>';
-      d.querySelector('b').textContent = a.dossier;
-      d.querySelector('small').textContent = a.raisons.join(', ');
-      d.querySelector('.badge').textContent = a.categorie === 'faux_sans_perte' ? 'Faux FLAC'
-        : (a.pire_debit_kbps ? `${a.pire_debit_kbps} kbps` : 'Avec perte');
-      return d;
-    }));
-  } catch {
-    zone.innerHTML = '<p class="discret">Pas encore de rapport. Lance <code>tools/qualite/analyse_qualite.py --spectre --json app/rapport-qualite.json</code> sur ta bibliothèque.</p>';
+  zone.innerHTML = '<p class="discret">Chargement… (la première fois, une demi-minute)</p>';
+  const r = await api('/api/upgrade');
+  if (!r.ok) { zone.innerHTML = `<p class="discret">${echapper(r.data.detail || 'Liste indisponible.')}</p>`; return; }
+  upg.albums = r.data.albums; upg.peut = r.data.peut_modifier; upg.montres = 60;
+  if (!upg.albums.length) { zone.innerHTML = '<p class="discret">Pas encore de rapport : l’analyse de la bibliothèque tourne chaque dimanche.</p>'; return; }
+  dessinerUpgrade();
+}
+function dessinerUpgrade() {
+  const zone = $('#contenu-upgrade');
+  const compte = (f) => upg.albums.filter((a) => (f === 'a-traiter' ? !a.statut : a.statut === f)).length;
+  let liste = upg.albums.filter((a) => (upg.filtre === 'a-traiter' ? !a.statut : a.statut === upg.filtre));
+  const tris = { ecoutes: (x, y) => y.ecoutes - x.ecoutes || x.dossier.localeCompare(y.dossier, 'fr'),
+    debit: (x, y) => (x.debit || 0) - (y.debit || 0), az: (x, y) => x.dossier.localeCompare(y.dossier, 'fr') };
+  liste = liste.sort(tris[upg.tri]);
+  const filtres = [['a-traiter', 'À traiter'], ['cd', '💿 J’ai le CD'], ['acheter', '🛒 À acheter'], ['ok', '✓ Ça me va']];
+  zone.innerHTML = `<p class="discret">Commence par ce que tu écoutes le plus. Un meilleur fichier (CD extrait en FLAC, achat en sans perte)
+    déposé dans « à importer » remplacera l’ancien une fois la musique sur le NAS.</p>
+    <nav class="filtres">${filtres.map(([k, n]) => `<button class="puce${upg.filtre === k ? ' actif' : ''}" data-upg-filtre="${k}">${n} (${compte(k)})</button>`).join('')}</nav>
+    <nav class="filtres">${[['ecoutes', 'Les plus écoutés'], ['debit', 'Pire qualité'], ['az', 'A → Z']]
+    .map(([k, n]) => `<button class="puce${upg.tri === k ? ' actif' : ''}" data-upg-tri="${k}">${n}</button>`).join('')}</nav>
+    <div class="liste-upgrade"></div>`;
+  zone.querySelectorAll('[data-upg-filtre]').forEach((b) => { b.onclick = () => { upg.filtre = b.dataset.upgFiltre; upg.montres = 60; dessinerUpgrade(); }; });
+  zone.querySelectorAll('[data-upg-tri]').forEach((b) => { b.onclick = () => { upg.tri = b.dataset.upgTri; upg.montres = 60; dessinerUpgrade(); }; });
+  const conteneur = $('.liste-upgrade', zone);
+  conteneur.replaceChildren(...liste.slice(0, upg.montres).map(ligneUpgrade));
+  if (liste.length > upg.montres) {
+    const plus = document.createElement('button');
+    plus.className = 'bouton secondaire'; plus.textContent = `Afficher plus (${liste.length - upg.montres} restants)`;
+    plus.onclick = () => { upg.montres += 100; dessinerUpgrade(); };
+    conteneur.append(plus);
   }
+  if (!liste.length) conteneur.innerHTML = '<p class="discret">Rien ici.</p>';
+}
+function ligneUpgrade(a) {
+  const d = document.createElement('div');
+  d.className = 'ligne-upgrade';
+  d.innerHTML = `<img alt="" width="52" height="52" loading="lazy"><span class="upg-texte"><b></b><small class="discret"></small></span>
+    <span class="badge"></span><div class="upg-actions"></div>`;
+  const [artiste, ...reste] = a.dossier.split('/');
+  poserPochette($('img', d), a.coverArt, 100, a.album || reste.join('/'), a.artiste || artiste);
+  $('b', d).textContent = a.dossier;
+  $('small', d).textContent = `${a.ecoutes ? `${a.ecoutes} écoute${a.ecoutes > 1 ? 's' : ''} · ` : ''}${a.raisons.join(', ')}`;
+  $('.badge', d).textContent = a.categorie === 'faux_sans_perte' ? 'Faux FLAC' : (a.debit ? `${a.debit} kbps` : 'Avec perte');
+  if (a.albumId) { $('.upg-texte', d).onclick = () => ouvrirAlbum(a.albumId); $('.upg-texte', d).style.cursor = 'pointer'; }
+  const actions = $('.upg-actions', d);
+  if (upg.peut) {
+    Object.entries({ cd: '💿 J’ai le CD', acheter: '🛒 À acheter', ok: '✓ Ça me va' }).forEach(([k, n]) => {
+      const b = document.createElement('button');
+      b.className = `puce${a.statut === k ? ' actif' : ''}`; b.textContent = n;
+      b.onclick = async () => {
+        const statut = a.statut === k ? null : k;
+        const r = await api('/api/upgrade/statut', { methode: 'PUT', json: { dossier: a.dossier, statut } });
+        if (!r.ok) return toast(r.data.detail || 'Non enregistré.');
+        a.statut = statut;
+        toast(statut ? `${STATUTS_UPG[statut]} : ${a.dossier}` : 'Remis à traiter');
+        dessinerUpgrade();
+      };
+      actions.append(b);
+    });
+  }
+  if (a.statut === 'acheter' || upg.filtre === 'acheter') {
+    const q = encodeURIComponent(`${a.artiste || artiste} ${a.album || reste.join(' ')}`);
+    actions.insertAdjacentHTML('beforeend', `<a class="puce" href="https://www.qobuz.com/fr-fr/search?q=${q}" target="_blank" rel="noopener">Qobuz ↗</a>
+      <a class="puce" href="https://bandcamp.com/search?q=${q}" target="_blank" rel="noopener">Bandcamp ↗</a>`);
+  }
+  return d;
 }
 
 // ---------- Divers ----------
