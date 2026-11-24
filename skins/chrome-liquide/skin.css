@@ -30,12 +30,12 @@
 .lecteur[data-skin="chrome-liquide"] .lcd-pochette:not([hidden]) { display: block; flex: none; width: 56px; height: 56px; border-radius: 12px; object-fit: cover;
   box-shadow: 0 0 0 1px #7FD6FF88, 0 0 14px #7FD6FF66; }
 .lecteur[data-skin="chrome-liquide"] .lcd-defile { font-size: 12px; letter-spacing: .08em; color: #CFEFFF; }
-.lecteur[data-skin="chrome-liquide"] .commandes { justify-content: center; gap: 14px; }
-.lecteur[data-skin="chrome-liquide"] .commandes button { width: 52px; height: 52px; box-shadow: inset 0 -3px 5px #2E354266, 0 4px 8px #1E253040; }
-.lecteur[data-skin="chrome-liquide"] .commandes .principal { width: 88px; height: 88px; color: #FFFFFF; border: 2px solid #1E2530; box-shadow: inset 0 4px 6px #FFFFFF99, inset 0 -6px 10px #0A1A2F99, 0 8px 16px #1E253059; }
+.lecteur[data-skin="chrome-liquide"] .commandes { justify-content: center; gap: 8px; }
+.lecteur[data-skin="chrome-liquide"] .commandes button { width: 46px; height: 46px; box-shadow: inset 0 -3px 5px #2E354266, 0 4px 8px #1E253040; }
+.lecteur[data-skin="chrome-liquide"] .commandes .principal { width: 80px; height: 80px; color: #FFFFFF; border: 2px solid #1E2530; box-shadow: inset 0 4px 6px #FFFFFF99, inset 0 -6px 10px #0A1A2F99, 0 8px 16px #1E253059; }
 .lecteur[data-skin="chrome-liquide"].en-lecture .commandes .principal { box-shadow: inset 0 4px 6px #FFFFFF99, inset 0 -6px 10px #0A1A2F99, 0 0 22px #7FD6FFAA; }
 .lecteur[data-skin="chrome-liquide"] .commandes .principal svg { width: 34px; height: 34px; }
-.lecteur[data-skin="chrome-liquide"] .commandes .bascule { margin-left: 0; width: 52px; font-size: 9px; }
+.lecteur[data-skin="chrome-liquide"] .commandes .bascule { margin-left: 0; width: 46px; font-size: 9px; }
 .lecteur[data-skin="chrome-liquide"] .commandes .bascule[aria-pressed="true"] { color: #7FD6FF; background: #0A1A2F; }
 .lecteur[data-skin="chrome-liquide"] .egaliseur { border: 2px solid #1E2530; box-shadow: inset 0 4px 14px #000000B3, 0 1px 0 #FFFFFF; }
 .lecteur[data-skin="chrome-liquide"] .eq-bouton[aria-pressed="true"] { background: linear-gradient(#CFEFFF, #3FA6F0); color: #0A1A2F; }

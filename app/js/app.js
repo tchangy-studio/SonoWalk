@@ -291,6 +291,7 @@ function lireIndex(i) {
 function suivant() {
   if (etat.aleatoire) return lireIndex(Math.floor(Math.random() * etat.file.length));
   if (etat.index + 1 < etat.file.length) lireIndex(etat.index + 1);
+  else if (etat.repetition === 'tout' && etat.file.length) lireIndex(0);
 }
 function precedent() {
   if (audio.currentTime > 3) { audio.currentTime = 0; return; }
@@ -427,6 +428,7 @@ audio.addEventListener('pause', () => {
 audio.addEventListener('ended', () => {
   const t = etat.file[etat.index];
   if (t) etat.api.scrobbler(t.id);
+  if (etat.repetition === 'un') { audio.currentTime = 0; audio.play().catch(() => {}); return; }
   suivant();
 });
 
@@ -505,6 +507,13 @@ document.addEventListener('click', (ev) => {
     suivant,
     precedent,
     aleatoire: () => { etat.aleatoire = !etat.aleatoire; el.setAttribute('aria-pressed', String(etat.aleatoire)); },
+    repetition: () => {   // non → toute la file → ce titre → non (comme Winamp)
+      etat.repetition = { non: 'tout', tout: 'un', un: 'non' }[etat.repetition || 'non'];
+      el.dataset.mode = etat.repetition;
+      el.setAttribute('aria-pressed', String(etat.repetition !== 'non'));
+      el.setAttribute('aria-label', `Répétition : ${{ non: 'non', tout: 'toute la file', un: 'ce titre' }[etat.repetition]}`);
+      toast({ non: 'Répétition désactivée', tout: 'Répéter toute la file', un: 'Répéter ce titre' }[etat.repetition]);
+    },
     egaliseur: () => { const z = $('#egaliseur'); z.hidden = !z.hidden; el.setAttribute('aria-pressed', String(!z.hidden)); },
     'sauver-playlist': sauverPlaylist,
     partager,

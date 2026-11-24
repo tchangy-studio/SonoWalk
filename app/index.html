@@ -85,7 +85,8 @@
       <button data-action="precedent" aria-label="Précédent"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h3v14H6zM20 5v14L9 12z"/></svg></button>
       <button data-action="lecture" class="principal" aria-label="Lecture" id="bouton-lecture"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"/></svg></button>
       <button data-action="suivant" aria-label="Suivant"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v14l11-7zM15 5h3v14h-3z"/></svg></button>
-      <button data-action="aleatoire" aria-label="Aléatoire" aria-pressed="false" class="bascule">ALÉA</button>
+      <button data-action="aleatoire" aria-label="Aléatoire" aria-pressed="false" class="bascule icone"><svg viewBox="0 0 24 24" aria-hidden="true" class="trait"><path d="M3 7h3.5c2 0 3.3 1 4.5 2.6l2 2.8c1.2 1.6 2.5 2.6 4.5 2.6H21M3 17h3.5c2 0 3.3-1 4.5-2.6M14.5 9.6C15.7 8 17 7 19 7h2M18 4l3 3-3 3M18 14l3 3-3 3"/></svg></button>
+      <button data-action="repetition" aria-label="Répétition : non" aria-pressed="false" class="bascule icone" id="bouton-repet" data-mode="non"><svg viewBox="0 0 24 24" aria-hidden="true" class="trait"><path d="M17 3l3 3-3 3"/><path d="M4 11V9a3 3 0 0 1 3-3h13"/><path d="M7 21l-3-3 3-3"/><path d="M20 13v2a3 3 0 0 1-3 3H4"/></svg><b class="rep-un">1</b></button>
       <button data-action="egaliseur" aria-label="Égaliseur" aria-pressed="false" class="bascule">EQ</button>
     </div>
     <label class="volume"><span>VOL</span><input id="volume" type="range" min="0" max="100" value="80" aria-label="Volume"></label>
