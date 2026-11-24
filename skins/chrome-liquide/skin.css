@@ -4,7 +4,7 @@
   --l-bord-clair: #3E4654; --l-bord-sombre: #3E4654; --l-rayon: 72px 22px 72px 22px;
   --l-titre: #1E2530; --l-police-titre: 'Orbitron', sans-serif;
   --lcd-fond: radial-gradient(120% 140% at 20% 0%, #163A63 0%, #0A1A2F 55%, #050C18 100%);
-  --lcd-texte: #7FD6FF; --lcd-police: 'Orbitron', sans-serif; --lcd-lueur: 0 0 10px #7FD6FFAA; --lcd-rayon: 40px 10px 40px 10px;
+  --lcd-texte: #7FD6FF; --lcd-police: 'Orbitron', sans-serif; --lcd-lueur: 0 0 10px #7FD6FFAA; --lcd-rayon: 26px;
   --spectre-bas: #1C6FD1; --spectre-milieu: #7FD6FF; --spectre-haut: #FFFFFF;
   --b-fond: radial-gradient(circle at 35% 25%, #FFFFFF, #C3CBD6 45%, #6E7787);
   --b-texte: #1E2530; --b-rayon: 50%; --b-bord: 1px solid #3E4654;
@@ -37,6 +37,10 @@
 .lecteur[data-skin="chrome-liquide"] .commandes .bascule[aria-pressed="true"] { color: #7FD6FF; background: #0A1A2F; }
 .lecteur[data-skin="chrome-liquide"] .volume { padding: 0 14px; font-size: 11px; }
 .lecteur[data-skin="chrome-liquide"] .file { border-radius: 22px 56px 22px 56px; background: linear-gradient(160deg, #EEF2F7 0%, #AEB7C4 55%, #7D8796 100%); border: 1px solid #3E4654; padding: 12px 14px 14px; }
-.lecteur[data-skin="chrome-liquide"] .file ol { border-radius: 14px 34px 14px 34px; font: 13px/1.3 Inter, sans-serif; box-shadow: inset 0 3px 10px #000000B3; }
-.lecteur[data-skin="chrome-liquide"] .file li button { border-radius: 10px; padding: 5px 10px; }
+.lecteur[data-skin="chrome-liquide"] .file ol { border-radius: 18px; padding: 6px; display: grid; gap: 4px; font: 13px/1.3 Inter, sans-serif; box-shadow: inset 0 3px 10px #000000B3; }
+.lecteur[data-skin="chrome-liquide"] .file li button { border-radius: 12px; padding: 6px 10px 6px 6px; align-items: center; }
+.lecteur[data-skin="chrome-liquide"] .file li button span:first-of-type { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lecteur[data-skin="chrome-liquide"] .file-pochette { display: block; flex: none; width: 40px; height: 40px; border-radius: 9px; object-fit: cover;
+  box-shadow: 0 0 0 1px #7FD6FF55, 0 2px 6px #00000080; }
+.lecteur[data-skin="chrome-liquide"] .file li.actif .file-pochette { box-shadow: 0 0 0 2px #FFFFFF, 0 0 12px #7FD6FF; }
 .lecteur[data-skin="chrome-liquide"] .file-actions button { border-radius: 14px; font-size: 10px; background: #DDE3EA; }

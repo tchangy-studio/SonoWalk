@@ -39,6 +39,7 @@
 
 .file ol { list-style: none; margin: 6px 0; padding: 4px 0; background: var(--file-fond); max-height: 260px; overflow-y: auto; font: 18px/1.3 var(--lcd-police); }
 .file li button { width: 100%; display: flex; justify-content: space-between; gap: 8px; padding: 2px 8px; background: none; border: none; color: var(--file-texte); text-align: left; font: inherit; }
+.file-pochette { display: none; }   /* les skins qui le veulent affichent la pochette dans la file */
 .file li.actif button { background: var(--file-actif-fond); color: var(--file-actif-texte); }
 .file-actions { display: flex; gap: 6px; }
 .file-actions button { height: 32px; padding: 0 10px; background: var(--b-fond); color: var(--b-texte); border: var(--b-bord); border-radius: var(--b-rayon); font: 15px var(--lcd-police); }

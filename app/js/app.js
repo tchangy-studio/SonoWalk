@@ -298,7 +298,8 @@ function afficherFile() {
   $('#file-attente').replaceChildren(...etat.file.map((t, i) => {
     const li = document.createElement('li');
     li.className = i === etat.index ? 'actif' : '';
-    li.innerHTML = '<button><span></span><span></span></button>';
+    li.innerHTML = '<button><img class="file-pochette" alt="" loading="lazy"><span></span><span></span></button>';
+    poserPochette(li.querySelector('img'), t.coverArt, 80, t.album || t.title);
     const [a, b] = li.querySelectorAll('span');
     a.textContent = `${i + 1}. ${t.artist} – ${t.title}`;
     b.textContent = duree(t.duration);
