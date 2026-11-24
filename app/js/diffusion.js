@@ -1,0 +1,99 @@
+// SonoWalk — « Diffuser » : envoyer la file vers un appareil de la maison et piloter depuis le téléphone.
+// Deux groupes : les lecteurs connus de Home Assistant, et ce qu'on trouve autour (Chromecast, DLNA).
+import { api, fenetre, el } from './profils.js';
+
+const $ = (sel, racine = document) => racine.querySelector(sel);
+const ICONES = {
+  ha: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/></svg>',
+  cast: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18a3 3 0 0 1 3 3M3 14a7 7 0 0 1 7 7M3 10a11 11 0 0 1 11 11"/><path d="M3 7V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-5"/></svg>',
+  dlna: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2"/><circle cx="12" cy="14" r="4"/><circle cx="12" cy="6" r="1"/></svg>',
+  tel: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg>',
+};
+
+// L'appli fournit : etat (file, index), audio, toast, et des fonctions pour se resynchroniser.
+export function initDiffusion({ etat, audio, toast, apresChangement }) {
+  let suivi = null;
+
+  const titresPourServeur = () => etat.file.map((t) => ({
+    id: t.id, title: t.title, artist: t.artist, album: t.album, coverArt: t.coverArt, duration: t.duration,
+  }));
+
+  async function lancer(cible, d) {
+    d.close();
+    if (!etat.file.length) { toast('Choisis d’abord quelque chose à écouter.'); return; }
+    toast(`Envoi vers ${cible.nom}…`);
+    const r = await api('/api/diffusion/lancer', { methode: 'POST', json: {
+      cible: { type: cible.type, id: cible.id, nom: cible.nom }, file: titresPourServeur(),
+      index: Math.max(0, etat.index), position: audio.currentTime || 0 } });
+    if (!r.ok) { toast(r.data.detail || 'Diffusion impossible.'); return; }
+    audio.pause();
+    etat.diffusion = { ...r.data, cible };
+    suivre();
+    apresChangement();
+    toast(`Musique sur ${cible.nom}`);
+  }
+
+  async function revenir() {
+    const position = etat.diffusion?.position || 0, index = etat.diffusion?.index ?? etat.index;
+    await api('/api/diffusion/commande', { methode: 'POST', json: { action: 'arreter' } });
+    etat.diffusion = null;
+    clearInterval(suivi); suivi = null;
+    apresChangement({ reprendre: { index, position } });
+    toast('Musique de retour sur le téléphone');
+  }
+
+  function suivre() {
+    clearInterval(suivi);
+    suivi = setInterval(async () => {
+      const r = await api('/api/diffusion/etat');
+      if (!r.ok || !r.data.en_cours) { if (etat.diffusion) { etat.diffusion = null; clearInterval(suivi); apresChangement(); } return; }
+      etat.diffusion = { ...etat.diffusion, ...r.data.en_cours };
+      apresChangement();
+    }, 2000);
+  }
+
+  async function commande(action, valeur) {
+    const r = await api('/api/diffusion/commande', { methode: 'POST', json: { action, valeur } });
+    if (!r.ok) { toast(r.data.detail || 'L’appareil ne répond pas.'); return; }
+    if (r.data.en_cours) { etat.diffusion = { ...etat.diffusion, ...r.data.en_cours }; apresChangement(); }
+  }
+
+  function ligne(a, d) {
+    const b = el(`<button type="button" class="appareil${a.dispo === false ? ' indispo' : ''}"><span class="appareil-icone">${ICONES[a.type] || ICONES.cast}</span>
+      <span class="appareil-texte"><b></b><small></small></span></button>`);
+    $('b', b).textContent = a.nom;
+    $('small', b).textContent = a.detail || '';
+    if (etat.diffusion?.cible?.id === a.id) b.classList.add('actif');
+    b.onclick = () => lancer(a, d);
+    return b;
+  }
+
+  async function ouvrir(forcer = false) {
+    const zone = el(`<div class="diffuser">
+      <div class="groupe"><button type="button" class="appareil" data-tel><span class="appareil-icone">${ICONES.tel}</span>
+        <span class="appareil-texte"><b>Ce téléphone</b><small></small></span></button></div>
+      <h3>Home Assistant</h3><div class="groupe" data-ha><p class="discret">Recherche…</p></div>
+      <h3>Autour de toi</h3><div class="groupe" data-autour><p class="discret">Recherche sur le réseau…</p></div>
+      <div class="rangee"><button type="button" class="bouton secondaire" data-rechercher>Rechercher à nouveau</button>
+      <button type="button" class="bouton secondaire" data-fermer>Fermer</button></div></div>`);
+    const d = fenetre('Diffuser', zone);
+    const tel = $('[data-tel]', zone);
+    $('small', tel).textContent = etat.diffusion ? 'Ramener la musique ici' : 'En cours';
+    if (!etat.diffusion) tel.classList.add('actif');
+    tel.onclick = () => { d.close(); if (etat.diffusion) revenir(); };
+    $('[data-fermer]', zone).onclick = () => d.close();
+    $('[data-rechercher]', zone).onclick = () => { d.close(); ouvrir(true); };
+    const r = await api(`/api/diffusion/appareils${forcer ? '?forcer=true' : ''}`);
+    if (!r.ok) { $('[data-ha]', zone).innerHTML = `<p class="erreur">${r.data.detail || 'Serveur injoignable.'}</p>`; $('[data-autour]', zone).replaceChildren(); return; }
+    const ha = $('[data-ha]', zone), aut = $('[data-autour]', zone);
+    if (!r.data.ha_configure) ha.innerHTML = '<p class="discret">Pas encore relié : un adulte peut le faire dans Gérer → Diffusion.</p>';
+    else if (r.data.erreur_ha) { ha.replaceChildren(el('<p class="erreur"></p>')); $('p', ha).textContent = r.data.erreur_ha; }
+    else ha.replaceChildren(...(r.data.home_assistant.length ? r.data.home_assistant.map((a) => ligne(a, d)) : [el('<p class="discret">Aucun lecteur dans Home Assistant.</p>')]));
+    aut.replaceChildren(...(r.data.autour.length ? r.data.autour.map((a) => ligne(a, d)) : [el('<p class="discret">Rien trouvé sur le réseau.</p>')]));
+  }
+
+  // reprise d'une diffusion déjà en cours (rechargement de la page, autre appareil du même profil)
+  api('/api/diffusion/etat').then((r) => { if (r.ok && r.data.en_cours) { etat.diffusion = r.data.en_cours; suivre(); apresChangement(); } });
+
+  return { ouvrir, commande, revenir };
+}

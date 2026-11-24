@@ -80,6 +80,7 @@
         <div class="lcd-defile"><span id="titre-defile">Rien en lecture</span></div></div>
       <canvas class="spectre" id="spectre" width="320" height="60" aria-hidden="true"></canvas>
     </div>
+    <div class="bandeau-diffusion" id="bandeau-diffusion" hidden><span></span><button data-action="revenir">Revenir ici</button></div>
     <input class="progression" id="progression" type="range" min="0" max="1000" value="0" aria-label="Position dans le morceau">
     <div class="commandes">
       <button data-action="precedent" aria-label="Précédent"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h3v14H6zM20 5v14L9 12z"/></svg></button>
@@ -105,7 +106,8 @@
       <ol id="file-attente"></ol>
       <div class="file-actions">
         <button data-action="sauver-playlist">+ PLAYLIST</button>
-        <button data-action="partager">PARTAGER</button>
+        <button data-action="diffuser" class="diffuser-bouton">DIFFUSER</button>
+        <button data-action="plus" aria-label="Plus d’actions">⋯</button>
       </div>
     </div>
   </section>

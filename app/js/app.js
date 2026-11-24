@@ -1,6 +1,7 @@
 // SonoWalk — appli principale
 import { Subsonic } from './subsonic.js';
 import { api, demanderCode, demanderImages, installation, codeOublie, gerer } from './profils.js';
+import { initDiffusion } from './diffusion.js';
 import { Egaliseur, BANDES, NOMS_BANDES, PREREGLAGES, REGLAGE_DEFAUT, normaliser } from './egaliseur.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -167,6 +168,7 @@ async function ouvrirProfil({ profil: p, subsonic }) {
   afficher('biblio');
   chargerAlbums();
   restaurerReprise();
+  diffusion = initDiffusion({ etat, audio, toast, apresChangement: majDiffusion });
   $('#mini-lecteur').hidden = etat.index < 0;
 }
 
@@ -292,15 +294,48 @@ function lireIndex(i, { lecture = true, position = 0 } = {}) {
   }
 }
 function suivant() {
+  if (etat.diffusion) return diffusion.commande('suivant');
   if (etat.aleatoire) return lireIndex(Math.floor(Math.random() * etat.file.length));
   if (etat.index + 1 < etat.file.length) lireIndex(etat.index + 1);
   else if (etat.repetition === 'tout' && etat.file.length) lireIndex(0);
 }
 function precedent() {
+  if (etat.diffusion) return diffusion.commande('precedent');
   if (audio.currentTime > 3) { audio.currentTime = 0; return; }
   lireIndex(Math.max(0, etat.index - 1));
 }
+// ---------- Diffusion : pendant qu'un appareil joue, les commandes du lecteur le pilotent ----------
+let diffusion = null;
+const minuterieVolumeDiffusion = { t: 0 };
+function majDiffusion(opts = {}) {
+  const d = etat.diffusion;
+  $('#bandeau-diffusion').hidden = !d;
+  $('#lecteur').classList.toggle('diffuse', !!d);
+  if (!d) {
+    if (opts.reprendre) lireIndex(opts.reprendre.index, { lecture: true, position: opts.reprendre.position });
+    return;
+  }
+  $('#bandeau-diffusion span').textContent = `Diffusion sur ${d.cible?.nom || 'un appareil'}${d.erreur ? ` — ${d.erreur}` : ''}`;
+  if (typeof d.index === 'number' && d.index !== etat.index && etat.file[d.index]) {
+    etat.index = d.index;
+    const t = etat.file[d.index];
+    $('#titre-defile').textContent = `${d.index + 1}. ${t.artist} – ${t.title} (${duree(t.duration)}) ***`;
+    $('#mini-titre').textContent = t.title; $('#mini-artiste').textContent = t.artist || '';
+    poserPochette($('#mini-pochette'), t.coverArt, 100, t.album || t.title);
+    poserPochette($('#lcd-pochette'), t.coverArt, 160, t.album || t.title);
+    afficherFile();
+  }
+  const pos = Math.floor(d.position || 0);
+  $('#temps').textContent = `${String(Math.floor(pos / 60)).padStart(2, '0')}:${String(pos % 60).padStart(2, '0')}`;
+  if (d.duree) $('#progression').value = Math.round((pos / d.duree) * 1000);
+  const joue = d.etat === 'lecture';
+  $('#lecteur').classList.toggle('en-lecture', joue);
+  $('#bouton-lecture').innerHTML = joue ? ICONE_PAUSE : ICONE_LECTURE;
+  if (typeof d.volume === 'number' && document.activeElement !== $('#volume')) $('#volume').value = Math.round(d.volume * 100);
+}
+
 function basculerLecture() {
+  if (etat.diffusion) return diffusion.commande(etat.diffusion.etat === 'lecture' ? 'pause' : 'lecture');
   if (etat.index < 0) return;
   if (audio.paused) audio.play(); else audio.pause();
 }
@@ -319,7 +354,7 @@ function afficherFile() {
     const [a, b] = li.querySelectorAll('span');
     a.textContent = `${i + 1}. ${t.artist} – ${t.title}`;
     b.textContent = duree(t.duration);
-    li.querySelector('button').onclick = () => lireIndex(i);
+    li.querySelector('button').onclick = () => (etat.diffusion ? diffusion.commande('index', i) : lireIndex(i));
     return li;
   }));
 }
@@ -529,7 +564,7 @@ document.addEventListener('click', (ev) => {
   }
   const actions = {
     theme: basculerTheme,
-    profils: async () => { sauverReprise(); audio.pause(); etat.profil = null; etat.file = []; etat.index = -1; api('/api/deconnexion', { methode: 'POST' }); await chargerProfils(); afficherProfils(); afficher('profils', { pousser: false }); },
+    profils: async () => { sauverReprise(); audio.pause(); etat.profil = null; etat.file = []; etat.index = -1; etat.diffusion = null; api('/api/deconnexion', { methode: 'POST' }); await chargerProfils(); afficherProfils(); afficher('profils', { pousser: false }); },
     retour,
     lecteur: () => afficher('lecteur'),
     skins: () => afficher('skins'),
@@ -546,15 +581,33 @@ document.addEventListener('click', (ev) => {
     },
     egaliseur: () => { const z = $('#egaliseur'); z.hidden = !z.hidden; el.setAttribute('aria-pressed', String(!z.hidden)); },
     'sauver-playlist': sauverPlaylist,
-    partager,
+    partager: () => { document.querySelector('dialog.fenetre')?.close(); partager(); },
+    diffuser: () => diffusion?.ouvrir(),
+    revenir: () => diffusion?.revenir(),
+    plus: () => {
+      const d = document.createElement('dialog'); d.className = 'fenetre';
+      d.innerHTML = '<div class="fenetre-corps"><h2>File d’attente</h2><div class="rangee" style="justify-content:flex-start">'
+        + '<button type="button" class="bouton secondaire" data-action="partager">Partager un lien d’écoute</button>'
+        + '<button type="button" class="bouton secondaire" data-fermer>Fermer</button></div></div>';
+      document.body.append(d); d.addEventListener('close', () => d.remove());
+      d.querySelector('[data-fermer]').onclick = () => d.close(); d.showModal();
+    },
   };
   actions[el.dataset.action]?.();
 });
 $('#recherche').addEventListener('input', (e) => rechercher(e.target.value));
+$('#progression').addEventListener('change', (e) => {
+  if (etat.diffusion?.duree) diffusion.commande('aller', (e.target.value / 1000) * etat.diffusion.duree);
+});
 $('#progression').addEventListener('input', (e) => {
+  if (etat.diffusion) return;
   if (audio.duration) audio.currentTime = (e.target.value / 1000) * audio.duration;
 });
-$('#volume').addEventListener('input', (e) => { audio.volume = e.target.value / 100; });
+$('#volume').addEventListener('input', (e) => {
+  if (!etat.diffusion) { audio.volume = e.target.value / 100; return; }
+  clearTimeout(minuterieVolumeDiffusion.t);
+  minuterieVolumeDiffusion.t = setTimeout(() => diffusion.commande('volume', e.target.value / 100), 250);
+});
 if ('mediaSession' in navigator) {
   navigator.mediaSession.setActionHandler('nexttrack', suivant);
   navigator.mediaSession.setActionHandler('previoustrack', precedent);

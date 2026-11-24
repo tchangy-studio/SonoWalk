@@ -4,12 +4,14 @@ Les profils, codes et préférences sont gardés ici, pas dans le navigateur : u
 se retrouve sur tous les appareils. Chaque profil a son compte Navidrome, créé automatiquement.
 """
 import json
+import urllib.parse
 import logging
 import threading
 
 from fastapi import Body, Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 
+from . import diffusion as df
 from . import navidrome as nd
 from . import profils as pf
 
@@ -205,6 +207,88 @@ def gerer_pin_provisoire(corps: dict = Body(...), a: dict = Depends(adulte_gerer
     except ValueError as e:
         return _erreur(e)
     return {"ok": True}
+
+
+# ---------------------------------------------------------------- diffusion vers les appareils de la maison
+def _reglages_ha() -> dict:
+    try:
+        return json.loads(pf.reglage("home_assistant") or "{}")
+    except ValueError:
+        return {}
+
+
+def _urls(pid: str, format_mp3: bool):
+    sub = _subsonic(pid)
+    base = f"{df.URL_LAN}/rest/%s?u={urllib.parse.quote(sub['utilisateur'])}&t={sub['t']}&s={sub['s']}&v=1.16.1&c=sonowalk-diffusion"
+    flux = lambda t: (base % "stream") + f"&id={t['id']}" + ("&format=mp3&maxBitRate=320" if format_mp3 else "")
+    pochette = lambda t: (base % "getCoverArt") + f"&id={t['coverArt']}&size=600" if t.get("coverArt") else ""
+    return flux, pochette
+
+
+@app.get("/api/diffusion/appareils")
+def diffusion_appareils(forcer: bool = False, p: dict = Depends(joueur)):
+    ha, erreur_ha = [], ""
+    if _reglages_ha().get("jeton"):
+        try:
+            ha = df.lecteurs_ha(_reglages_ha())
+        except df.ErreurDiffusion as e:
+            erreur_ha = str(e)
+    return {"home_assistant": ha, "ha_configure": bool(_reglages_ha().get("jeton")), "erreur_ha": erreur_ha,
+            "autour": df.autour(forcer), "en_cours": df.etat(p["id"])}
+
+
+@app.post("/api/diffusion/lancer")
+def diffusion_lancer(corps: dict = Body(...), p: dict = Depends(joueur)):
+    cible = corps.get("cible") or {}
+    file = [t for t in (corps.get("file") or []) if isinstance(t, dict) and t.get("id")][:500]
+    try:
+        flux, pochette = _urls(p["id"], format_mp3=cible.get("type") == "dlna")
+        return df.lancer(p["id"], cible, file, int(corps.get("index") or 0), float(corps.get("position") or 0),
+                         _reglages_ha(), flux, pochette)
+    except (df.ErreurDiffusion, nd.ErreurNavidrome) as e:
+        return JSONResponse({"detail": str(e)}, status_code=502)
+    except Exception as e:     # appareil qui ne répond pas comme prévu
+        log.exception("diffusion")
+        return JSONResponse({"detail": f"L'appareil n'a pas accepté la musique ({e})."}, status_code=502)
+
+
+@app.get("/api/diffusion/etat")
+def diffusion_etat(p: dict = Depends(joueur)):
+    return {"en_cours": df.etat(p["id"])}
+
+
+@app.post("/api/diffusion/commande")
+def diffusion_commande(corps: dict = Body(...), p: dict = Depends(joueur)):
+    try:
+        return {"en_cours": df.commande(p["id"], str(corps.get("action")), corps.get("valeur"))}
+    except df.ErreurDiffusion as e:
+        return JSONResponse({"detail": str(e)}, status_code=409)
+    except Exception as e:
+        log.exception("commande")
+        return JSONResponse({"detail": f"L'appareil ne répond pas ({e})."}, status_code=502)
+
+
+@app.get("/api/gerer/diffusion")
+def gerer_diffusion(a: dict = Depends(adulte_gerer)):
+    r = _reglages_ha()
+    return {"url": r.get("url", ""), "jeton_enregistre": bool(r.get("jeton"))}
+
+
+@app.put("/api/gerer/diffusion")
+def gerer_diffusion_enregistrer(corps: dict = Body(...), a: dict = Depends(adulte_gerer)):
+    r = _reglages_ha()
+    if "url" in corps:
+        r["url"] = str(corps.get("url") or "").strip().rstrip("/")
+    if corps.get("jeton"):
+        r["jeton"] = str(corps["jeton"]).strip()
+    if corps.get("effacer"):
+        r = {}
+    pf.definir_reglage("home_assistant", json.dumps(r))
+    try:
+        n = len(df.lecteurs_ha(r)) if r.get("jeton") else 0
+        return {"url": r.get("url", ""), "jeton_enregistre": bool(r.get("jeton")), "lecteurs": n}
+    except df.ErreurDiffusion as e:
+        return JSONResponse({"detail": str(e)}, status_code=502)
 
 
 @app.post("/api/gerer/cle-secours")

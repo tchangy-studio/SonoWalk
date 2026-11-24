@@ -1,0 +1,407 @@
+"""Diffusion : envoyer la file d'attente d'un profil vers un appareil de la maison.
+
+Deux familles d'appareils, comme dans l'appli :
+- « Home Assistant » : les lecteurs connus de HA qui savent lire un média (Chromecast, enceintes, télés…),
+  pilotés par l'API de HA (adresse + jeton saisis dans Gérer) ;
+- « Autour de toi » : ce qu'on trouve sur le réseau sans HA — Chromecast (mDNS) et renderers DLNA/UPnP (SSDP).
+
+C'est le serveur qui envoie la musique et enchaîne les titres : le téléphone ne sert que de télécommande
+et peut se verrouiller. Les appareils reçoivent l'adresse HTTP du flux sur le réseau local (pas le HTTPS
+avec le certificat maison, que les enceintes ne connaissent pas).
+"""
+import json
+import logging
+import os
+import re
+import socket
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import xml.etree.ElementTree as ET
+from xml.sax.saxutils import escape
+
+log = logging.getLogger("sonowalk.diffusion")
+URL_LAN = os.environ.get("SONOWALK_URL_LAN", "").rstrip("/")   # ex. http://10.0.0.86:8090
+SUPPORT_PLAY_MEDIA = 512
+
+
+class ErreurDiffusion(Exception):
+    pass
+
+
+# ---------------------------------------------------------------- découverte « autour de toi »
+_cache = {"autour": [], "le": 0}
+_verrou = threading.Lock()
+
+
+def _ssdp_renderers(delai: float = 2.5) -> list[dict]:
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
+    s.settimeout(delai)
+    s.sendto(('M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: "ssdp:discover"\r\nMX: 2\r\n'
+              'ST: urn:schemas-upnp-org:device:MediaRenderer:1\r\n\r\n').encode(), ("239.255.255.250", 1900))
+    lieux = set()
+    try:
+        while True:
+            d, _ = s.recvfrom(4096)
+            m = re.search(r"^location:\s*(\S+)", d.decode(errors="ignore"), re.I | re.M)
+            if m:
+                lieux.add(m.group(1))
+    except socket.timeout:
+        pass
+    finally:
+        s.close()
+    res = []
+    for lieu in lieux:
+        try:
+            with urllib.request.urlopen(lieu, timeout=3) as r:
+                racine = ET.fromstring(r.read())
+        except (urllib.error.URLError, ET.ParseError, TimeoutError, OSError):
+            continue
+        ns = {"d": "urn:schemas-upnp-org:device-1-0"}
+        dev = racine.find(".//d:device", ns)
+        if dev is None:
+            continue
+        nom = dev.findtext("d:friendlyName", "Appareil DLNA", ns)
+        ctrl = None
+        for srv in dev.iter("{urn:schemas-upnp-org:device-1-0}service"):
+            if "AVTransport" in (srv.findtext("d:serviceType", "", ns) or ""):
+                ctrl = urllib.parse.urljoin(lieu, srv.findtext("d:controlURL", "", ns))
+        rendu = None
+        for srv in dev.iter("{urn:schemas-upnp-org:device-1-0}service"):
+            if "RenderingControl" in (srv.findtext("d:serviceType", "", ns) or ""):
+                rendu = urllib.parse.urljoin(lieu, srv.findtext("d:controlURL", "", ns))
+        if ctrl:
+            res.append({"type": "dlna", "id": ctrl, "nom": nom, "detail": "DLNA / UPnP", "rendu": rendu})
+    return res
+
+
+def _chromecasts(delai: float = 4) -> list[dict]:
+    try:
+        import pychromecast
+    except ImportError:
+        return []
+    try:
+        services, navigateur = pychromecast.discovery.discover_chromecasts(timeout=delai)
+        pychromecast.discovery.stop_discovery(navigateur)
+    except Exception as e:      # réseau sans multicast, etc.
+        log.warning("découverte Chromecast impossible : %s", e)
+        return []
+    return [{"type": "cast", "id": str(s.uuid), "nom": s.friendly_name, "detail": s.model_name or "Chromecast",
+             "hote": s.host, "port": s.port} for s in services]
+
+
+def autour(forcer: bool = False) -> list[dict]:
+    with _verrou:
+        if forcer or time.time() - _cache["le"] > 60:
+            _cache["autour"] = sorted(_chromecasts() + _ssdp_renderers(), key=lambda a: a["nom"].casefold())
+            _cache["le"] = time.time()
+        return [{k: v for k, v in a.items() if k in ("type", "id", "nom", "detail")} for a in _cache["autour"]]
+
+
+def _trouver_autour(id_: str) -> dict:
+    for a in _cache["autour"]:
+        if a["id"] == id_:
+            return a
+    autour(forcer=True)
+    for a in _cache["autour"]:
+        if a["id"] == id_:
+            return a
+    raise ErreurDiffusion("Appareil introuvable sur le réseau.")
+
+
+# ---------------------------------------------------------------- Home Assistant
+def _ha(reglages: dict, methode: str, chemin: str, corps=None):
+    url, jeton = reglages.get("url", "").rstrip("/"), reglages.get("jeton", "")
+    if not url or not jeton:
+        raise ErreurDiffusion("Home Assistant n'est pas configuré (Gérer → Diffusion).")
+    req = urllib.request.Request(url + chemin, method=methode,
+                                 headers={"Authorization": f"Bearer {jeton}", "Content-Type": "application/json"},
+                                 data=json.dumps(corps).encode() if corps is not None else None)
+    try:
+        with urllib.request.urlopen(req, timeout=10) as r:
+            return json.loads(r.read() or b"null")
+    except urllib.error.HTTPError as e:
+        raise ErreurDiffusion("Jeton Home Assistant refusé." if e.code == 401 else f"Home Assistant a répondu {e.code}.") from e
+    except (urllib.error.URLError, TimeoutError) as e:
+        raise ErreurDiffusion("Home Assistant ne répond pas.") from e
+
+
+IGNORES_HA = re.compile(r"^media_player\.(aarlo_|.*camera|.*cam_)", re.I)
+
+
+def lecteurs_ha(reglages: dict) -> list[dict]:
+    res = []
+    for e in _ha(reglages, "GET", "/api/states") or []:
+        eid = e.get("entity_id", "")
+        att = e.get("attributes") or {}
+        if not eid.startswith("media_player.") or IGNORES_HA.match(eid):
+            continue
+        if not int(att.get("supported_features") or 0) & SUPPORT_PLAY_MEDIA:
+            continue
+        res.append({"type": "ha", "id": eid, "nom": att.get("friendly_name") or eid,
+                    "detail": {"unavailable": "indisponible", "off": "éteint", "idle": "prêt", "playing": "en lecture",
+                               "paused": "en pause", "on": "allumé"}.get(e.get("state"), e.get("state")),
+                    "dispo": e.get("state") not in ("unavailable", "unknown")})
+    return sorted(res, key=lambda a: (not a["dispo"], a["nom"].casefold()))
+
+
+# ---------------------------------------------------------------- pilotes
+class Pilote:
+    def charger(self, url: str, titre: dict, pochette: str): ...
+    def lecture(self): ...
+    def pause(self): ...
+    def stop(self): ...
+    def volume(self, v: float): ...
+    def aller(self, secondes: float): ...
+    def etat(self) -> dict: return {}
+    def fermer(self): ...
+
+
+class PiloteHA(Pilote):
+    def __init__(self, reglages, entite):
+        self.r, self.e = reglages, entite
+
+    def _service(self, service, **donnees):
+        _ha(self.r, "POST", f"/api/services/media_player/{service}", {"entity_id": self.e, **donnees})
+
+    def charger(self, url, t, pochette):
+        self._service("play_media", media_content_id=url, media_content_type="music",
+                      extra={"title": t.get("title"), "thumb": pochette,
+                             "metadata": {"metadataType": 3, "title": t.get("title"), "artist": t.get("artist"),
+                                          "albumName": t.get("album"), "images": [{"url": pochette}] if pochette else []}})
+
+    def lecture(self): self._service("media_play")
+    def pause(self): self._service("media_pause")
+    def stop(self): self._service("media_stop")
+    def volume(self, v): self._service("volume_set", volume_level=max(0.0, min(1.0, v)))
+    def aller(self, s): self._service("media_seek", seek_position=s)
+
+    def etat(self):
+        e = _ha(self.r, "GET", f"/api/states/{self.e}") or {}
+        a = e.get("attributes") or {}
+        pos = a.get("media_position")
+        if pos is not None and e.get("state") == "playing" and a.get("media_position_updated_at"):
+            try:
+                from datetime import datetime, timezone
+                maj = datetime.fromisoformat(a["media_position_updated_at"])
+                pos += (datetime.now(timezone.utc) - maj).total_seconds()
+            except ValueError:
+                pass
+        return {"etat": {"playing": "lecture", "paused": "pause"}.get(e.get("state"), "arret"),
+                "position": pos, "duree": a.get("media_duration"), "volume": a.get("volume_level")}
+
+
+class PiloteCast(Pilote):
+    def __init__(self, info):
+        import uuid
+        import pychromecast
+        casts, self.nav = pychromecast.get_listed_chromecasts(uuids=[uuid.UUID(info["id"])], discovery_timeout=5)
+        if not casts:
+            raise ErreurDiffusion("Chromecast injoignable.")
+        self.cc = casts[0]
+        self.cc.wait(timeout=10)
+        self.mc = self.cc.media_controller
+
+    def charger(self, url, t, pochette):
+        self.mc.play_media(url, "audio/mpeg", title=t.get("title"), thumb=pochette or None,
+                           metadata={"metadataType": 3, "title": t.get("title"), "artist": t.get("artist"),
+                                     "albumName": t.get("album"), "images": [{"url": pochette}] if pochette else []})
+        self.mc.block_until_active(timeout=10)
+
+    def lecture(self): self.mc.play()
+    def pause(self): self.mc.pause()
+    def stop(self): self.mc.stop()
+    def volume(self, v): self.cc.set_volume(max(0.0, min(1.0, v)))
+    def aller(self, s): self.mc.seek(s)
+
+    def etat(self):
+        st = self.mc.status
+        etat = {"PLAYING": "lecture", "BUFFERING": "lecture", "PAUSED": "pause"}.get(st.player_state, "arret")
+        return {"etat": etat, "position": st.adjusted_current_time, "duree": st.duration,
+                "volume": self.cc.status.volume_level if self.cc.status else None,
+                "fini": st.player_state == "IDLE" and st.idle_reason == "FINISHED"}
+
+    def fermer(self):
+        try:
+            self.cc.disconnect(timeout=3)
+            import pychromecast
+            pychromecast.discovery.stop_discovery(self.nav)
+        except Exception:
+            pass
+
+
+class PiloteDLNA(Pilote):
+    AVT = "urn:schemas-upnp-org:service:AVTransport:1"
+    RC = "urn:schemas-upnp-org:service:RenderingControl:1"
+
+    def __init__(self, info):
+        self.ctrl, self.rendu = info["id"], info.get("rendu")
+
+    def _soap(self, url, service, action, args: dict):
+        corps = "".join(f"<{k}>{escape(str(v))}</{k}>" for k, v in args.items())
+        env = (f'<?xml version="1.0"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" '
+               f's:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/"><s:Body>'
+               f'<u:{action} xmlns:u="{service}">{corps}</u:{action}></s:Body></s:Envelope>').encode()
+        req = urllib.request.Request(url, data=env, method="POST", headers={
+            "Content-Type": 'text/xml; charset="utf-8"', "SOAPACTION": f'"{service}#{action}"'})
+        try:
+            with urllib.request.urlopen(req, timeout=8) as r:
+                return r.read().decode(errors="ignore")
+        except (urllib.error.URLError, TimeoutError) as e:
+            raise ErreurDiffusion(f"L'appareil DLNA a refusé {action}.") from e
+
+    def charger(self, url, t, pochette):
+        didl = ('<DIDL-Lite xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/" xmlns:dc="http://purl.org/dc/elements/1.1/" '
+                'xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/"><item id="1" parentID="0" restricted="1">'
+                f'<dc:title>{escape(t.get("title") or "")}</dc:title><upnp:artist>{escape(t.get("artist") or "")}</upnp:artist>'
+                f'<upnp:album>{escape(t.get("album") or "")}</upnp:album>'
+                + (f'<upnp:albumArtURI>{escape(pochette)}</upnp:albumArtURI>' if pochette else "")
+                + '<upnp:class>object.item.audioItem.musicTrack</upnp:class>'
+                f'<res protocolInfo="http-get:*:audio/mpeg:*">{escape(url)}</res></item></DIDL-Lite>')
+        self._soap(self.ctrl, self.AVT, "SetAVTransportURI", {"InstanceID": 0, "CurrentURI": url, "CurrentURIMetaData": didl})
+        self.lecture()
+
+    def lecture(self): self._soap(self.ctrl, self.AVT, "Play", {"InstanceID": 0, "Speed": 1})
+    def pause(self): self._soap(self.ctrl, self.AVT, "Pause", {"InstanceID": 0})
+    def stop(self): self._soap(self.ctrl, self.AVT, "Stop", {"InstanceID": 0})
+
+    def volume(self, v):
+        if self.rendu:
+            self._soap(self.rendu, self.RC, "SetVolume", {"InstanceID": 0, "Channel": "Master", "DesiredVolume": int(v * 100)})
+
+    def aller(self, s):
+        h, m, sec = int(s // 3600), int(s % 3600 // 60), int(s % 60)
+        self._soap(self.ctrl, self.AVT, "Seek", {"InstanceID": 0, "Unit": "REL_TIME", "Target": f"{h}:{m:02d}:{sec:02d}"})
+
+    def etat(self):
+        info = self._soap(self.ctrl, self.AVT, "GetTransportInfo", {"InstanceID": 0})
+        pos = self._soap(self.ctrl, self.AVT, "GetPositionInfo", {"InstanceID": 0})
+        t = re.search(r"<CurrentTransportState>(\w+)<", info)
+        hms = lambda x: sum(int(p) * f for p, f in zip(x.split(".")[0].split(":"), (3600, 60, 1))) if x and ":" in x else None
+        rel = re.search(r"<RelTime>([^<]*)<", pos)
+        dur = re.search(r"<TrackDuration>([^<]*)<", pos)
+        etat = {"PLAYING": "lecture", "TRANSITIONING": "lecture", "PAUSED_PLAYBACK": "pause"}.get(t.group(1) if t else "", "arret")
+        return {"etat": etat, "position": hms(rel.group(1)) if rel else None, "duree": hms(dur.group(1)) if dur else None}
+
+
+# ---------------------------------------------------------------- sessions de diffusion (une par profil)
+class Session:
+    def __init__(self, profil_id, cible, pilote, file, index, url_flux, url_pochette):
+        self.profil_id, self.cible, self.pilote = profil_id, cible, pilote
+        self.file, self.index = file, index
+        self.url_flux, self.url_pochette = url_flux, url_pochette
+        self.dernier = {"etat": "arret"}
+        self.a_joue = False
+        self.actif = True
+        self.lancement = 0.0
+        self.erreur = ""
+        threading.Thread(target=self._surveiller, daemon=True).start()
+
+    def jouer(self, index: int, position: float = 0):
+        self.index = max(0, min(index, len(self.file) - 1))
+        t = self.file[self.index]
+        self.pilote.charger(self.url_flux(t), t, self.url_pochette(t))
+        self.a_joue, self.lancement = False, time.time()
+        if position > 1:
+            time.sleep(1.5)
+            try:
+                self.pilote.aller(position)
+            except Exception:
+                pass
+
+    def _surveiller(self):
+        """Enchaîne les titres : quand l'appareil a fini le morceau, on envoie le suivant."""
+        while self.actif:
+            time.sleep(2)
+            try:
+                e = self.pilote.etat() or {}
+            except Exception as ex:
+                self.erreur = str(ex)
+                continue
+            self.erreur = ""
+            self.dernier = e
+            if e.get("etat") == "lecture":
+                self.a_joue = True
+            fini = e.get("fini") or (self.a_joue and e.get("etat") == "arret" and time.time() - self.lancement > 8)
+            if fini and self.actif:
+                if self.index + 1 < len(self.file):
+                    try:
+                        self.jouer(self.index + 1)
+                    except Exception as ex:
+                        self.erreur = str(ex)
+                else:
+                    self.a_joue = False
+
+    def resume(self) -> dict:
+        t = self.file[self.index] if self.file else {}
+        return {"cible": self.cible, "index": self.index, "titre": t, "erreur": self.erreur,
+                **{k: self.dernier.get(k) for k in ("etat", "position", "duree", "volume")}}
+
+    def fermer(self, arreter: bool = True):
+        self.actif = False
+        if arreter:
+            try:
+                self.pilote.stop()
+            except Exception:
+                pass
+        self.pilote.fermer()
+
+
+_sessions: dict[str, Session] = {}
+
+
+def lancer(profil_id: str, cible: dict, file: list, index: int, position: float, reglages_ha: dict,
+           url_flux, url_pochette) -> dict:
+    if not URL_LAN:
+        raise ErreurDiffusion("Adresse du serveur sur le réseau local non réglée (SONOWALK_URL_LAN).")
+    if not file:
+        raise ErreurDiffusion("La file d'attente est vide.")
+    if cible.get("type") == "ha":
+        pilote = PiloteHA(reglages_ha, cible["id"])
+    elif cible.get("type") == "cast":
+        pilote = PiloteCast(_trouver_autour(cible["id"]))
+    elif cible.get("type") == "dlna":
+        pilote = PiloteDLNA(_trouver_autour(cible["id"]))
+    else:
+        raise ErreurDiffusion("Type d'appareil inconnu.")
+    ancienne = _sessions.pop(profil_id, None)
+    if ancienne:
+        ancienne.fermer(arreter=ancienne.cible.get("id") != cible.get("id"))
+    s = Session(profil_id, cible, pilote, file, index, url_flux, url_pochette)
+    _sessions[profil_id] = s
+    s.jouer(index, position)
+    return s.resume()
+
+
+def etat(profil_id: str) -> dict | None:
+    s = _sessions.get(profil_id)
+    return s.resume() if s else None
+
+
+def commande(profil_id: str, action: str, valeur=None) -> dict | None:
+    s = _sessions.get(profil_id)
+    if not s:
+        raise ErreurDiffusion("Aucune diffusion en cours.")
+    if action == "lecture":
+        s.pilote.lecture()
+    elif action == "pause":
+        s.pilote.pause()
+    elif action == "suivant":
+        s.jouer(min(s.index + 1, len(s.file) - 1))
+    elif action == "precedent":
+        s.jouer(max(s.index - 1, 0))
+    elif action == "index":
+        s.jouer(int(valeur))
+    elif action == "volume":
+        s.pilote.volume(float(valeur))
+    elif action == "aller":
+        s.pilote.aller(float(valeur))
+    elif action == "arreter":
+        s.fermer()
+        _sessions.pop(profil_id, None)
+        return None
+    else:
+        raise ErreurDiffusion("Commande inconnue.")
+    return s.resume()

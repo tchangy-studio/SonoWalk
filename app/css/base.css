@@ -114,6 +114,15 @@ dialog.fenetre::backdrop { background: #0008; backdrop-filter: blur(4px); }
 .petit { font-size: 12px; }
 .bouton.petit { height: 34px; padding: 0 12px; border-radius: 12px; font-size: 13px; }
 .gerer { display: grid; gap: 14px; }
+.diffuser { display: grid; gap: 10px; }
+.diffuser h3 { margin: 8px 0 0; font: 700 13px 'Space Grotesk', sans-serif; letter-spacing: .08em; text-transform: uppercase; color: var(--discret); }
+.diffuser .groupe { display: grid; gap: 8px; }
+.appareil { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 14px; border: 1px solid var(--bord); background: var(--surface); text-align: left; }
+.appareil.actif { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-fond) inset; }
+.appareil.indispo { opacity: .5; }
+.appareil-icone { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--fond); flex: none; }
+.appareil-texte { display: grid; }
+.appareil-texte small { color: var(--discret); font-size: 12px; }
 .liste-gerer { display: grid; gap: 12px; max-height: 52vh; overflow-y: auto; overflow-x: hidden; }
 .ligne-profil { min-width: 0; display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 8px 10px; align-items: center; padding: 12px; border-radius: 16px; border: 1px solid var(--bord); background: var(--surface); }
 .ligne-profil .pastille { width: 44px; height: 44px; border-radius: 14px; background: var(--c); display: grid; place-items: center; font: 700 20px 'Space Grotesk', sans-serif; color: #17161A; }
@@ -127,3 +136,8 @@ dialog.fenetre::backdrop { background: #0008; backdrop-filter: blur(4px); }
 .couleurs { display: flex; gap: 8px; }
 .couleurs button { width: 26px; height: 26px; border-radius: 50%; border: 2px solid transparent; background: var(--s); }
 .couleurs button.choisie { border-color: var(--texte); }
+
+.gerer-diffusion { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--bord); border-radius: 12px; }
+.gerer-diffusion[open] { gap: 10px; }
+.gerer-diffusion summary { font-weight: 600; cursor: pointer; }
+.gerer-diffusion input { width: 100%; box-sizing: border-box; }

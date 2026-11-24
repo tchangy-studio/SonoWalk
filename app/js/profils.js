@@ -29,7 +29,7 @@ export async function api(url, { methode = 'GET', json } = {}) {
 }
 
 // ---------- Fenêtres ----------
-function fenetre(titre, contenu) {
+export function fenetre(titre, contenu) {
   const d = document.createElement('dialog');
   d.className = 'fenetre';
   // pas de <form method="dialog"> ici : sur téléphone, la touche Entrée du clavier fermait la fenêtre sans enregistrer
@@ -41,7 +41,7 @@ function fenetre(titre, contenu) {
   d.showModal();
   return d;
 }
-const el = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
+export const el = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
 
 // Code à 4 chiffres. `verifier(code)` renvoie {ok} ou {erreur} ; sans `verifier`, on choisit un code (2 fois).
 export function demanderCode({ titre, texte, verifier, oubli }) {
@@ -189,9 +189,30 @@ export async function gerer(toast, apres) {
     <div class="liste-gerer"></div>
     <div class="rangee"><button type="button" class="bouton secondaire" data-ajout>+ Ajouter un profil</button>
     <button type="button" class="bouton secondaire" data-cle>Nouvelle clé de secours</button></div>
+    <details class="gerer-diffusion"><summary>Diffusion — Home Assistant</summary>
+      <p class="discret">Pour lister les enceintes et télés connues de Home Assistant dans « Diffuser ».
+      Jeton : profil Home Assistant → Sécurité → Jetons d’accès longue durée.</p>
+      <input data-ha-url type="url" placeholder="http://10.0.0.x:8123" aria-label="Adresse de Home Assistant" autocomplete="off">
+      <input data-ha-jeton type="password" placeholder="Jeton d’accès longue durée" aria-label="Jeton Home Assistant" autocomplete="off">
+      <div class="rangee"><button type="button" class="bouton secondaire petit" data-ha-effacer>Délier</button>
+      <button type="button" class="bouton petit" data-ha-ok>Relier</button></div></details>
     <div class="rangee"><button type="button" class="bouton secondaire" data-fermer>Fermer</button>
     <button type="button" class="bouton" data-enregistrer>Enregistrer</button></div></div>`);
   const d = fenetre('Gérer les profils', zone);
+  api('/api/gerer/diffusion').then((h) => {
+    if (!h.ok) return;
+    $('[data-ha-url]', zone).value = h.data.url || '';
+    $('[data-ha-jeton]', zone).placeholder = h.data.jeton_enregistre ? 'Jeton enregistré (laisser vide pour le garder)' : 'Jeton d’accès longue durée';
+  });
+  const relier = async (corps) => {
+    const h = await api('/api/gerer/diffusion', { methode: 'PUT', json: corps });
+    $('[data-ha-jeton]', zone).value = '';
+    if (!h.ok) { toast(h.data.detail || 'Home Assistant injoignable.'); return; }
+    $('[data-ha-jeton]', zone).placeholder = h.data.jeton_enregistre ? 'Jeton enregistré (laisser vide pour le garder)' : 'Jeton d’accès longue durée';
+    toast(corps.effacer ? 'Home Assistant délié.' : `Home Assistant relié : ${h.data.lecteurs} lecteur(s).`);
+  };
+  $('[data-ha-ok]', zone).onclick = () => relier({ url: $('[data-ha-url]', zone).value, jeton: $('[data-ha-jeton]', zone).value });
+  $('[data-ha-effacer]', zone).onclick = () => relier({ effacer: true });
   d.addEventListener('close', async () => { await api('/api/gerer/fermer', { methode: 'POST' }); apres && apres(); });
 
   const enregistrer = async () => {

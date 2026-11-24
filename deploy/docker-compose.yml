@@ -37,13 +37,20 @@ services:
     depends_on:
       - navidrome
       - sonowalk-api
+    extra_hosts:
+      - "hote:host-gateway"   # sonowalk-api tourne sur le réseau de l'hôte
 
   sonowalk-api:
     build: ../api
     container_name: sonowalk-api
     restart: unless-stopped
+    # réseau de l'hôte : nécessaire pour trouver les Chromecast (mDNS) et les appareils DLNA (SSDP) autour
+    network_mode: host
     environment:
-      SONOWALK_NAVIDROME: http://navidrome:4533
+      SONOWALK_NAVIDROME: http://127.0.0.1:4533
+      SONOWALK_API_PORT: ${SONOWALK_API_PORT:-8095}
+      # adresse HTTP du serveur sur le réseau local, donnée aux enceintes et télés (ex. http://10.0.0.86:8090)
+      SONOWALK_URL_LAN: ${SONOWALK_URL_LAN:-}
     volumes:
       - sonowalk-data:/data   # profils, codes, comptes Navidrome des profils (sonowalk.db)
 
