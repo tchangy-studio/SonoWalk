@@ -76,7 +76,8 @@
         <span class="lcd-temps" id="temps">00:00</span>
         <span class="lcd-infos" id="infos-audio">—</span>
       </div>
-      <div class="lcd-defile"><span id="titre-defile">Rien en lecture</span></div>
+      <div class="lcd-ligne"><img class="lcd-pochette" id="lcd-pochette" alt="" hidden>
+        <div class="lcd-defile"><span id="titre-defile">Rien en lecture</span></div></div>
       <canvas class="spectre" id="spectre" width="320" height="60" aria-hidden="true"></canvas>
     </div>
     <input class="progression" id="progression" type="range" min="0" max="1000" value="0" aria-label="Position dans le morceau">
@@ -85,8 +86,19 @@
       <button data-action="lecture" class="principal" aria-label="Lecture" id="bouton-lecture"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"/></svg></button>
       <button data-action="suivant" aria-label="Suivant"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v14l11-7zM15 5h3v14h-3z"/></svg></button>
       <button data-action="aleatoire" aria-label="Aléatoire" aria-pressed="false" class="bascule">ALÉA</button>
+      <button data-action="egaliseur" aria-label="Égaliseur" aria-pressed="false" class="bascule">EQ</button>
     </div>
     <label class="volume"><span>VOL</span><input id="volume" type="range" min="0" max="100" value="80" aria-label="Volume"></label>
+    <div class="egaliseur" id="egaliseur" hidden>
+      <div class="eq-tete">
+        <button class="eq-bouton" id="eq-actif" aria-pressed="true">ON</button>
+        <span class="lecteur-titre petit">ÉGALISEUR</span>
+        <select id="eq-preset" aria-label="Préréglage"></select>
+        <button class="eq-bouton" id="eq-zero" aria-label="Remettre à plat">0</button>
+      </div>
+      <div class="eq-graduation"><span>+12</span><span>0</span><span>-12</span></div>
+      <div class="eq-bandes" id="eq-bandes"></div>
+    </div>
     <div class="file">
       <div class="lecteur-titre petit"><span>FILE D'ATTENTE</span></div>
       <ol id="file-attente"></ol>

@@ -1,6 +1,7 @@
 // SonoWalk — appli principale
 import { Subsonic } from './subsonic.js';
 import { api, demanderCode, demanderImages, installation, codeOublie, gerer } from './profils.js';
+import { Egaliseur, BANDES, NOMS_BANDES, PREREGLAGES, REGLAGE_DEFAUT, normaliser } from './egaliseur.js';
 
 const $ = (sel) => document.querySelector(sel);
 const ICONE_LUNE = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>';
@@ -158,6 +159,7 @@ async function ouvrirProfil({ profil: p, subsonic }) {
   etat.api = new Subsonic({ serveur: location.origin, ...subsonic });
   appliquerTheme(p.theme || 'clair');
   appliquerSkin(p.skin || 'retro-99');
+  chargerEq(p.egaliseur);
   const av = $('#avatar');
   av.textContent = initiale(p.nom);
   av.style.background = p.couleur;
@@ -234,10 +236,12 @@ async function ouvrirAlbum(id) {
   zone.querySelector('#tout-lire').onclick = () => lireFile(titres, 0);
   zone.querySelector('.pistes').replaceChildren(...titres.map((t, i) => {
     const li = document.createElement('li');
-    li.innerHTML = '<button><span></span><small></small></button>';
+    li.innerHTML = '<button class="piste"><span></span><small></small></button><button class="ajout-file" aria-label="Ajouter à la file d’attente">+</button>';
     li.querySelector('span').textContent = `${t.track ? `${t.track}. ` : ''}${t.title}`;
     li.querySelector('small').textContent = duree(t.duration);
-    li.querySelector('button').onclick = () => lireFile(titres, i);
+    // un titre touché = ce titre seulement (« Tout lire » lance l'album) ; « + » l'ajoute à la file
+    li.querySelector('.piste').onclick = () => lireFile([t], 0);
+    li.querySelector('.ajout-file').onclick = () => ajouterFile(t);
     return li;
   }));
   afficher('album');
@@ -274,6 +278,8 @@ function lireIndex(i) {
   $('#mini-titre').textContent = t.title;
   $('#mini-artiste').textContent = t.artist || '';
   poserPochette($('#mini-pochette'), t.coverArt, 100, t.album || t.title);
+  poserPochette($('#lcd-pochette'), t.coverArt, 160, t.album || t.title);
+  $('#lcd-pochette').hidden = false;
   afficherFile();
   if ('mediaSession' in navigator) {
     navigator.mediaSession.metadata = new MediaMetadata({
@@ -294,6 +300,12 @@ function basculerLecture() {
   if (etat.index < 0) return;
   if (audio.paused) audio.play(); else audio.pause();
 }
+function ajouterFile(t) {
+  if (!etat.file.length) { etat.file = [t]; lireIndex(0); afficherFile(); toast(`Lecture de « ${t.title} »`); return; }   // on reste sur l'album
+  etat.file.push(t);
+  afficherFile();
+  toast(`« ${t.title} » ajouté à la file`);
+}
 function afficherFile() {
   $('#file-attente').replaceChildren(...etat.file.map((t, i) => {
     const li = document.createElement('li');
@@ -313,6 +325,51 @@ function duree(s) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
+// ---------- Égaliseur (10 bandes, façon Winamp), réglé par profil ----------
+let egaliseur = null, reglageEq = normaliser(REGLAGE_DEFAUT), minuterieEq;
+function construireEq() {
+  const zone = $('#eq-bandes');
+  zone.replaceChildren(...[['PRÉ', -1], ...NOMS_BANDES.map((n, i) => [n, i])].map(([nom, i]) => {
+    const l = document.createElement('label');
+    l.className = 'eq-bande' + (i < 0 ? ' eq-preampli' : '');
+    l.innerHTML = '<input type="range" min="-12" max="12" step="1"><span></span>';
+    const inp = l.querySelector('input');
+    inp.setAttribute('aria-label', i < 0 ? 'Préampli' : `${BANDES[i]} Hz`);
+    inp.dataset.bande = i;
+    l.querySelector('span').textContent = nom;
+    inp.oninput = () => {
+      const v = Number(inp.value);
+      if (i < 0) reglageEq.preampli = v; else reglageEq.gains[i] = v;
+      reglageEq.nom = ''; $('#eq-preset').value = '';
+      majEq();
+    };
+    return l;
+  }));
+  $('#eq-preset').replaceChildren(new Option('Perso', ''), ...Object.keys(PREREGLAGES).map((n) => new Option(n, n)));
+  $('#eq-preset').onchange = (e) => {
+    if (!e.target.value) return;
+    reglageEq.gains = PREREGLAGES[e.target.value].slice(); reglageEq.nom = e.target.value;
+    afficherEq(); majEq();
+  };
+  $('#eq-actif').onclick = () => { reglageEq.actif = !reglageEq.actif; afficherEq(); majEq(); };
+  $('#eq-zero').onclick = () => { reglageEq.gains = PREREGLAGES['Plat'].slice(); reglageEq.preampli = 0; reglageEq.nom = 'Plat'; afficherEq(); majEq(); };
+}
+function afficherEq() {
+  document.querySelectorAll('#eq-bandes input').forEach((inp) => {
+    const i = Number(inp.dataset.bande);
+    inp.value = i < 0 ? reglageEq.preampli : reglageEq.gains[i];
+  });
+  $('#eq-preset').value = PREREGLAGES[reglageEq.nom] ? reglageEq.nom : '';
+  $('#eq-actif').setAttribute('aria-pressed', String(reglageEq.actif));
+  $('#egaliseur').classList.toggle('eteint', !reglageEq.actif);
+}
+function majEq() {
+  egaliseur?.appliquer(reglageEq);
+  clearTimeout(minuterieEq);   // enregistré sur le profil, sans inonder le serveur pendant qu'on glisse
+  minuterieEq = setTimeout(() => { if (etat.profil) majProfil({ egaliseur: reglageEq }); }, 800);
+}
+function chargerEq(r) { reglageEq = normaliser(r || REGLAGE_DEFAUT); afficherEq(); egaliseur?.appliquer(reglageEq); }
+
 // Spectre : Web Audio si le serveur autorise CORS, sinon animation simulée
 function demarrerSpectre() {
   if (analyseur !== undefined) return;
@@ -321,7 +378,10 @@ function demarrerSpectre() {
     const source = ctx.createMediaElementSource(audio);
     analyseur = ctx.createAnalyser();
     analyseur.fftSize = 64;
-    source.connect(analyseur).connect(ctx.destination);
+    egaliseur = new Egaliseur(ctx);
+    egaliseur.appliquer(reglageEq);
+    source.connect(egaliseur.entree);
+    egaliseur.sortie.connect(analyseur).connect(ctx.destination);
     audio.addEventListener('play', () => ctx.resume());
   } catch { analyseur = null; }
   requestAnimationFrame(dessinerSpectre);
@@ -445,6 +505,7 @@ document.addEventListener('click', (ev) => {
     suivant,
     precedent,
     aleatoire: () => { etat.aleatoire = !etat.aleatoire; el.setAttribute('aria-pressed', String(etat.aleatoire)); },
+    egaliseur: () => { const z = $('#egaliseur'); z.hidden = !z.hidden; el.setAttribute('aria-pressed', String(!z.hidden)); },
     'sauver-playlist': sauverPlaylist,
     partager,
   };
@@ -462,6 +523,7 @@ if ('mediaSession' in navigator) {
 
 // ---------- Démarrage ----------
 appliquerTheme('clair');
+construireEq(); afficherEq();
 await chargerSkins();
 appliquerSkin('retro-99');
 const infos = await chargerProfils();

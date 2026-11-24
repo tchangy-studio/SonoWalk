@@ -142,7 +142,7 @@ def deconnexion(request: Request, response: Response):
 
 @app.put("/api/moi/preferences")
 def preferences(corps: dict = Body(...), p: dict = Depends(joueur)):
-    return {"profil": pf.preferences(p["id"], corps.get("theme"), corps.get("skin"))}
+    return {"profil": pf.preferences(p["id"], corps.get("theme"), corps.get("skin"), corps.get("egaliseur"))}
 
 
 @app.post("/api/pin/changer")

@@ -27,6 +27,8 @@
 .lecteur[data-skin="chrome-liquide"] .lcd { border: 2px solid #1E2530; box-shadow: inset 0 4px 14px #000000B3, 0 1px 0 #FFFFFF; padding: 14px 18px 12px; }
 .lecteur[data-skin="chrome-liquide"] .lcd-temps { font-size: 40px; font-weight: 700; }
 .lecteur[data-skin="chrome-liquide"] .lcd-infos { font-size: 10px; }
+.lecteur[data-skin="chrome-liquide"] .lcd-pochette:not([hidden]) { display: block; flex: none; width: 56px; height: 56px; border-radius: 12px; object-fit: cover;
+  box-shadow: 0 0 0 1px #7FD6FF88, 0 0 14px #7FD6FF66; }
 .lecteur[data-skin="chrome-liquide"] .lcd-defile { font-size: 12px; letter-spacing: .08em; color: #CFEFFF; }
 .lecteur[data-skin="chrome-liquide"] .commandes { justify-content: center; gap: 14px; }
 .lecteur[data-skin="chrome-liquide"] .commandes button { width: 52px; height: 52px; box-shadow: inset 0 -3px 5px #2E354266, 0 4px 8px #1E253040; }
@@ -35,6 +37,8 @@
 .lecteur[data-skin="chrome-liquide"] .commandes .principal svg { width: 34px; height: 34px; }
 .lecteur[data-skin="chrome-liquide"] .commandes .bascule { margin-left: 0; width: 52px; font-size: 9px; }
 .lecteur[data-skin="chrome-liquide"] .commandes .bascule[aria-pressed="true"] { color: #7FD6FF; background: #0A1A2F; }
+.lecteur[data-skin="chrome-liquide"] .egaliseur { border: 2px solid #1E2530; box-shadow: inset 0 4px 14px #000000B3, 0 1px 0 #FFFFFF; }
+.lecteur[data-skin="chrome-liquide"] .eq-bouton[aria-pressed="true"] { background: linear-gradient(#CFEFFF, #3FA6F0); color: #0A1A2F; }
 .lecteur[data-skin="chrome-liquide"] .volume { padding: 0 14px; font-size: 11px; }
 .lecteur[data-skin="chrome-liquide"] .file { border-radius: 22px 56px 22px 56px; background: linear-gradient(160deg, #EEF2F7 0%, #AEB7C4 55%, #7D8796 100%); border: 1px solid #3E4654; padding: 12px 14px 14px; }
 .lecteur[data-skin="chrome-liquide"] .file ol { border-radius: 18px; padding: 6px; display: grid; gap: 4px; font: 13px/1.3 Inter, sans-serif; box-shadow: inset 0 3px 10px #000000B3; }

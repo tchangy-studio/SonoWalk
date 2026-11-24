@@ -58,6 +58,9 @@ def initialiser() -> None:
         CREATE TABLE IF NOT EXISTS echecs (cle TEXT PRIMARY KEY, nombre INTEGER NOT NULL, bloque_jusqua INTEGER NOT NULL DEFAULT 0);
         CREATE TABLE IF NOT EXISTS reglages (cle TEXT PRIMARY KEY, valeur TEXT NOT NULL);
         """)
+        colonnes = {r["name"] for r in c.execute("PRAGMA table_info(profils)").fetchall()}
+        if "egaliseur" not in colonnes:   # ajouté le 24/11 : réglage de l'égaliseur par profil
+            c.execute("ALTER TABLE profils ADD COLUMN egaliseur TEXT")
         c.execute("DELETE FROM sessions WHERE expire < ?", (int(time.time()),))
     os.chmod(BASE, 0o600)
 
@@ -66,7 +69,8 @@ def initialiser() -> None:
 def _publique(r: sqlite3.Row) -> dict:
     return {"id": r["id"], "nom": r["nom"], "couleur": r["couleur"], "type": r["type"], "minutes": r["minutes"],
             "actif": bool(r["actif"]), "a_code_image": bool(r["code_image"]), "pin_provisoire": bool(r["pin_provisoire"]),
-            "theme": r["theme"], "skin": r["skin"]}
+            "theme": r["theme"], "skin": r["skin"],
+            "egaliseur": json.loads(r["egaliseur"]) if "egaliseur" in r.keys() and r["egaliseur"] else None}
 
 
 def _complete(r: sqlite3.Row) -> dict:
@@ -366,8 +370,22 @@ def sans_compte() -> list[dict]:
         return [{"id": r["id"], "nom": r["nom"]} for r in c.execute("SELECT id, nom FROM profils WHERE nd_user IS NULL").fetchall()]
 
 
-def preferences(pid: str, theme: str | None = None, skin: str | None = None) -> dict:
+def _egaliseur_valide(e) -> str | None:
+    if not isinstance(e, dict):
+        return None
+    borne = lambda v: max(-12, min(12, float(v))) if isinstance(v, (int, float)) else 0
+    gains = e.get("gains")
+    if not (isinstance(gains, list) and len(gains) == 10):
+        return None
+    return json.dumps({"actif": bool(e.get("actif", True)), "preampli": borne(e.get("preampli", 0)),
+                       "gains": [borne(g) for g in gains], "nom": str(e.get("nom") or "")[:30]})
+
+
+def preferences(pid: str, theme: str | None = None, skin: str | None = None, egaliseur=None) -> dict:
     with _cx() as c:
+        eq = _egaliseur_valide(egaliseur)
+        if eq:
+            c.execute("UPDATE profils SET egaliseur=? WHERE id=?", (eq, pid))
         if theme in ("clair", "sombre"):
             c.execute("UPDATE profils SET theme=? WHERE id=?", (theme, pid))
         if skin and len(skin) <= 60 and all(ch.isalnum() or ch in "-_" for ch in skin):

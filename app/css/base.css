@@ -63,7 +63,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .detail { display: flex; flex-direction: column; gap: 14px; }
 .detail img { width: min(100%, 320px); aspect-ratio: 1; border-radius: 20px; object-fit: cover; }
 .pistes { list-style: none; margin: 0; padding: 0; }
-.pistes button { width: 100%; display: flex; justify-content: space-between; gap: 10px; padding: 12px 4px; background: none; border: none; border-bottom: 1px solid var(--bord); text-align: left; }
+.pistes li { display: flex; align-items: stretch; border-bottom: 1px solid var(--bord); }
+.pistes .piste { flex: 1; min-width: 0; display: flex; justify-content: space-between; gap: 10px; padding: 12px 4px; background: none; border: none; text-align: left; }
+.pistes .ajout-file { flex: none; width: 44px; background: none; border: none; font: 600 22px 'Space Grotesk', sans-serif; color: var(--discret); }
 
 .grille-skins { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
 .carte-skin { border: 2px solid var(--bord); background: var(--surface); border-radius: 16px; padding: 8px; display: flex; flex-direction: column; gap: 6px; text-align: left; }
