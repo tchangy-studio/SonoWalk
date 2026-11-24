@@ -229,18 +229,37 @@ function carteAlbum(a) {
   b.onclick = () => ouvrirAlbum(a.id);
   return b;
 }
+// La bibliothèque se charge par pages de 60 albums, la suite arrive en faisant défiler (1 600 albums chez nous)
+const PAGE_ALBUMS = 60;
+let pageAlbums = { decalage: 0, fini: false, enCours: false, generation: 0 };
 async function chargerAlbums() {
   const grille = $('#grille-albums');
   $('#etat-biblio').textContent = 'Chargement…';
   if (etat.horsLigne) return chargerHorsLigne();
+  pageAlbums = { decalage: 0, fini: false, enCours: false, generation: pageAlbums.generation + 1 };
+  grille.replaceChildren();
+  await albumsSuivants();
+}
+async function albumsSuivants() {
+  if (pageAlbums.fini || pageAlbums.enCours || etat.horsLigne) return;
+  const gen = pageAlbums.generation;
+  pageAlbums.enCours = true;
   try {
-    const albums = await etat.api.albums(etat.tri, 60);
-    grille.replaceChildren(...albums.map(carteAlbum));
-    $('#etat-biblio').textContent = albums.length ? '' : 'Aucun album pour l’instant.';
+    const albums = await etat.api.albums(etat.tri, PAGE_ALBUMS, pageAlbums.decalage);
+    if (gen !== pageAlbums.generation) return;          // tri changé entre-temps
+    $('#grille-albums').append(...albums.map(carteAlbum));
+    pageAlbums.decalage += albums.length;
+    pageAlbums.fini = albums.length < PAGE_ALBUMS;
+    $('#etat-biblio').textContent = pageAlbums.decalage ? (pageAlbums.fini ? `${pageAlbums.decalage} albums` : '') : 'Aucun album pour l’instant.';
   } catch (e) {
     if (await verifierReseau()) $('#etat-biblio').textContent = `Erreur : ${e.message}`;
+  } finally {
+    if (gen === pageAlbums.generation) pageAlbums.enCours = false;
   }
 }
+new IntersectionObserver((entrees) => {
+  if (entrees.some((e) => e.isIntersecting) && !$('#ecran-biblio').hidden && !$('#recherche').value.trim()) albumsSuivants();
+}, { rootMargin: '600px' }).observe($('#etat-biblio'));
 // Sans réseau : la bibliothèque montre ce qui est gardé sur le téléphone
 async function chargerHorsLigne(filtre = '') {
   const f = filtre.trim().toLocaleLowerCase('fr');
