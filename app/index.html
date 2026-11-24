@@ -143,10 +143,15 @@
 </main>
 
 <!-- Mini-lecteur + navigation -->
-<button id="mini-lecteur" class="mini-lecteur" data-action="lecteur" hidden>
-  <img id="mini-pochette" alt="">
-  <span><b id="mini-titre"></b><small id="mini-artiste"></small></span>
-</button>
+<!-- mini-lecteur : habillé comme le skin du profil (fond, écran LCD, boutons) -->
+<div id="mini-lecteur" class="mini-lecteur" hidden>
+  <button class="mini-ouvrir" data-action="lecteur" aria-label="Ouvrir le lecteur">
+    <img id="mini-pochette" alt="">
+    <span class="mini-lcd"><b id="mini-titre"></b><small id="mini-artiste"></small></span>
+  </button>
+  <button class="mini-bouton" data-action="lecture" id="mini-lecture" aria-label="Lecture"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"/></svg></button>
+  <button class="mini-bouton" data-action="suivant" aria-label="Suivant"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v14l11-7zM15 5h3v14h-3z"/></svg></button>
+</div>
 <nav id="onglets" class="onglets" hidden>
   <button data-ecran="biblio" class="actif">Bibliothèque</button>
   <button data-ecran="lecteur">Lecteur</button>

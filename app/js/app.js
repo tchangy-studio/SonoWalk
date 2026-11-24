@@ -95,7 +95,18 @@ function appliquerSkin(id) {
     }
   });
   $('#css-skin').href = skin.css ? `skins/${skin.id}/${skin.css}?v=${encodeURIComponent(skin.version || '')}` : '';
+  $('#mini-lecteur').dataset.skin = skin.id;
+  habillerMini();
 }
+// Le mini-lecteur reprend l'aspect du skin : on recopie ses variables (couleurs, écran, boutons)
+const VARIABLES_SKIN = ['--l-fond', '--l-bord-clair', '--l-bord-sombre', '--l-rayon', '--l-titre', '--lcd-fond', '--lcd-texte',
+  '--lcd-police', '--lcd-lueur', '--lcd-rayon', '--b-fond', '--b-texte', '--b-rayon', '--b-bord', '--b-principal'];
+function habillerMini() {
+  const st = getComputedStyle($('#lecteur'));
+  const mini = $('#mini-lecteur');
+  VARIABLES_SKIN.forEach((v) => mini.style.setProperty(v, st.getPropertyValue(v)));
+}
+$('#css-skin').addEventListener('load', habillerMini);
 function afficherSkins() {
   const grille = $('#grille-skins');
   grille.replaceChildren(...etat.skins.map((s) => {
@@ -602,11 +613,13 @@ audio.addEventListener('play', () => {
   $('#lecteur').classList.add('en-lecture');
   $('#bouton-lecture').innerHTML = ICONE_PAUSE;
   $('#bouton-lecture').setAttribute('aria-label', 'Pause');
+  $('#mini-lecture').innerHTML = ICONE_PAUSE; $('#mini-lecteur').classList.add('en-lecture');
 });
 audio.addEventListener('pause', () => {
   $('#lecteur').classList.remove('en-lecture');
   $('#bouton-lecture').innerHTML = ICONE_LECTURE;
   $('#bouton-lecture').setAttribute('aria-label', 'Lecture');
+  $('#mini-lecture').innerHTML = ICONE_LECTURE; $('#mini-lecteur').classList.remove('en-lecture');
 });
 audio.addEventListener('ended', () => {
   const t = etat.file[etat.index];
