@@ -4,7 +4,7 @@
 // - les polices Google : copie gardée en priorité ;
 // - la musique hors ligne n'est pas ici : elle est dans IndexedDB (voir js/hors-ligne.js).
 const APPLI = 'sonowalk-appli-v1';
-const POCHETTES = 'sonowalk-pochettes-v1';
+const POCHETTES = 'sonowalk-pochettes-v1';  // (v1 gardé : les téléchargements hors ligne y rangent aussi)
 const POLICES = 'sonowalk-polices-v1';
 const COQUILLE = ['./', 'index.html', 'manifest.webmanifest', 'icone.svg', 'icone-192.png', 'css/base.css', 'css/lecteur.css',
   'js/app.js', 'js/profils.js', 'js/subsonic.js', 'js/egaliseur.js', 'js/diffusion.js', 'js/hors-ligne.js',
@@ -58,6 +58,15 @@ self.addEventListener('fetch', (e) => {
   }
   if (url.origin !== location.origin) return;
 
+  if (url.pathname === '/api/pochette') {          // pochettes trouvées par le serveur : gardées aussi pour le hors ligne
+    e.respondWith((async () => {
+      const c = await caches.open(POCHETTES);
+      const vu = await c.match(req.url);
+      if (vu) return vu;
+      try { const r = await fetch(req); if (r.ok) c.put(req.url, r.clone()); return r; } catch { return new Response('', { status: 504 }); }
+    })());
+    return;
+  }
   if (url.pathname.endsWith('/rest/getCoverArt')) {
     e.respondWith((async () => {
       const c = await caches.open(POCHETTES);

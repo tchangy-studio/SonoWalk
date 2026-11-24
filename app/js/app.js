@@ -45,15 +45,20 @@ function majProfil(champs) {
 }
 
 // ---------- Navigation ----------
+// position de défilement de chaque écran : « retour » ramène à l'endroit où l'on était (pas tout en haut)
+const defilement = {};
 function afficher(nom, { pousser = true } = {}) {
   const actuel = document.querySelector('.ecran:not([hidden])');
+  if (actuel) defilement[actuel.id] = window.scrollY;
   if (pousser && actuel && actuel.id !== `ecran-${nom}`) etat.historique.push(actuel.id.replace('ecran-', ''));
   document.querySelectorAll('.ecran').forEach((e) => { e.hidden = e.id !== `ecran-${nom}`; });
   const connecte = nom !== 'profils';
   $('#onglets').hidden = !connecte;
   $('#mini-lecteur').hidden = !connecte || nom === 'lecteur' || etat.index < 0;
   document.querySelectorAll('#onglets button').forEach((b) => b.classList.toggle('actif', b.dataset.ecran === nom));
-  window.scrollTo(0, 0);
+  // retour, ou onglet déjà visité : même endroit qu'avant ; nouvel album : en haut
+  const garder = !pousser || (nom === 'biblio' && defilement['ecran-biblio']);
+  window.scrollTo(0, garder ? (defilement[`ecran-${nom}`] || 0) : 0);
   if (nom === 'skins') afficherSkins();
   if (nom === 'upgrade') afficherUpgrade();
   if (nom === 'hors-ligne') afficherHorsLigne();
@@ -223,10 +228,14 @@ function pochetteVide(nom = '') {
     <text x="150" y="276" text-anchor="middle" font-family="Space Grotesk, sans-serif" font-weight="700" font-size="30" fill="#ffffffcc">${echapper(initiales)}</text></svg>`;
   return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
 }
-function poserPochette(img, coverArt, taille, nom) {
+// Pochette : celle de Navidrome ; sinon celle trouvée par le serveur (Deezer / iTunes, en cache) ; sinon le disque de couleur
+function poserPochette(img, coverArt, taille, nom, artiste = '') {
   const vide = pochetteVide(nom);
-  img.onerror = () => { img.onerror = null; img.src = vide; };
-  img.src = coverArt ? etat.api.pochette(coverArt, taille) : vide;
+  const enLigne = !etat.horsLigne && nom ? `/api/pochette?${new URLSearchParams({ artiste, album: nom })}` : null;
+  const essais = [coverArt ? etat.api.pochette(coverArt, taille) : null, enLigne, vide].filter(Boolean);
+  let i = 0;
+  img.onerror = () => { i += 1; if (i < essais.length) img.src = essais[i]; else img.onerror = null; };
+  img.src = essais[0];
 }
 
 // ---------- Bibliothèque ----------
@@ -234,7 +243,7 @@ function carteAlbum(a) {
   const b = document.createElement('button');
   b.className = 'album';
   b.innerHTML = '<img alt="" loading="lazy"><b></b><small></small>';
-  poserPochette(b.querySelector('img'), a.coverArt, 300, a.name);
+  poserPochette(b.querySelector('img'), a.coverArt, 300, a.name, a.artist);
   b.querySelector('b').textContent = a.name;
   b.querySelector('small').textContent = a.artist || '';
   b.onclick = () => ouvrirAlbum(a.id);
@@ -323,7 +332,7 @@ async function ouvrirAlbum(id) {
   };
   const stop = hl.surChangement(() => { if (!document.contains(bHl)) stop(); else majBouton(); });
   majBouton();
-  poserPochette(zone.querySelector('img'), a.coverArt, 600, a.name);
+  poserPochette(zone.querySelector('img'), a.coverArt, 600, a.name, a.artist);
   zone.querySelector('h1').textContent = a.name;
   zone.querySelector('p').textContent = [a.artist, a.year].filter(Boolean).join(' · ');
   const titres = a.song || [];
@@ -411,8 +420,8 @@ async function lireIndex(i, { lecture = true, position = 0 } = {}) {
   $('#infos-audio').textContent = infos.filter(Boolean).join(' · ') || '—';
   $('#mini-titre').textContent = t.title;
   $('#mini-artiste').textContent = t.artist || '';
-  poserPochette($('#mini-pochette'), t.coverArt, 100, t.album || t.title);
-  poserPochette($('#lcd-pochette'), t.coverArt, 160, t.album || t.title);
+  poserPochette($('#mini-pochette'), t.coverArt, 100, t.album || t.title, t.artist);
+  poserPochette($('#lcd-pochette'), t.coverArt, 160, t.album || t.title, t.artist);
   $('#lcd-pochette').hidden = false;
   afficherFile();
   if ('mediaSession' in navigator) {
@@ -450,8 +459,8 @@ function majDiffusion(opts = {}) {
     const t = etat.file[d.index];
     $('#titre-defile').textContent = `${d.index + 1}. ${t.artist} – ${t.title} (${duree(t.duration)}) ***`;
     $('#mini-titre').textContent = t.title; $('#mini-artiste').textContent = t.artist || '';
-    poserPochette($('#mini-pochette'), t.coverArt, 100, t.album || t.title);
-    poserPochette($('#lcd-pochette'), t.coverArt, 160, t.album || t.title);
+    poserPochette($('#mini-pochette'), t.coverArt, 100, t.album || t.title, t.artist);
+    poserPochette($('#lcd-pochette'), t.coverArt, 160, t.album || t.title, t.artist);
     afficherFile();
   }
   const pos = Math.floor(d.position || 0);
@@ -479,7 +488,7 @@ function afficherFile() {
     const li = document.createElement('li');
     li.className = i === etat.index ? 'actif' : '';
     li.innerHTML = '<button><img class="file-pochette" alt="" width="40" height="40" loading="lazy"><span></span><span></span></button>';
-    poserPochette(li.querySelector('img'), t.coverArt, 80, t.album || t.title);
+    poserPochette(li.querySelector('img'), t.coverArt, 80, t.album || t.title, t.artist);
     const [a, b] = li.querySelectorAll('span');
     a.textContent = `${i + 1}. ${t.artist} – ${t.title}`;
     b.textContent = duree(t.duration);
@@ -820,7 +829,7 @@ async function afficherHorsLigne() {
     const l = document.createElement('div');
     l.className = 'hl-ligne';
     l.innerHTML = '<img alt="" width="48" height="48"><span><b></b><small></small></span><button class="bouton secondaire petit">Retirer</button>';
-    poserPochette(l.querySelector('img'), c.coverArt, 300, c.nom);
+    poserPochette(l.querySelector('img'), c.coverArt, 300, c.nom, c.artiste);
     l.querySelector('b').textContent = c.nom;
     l.querySelector('small').textContent = `${c.artiste ? `${c.artiste} · ` : ''}${c.titres.length}/${(c.prevus || c.titres).length} titres`;
     l.querySelector('span').onclick = () => ouvrirAlbumOuFile(c);

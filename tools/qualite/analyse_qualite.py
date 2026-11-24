@@ -107,6 +107,9 @@ def lire_infos(chemin: Path) -> Fichier:
         f.note = "débit inconnu"
     else:
         f.categorie = PERTE_HAUTE if f.debit_kbps >= 256 else PERTE_BASSE
+    if ext == ".wma":   # format obsolète, illisible par les navigateurs : à remplacer quel que soit le débit
+        f.categorie = PERTE_BASSE
+        f.note = "WMA (format obsolète)"
     return f
 
 

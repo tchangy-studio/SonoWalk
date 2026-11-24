@@ -5,13 +5,15 @@ se retrouve sur tous les appareils. Chaque profil a son compte Navidrome, créé
 """
 import json
 import urllib.parse
+import urllib.request
 import logging
 import threading
 
 from fastapi import Body, Depends, FastAPI, HTTPException, Request, Response
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 
 from . import diffusion as df
+from . import pochettes as po
 from . import navidrome as nd
 from . import profils as pf
 
@@ -223,6 +225,38 @@ def _urls(pid: str, format_mp3: bool):
     flux = lambda t: (base % "stream") + f"&id={t['id']}" + ("&format=mp3&maxBitRate=320" if format_mp3 else "")
     pochette = lambda t: (base % "getCoverArt") + f"&id={t['coverArt']}&size=600" if t.get("coverArt") else ""
     return flux, pochette
+
+
+# ---------------------------------------------------------------- pochettes manquantes (Deezer / iTunes, en cache)
+@app.get("/api/pochette")
+def pochette(artiste: str = "", album: str = "", p: dict = Depends(joueur)):
+    chemin = po.chercher(artiste, album)
+    if not chemin:
+        return Response(status_code=404, headers={"Cache-Control": "max-age=86400"})
+    return FileResponse(chemin, media_type="image/jpeg", headers={"Cache-Control": "max-age=2592000"})
+
+
+def _tous_les_albums() -> list[dict]:
+    """Liste des albums de Navidrome, vue par le compte d'un profil."""
+    for prof in pf.liste():
+        c = pf.compte(prof["id"])
+        if not c:
+            continue
+        j = nd.jeton_subsonic(c["mot_de_passe"])
+        res, decalage = [], 0
+        while True:
+            q = urllib.parse.urlencode({"u": c["utilisateur"], "t": j["t"], "s": j["s"], "v": "1.16.1", "c": "sonowalk-pochettes",
+                                        "f": "json", "type": "alphabeticalByName", "size": 500, "offset": decalage})
+            with urllib.request.urlopen(f"{nd.ND}/rest/getAlbumList2?{q}", timeout=30) as r:
+                page = json.loads(r.read())["subsonic-response"].get("albumList2", {}).get("album", [])
+            res += page
+            decalage += len(page)
+            if len(page) < 500:
+                return res
+    return []
+
+
+po.prechauffer(_tous_les_albums)
 
 
 @app.get("/api/diffusion/appareils")
