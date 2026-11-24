@@ -358,7 +358,7 @@ async function lancerRadio(t) {
     const locaux = (await hl.tousLesTitres()).filter((x) => x.id !== t.id);
     const proches = locaux.filter((x) => x.artist === t.artist || (t.genre && x.genre === t.genre));
     const reste = locaux.filter((x) => !proches.includes(x));
-    return lireFile([t, ...melanger(proches), ...melanger(reste)].slice(0, 50), 0);
+    return remplacerFileRadio([t, ...melanger(proches), ...melanger(reste)].slice(0, 50));
   }
   toast(`Radio « ${t.title} »…`);
   const fiche = t.genre !== undefined ? t : await etat.api.titre(t.id).catch(() => t);
@@ -370,8 +370,20 @@ async function lancerRadio(t) {
   if (file.length < 40 && fiche.genre) file = file.concat(garder(await etat.api.parGenre(fiche.genre, 300).catch(() => []), 40 - file.length));
   if (file.length < 20) file = file.concat(garder(await etat.api.aleatoire(40), 30 - file.length));
   // l'artiste du départ revient de temps en temps, sans enchaîner deux titres du même artiste
-  lireFile([fiche, ...espacer(melanger(file))], 0);
+  remplacerFileRadio([fiche, ...espacer(melanger(file))]);
   toast(`Radio « ${fiche.title} » : ${file.length + 1} titres`);
+}
+// Si le titre de départ est celui qui joue déjà, on remplace la file sans toucher au son (pas de coupure)
+function remplacerFileRadio(titres) {
+  const actuel = etat.file[etat.index];
+  if (actuel && actuel.id === titres[0].id && audio.src && !etat.diffusion) {
+    etat.file = [actuel, ...titres.slice(1)];
+    etat.index = 0;
+    afficherFile();
+    sauverReprise();
+    return;
+  }
+  lireFile(titres, 0);
 }
 const melanger = (l) => l.map((x) => [Math.random(), x]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
 function espacer(liste) {
