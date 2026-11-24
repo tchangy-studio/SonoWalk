@@ -166,12 +166,36 @@ async function ouvrirProfil({ profil: p, subsonic }) {
   chargerAlbums();
 }
 
+// ---------- Pochettes ----------
+// Album sans image (fichiers sans pochette intégrée ni cover.jpg) : un disque aux couleurs tirées du nom,
+// au lieu de l'icône d'image cassée du navigateur.
+const echapper = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function pochetteVide(nom = '') {
+  let h = 2166136261;
+  for (const c of nom) { h ^= c.codePointAt(0); h = Math.imul(h, 16777619) >>> 0; }
+  const t1 = (h >>> 8) % 360, t2 = (t1 + 40) % 360;
+  const initiales = nom.replace(/[[\]()]/g, '').split(/\s+/).filter(Boolean).slice(0, 2).map((m) => m[0]).join('').toUpperCase() || '♪';
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300">
+    <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl(${t1},55%,62%)"/><stop offset="1" stop-color="hsl(${t2},60%,42%)"/></linearGradient></defs>
+    <rect width="300" height="300" fill="url(#g)"/>
+    <circle cx="150" cy="150" r="96" fill="#17161A" opacity=".88"/>
+    <circle cx="150" cy="150" r="78" fill="none" stroke="#ffffff22" stroke-width="2"/><circle cx="150" cy="150" r="60" fill="none" stroke="#ffffff18" stroke-width="2"/>
+    <circle cx="150" cy="150" r="34" fill="hsl(${t1},55%,62%)"/><circle cx="150" cy="150" r="5" fill="#17161A"/>
+    <text x="150" y="276" text-anchor="middle" font-family="Space Grotesk, sans-serif" font-weight="700" font-size="30" fill="#ffffffcc">${echapper(initiales)}</text></svg>`;
+  return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+}
+function poserPochette(img, coverArt, taille, nom) {
+  const vide = pochetteVide(nom);
+  img.onerror = () => { img.onerror = null; img.src = vide; };
+  img.src = coverArt ? etat.api.pochette(coverArt, taille) : vide;
+}
+
 // ---------- Bibliothèque ----------
 function carteAlbum(a) {
   const b = document.createElement('button');
   b.className = 'album';
   b.innerHTML = '<img alt="" loading="lazy"><b></b><small></small>';
-  b.querySelector('img').src = etat.api.pochette(a.coverArt, 300);
+  poserPochette(b.querySelector('img'), a.coverArt, 300, a.name);
   b.querySelector('b').textContent = a.name;
   b.querySelector('small').textContent = a.artist || '';
   b.onclick = () => ouvrirAlbum(a.id);
@@ -203,7 +227,7 @@ async function ouvrirAlbum(id) {
   const zone = $('#detail-album');
   zone.innerHTML = `<div class="detail"><img alt=""><h1></h1><p class="discret"></p>
     <button class="bouton" id="tout-lire">Tout lire</button><ol class="pistes"></ol></div>`;
-  zone.querySelector('img').src = etat.api.pochette(a.coverArt, 600);
+  poserPochette(zone.querySelector('img'), a.coverArt, 600, a.name);
   zone.querySelector('h1').textContent = a.name;
   zone.querySelector('p').textContent = [a.artist, a.year].filter(Boolean).join(' · ');
   const titres = a.song || [];
@@ -249,12 +273,12 @@ function lireIndex(i) {
   $('#infos-audio').textContent = infos.filter(Boolean).join(' · ') || '—';
   $('#mini-titre').textContent = t.title;
   $('#mini-artiste').textContent = t.artist || '';
-  $('#mini-pochette').src = etat.api.pochette(t.coverArt, 100);
+  poserPochette($('#mini-pochette'), t.coverArt, 100, t.album || t.title);
   afficherFile();
   if ('mediaSession' in navigator) {
     navigator.mediaSession.metadata = new MediaMetadata({
       title: t.title, artist: t.artist, album: t.album,
-      artwork: [{ src: etat.api.pochette(t.coverArt, 512), sizes: '512x512' }],
+      artwork: [{ src: t.coverArt ? etat.api.pochette(t.coverArt, 512) : pochetteVide(t.album || t.title), sizes: '512x512' }],
     });
   }
 }
