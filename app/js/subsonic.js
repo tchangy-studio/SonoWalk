@@ -54,6 +54,29 @@ export class Subsonic {
     return r.searchResult3 || {};
   }
 
+  async titre(id) {
+    const r = await this.appel('getSong', { id });
+    return r.song;
+  }
+
+  // titres proches (Navidrome s'appuie sur Last.fm s'il est configuré ; sinon la liste peut être vide)
+  async similaires(id, n = 50) {
+    const r = await this.appel('getSimilarSongs2', { id, count: n }).catch(() => null);
+    return r?.similarSongs2?.song || [];
+  }
+
+  async parGenre(genre, n = 200) {
+    const r = await this.appel('getSongsByGenre', { genre, count: n });
+    return r.songsByGenre?.song || [];
+  }
+
+  async titresArtiste(artisteId) {
+    const r = await this.appel('getArtist', { id: artisteId });
+    const albums = (r.artist?.album || []).slice(0, 8);
+    const detail = await Promise.all(albums.map((a) => this.album(a.id).catch(() => null)));
+    return detail.filter(Boolean).flatMap((a) => a.song || []);
+  }
+
   async playlists() {
     const r = await this.appel('getPlaylists');
     return r.playlists?.playlist || [];

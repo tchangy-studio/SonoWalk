@@ -157,3 +157,5 @@ dialog.fenetre::backdrop { background: #0008; backdrop-filter: blur(4px); }
 .hl-ligne img { border-radius: 8px; object-fit: cover; flex: none; }
 .hl-ligne span { flex: 1; display: grid; min-width: 0; cursor: pointer; }
 .hl-ligne small { color: var(--discret); }
+.pistes .radio-titre { flex: none; width: 36px; height: 36px; border: none; background: none; color: var(--discret); display: grid; place-items: center; }
+.pistes .radio-titre svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }

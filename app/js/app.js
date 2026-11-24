@@ -300,16 +300,51 @@ async function ouvrirAlbum(id) {
   zone.querySelector('#tout-lire').onclick = () => lireFile(titres, 0);
   zone.querySelector('.pistes').replaceChildren(...titres.map((t, i) => {
     const li = document.createElement('li');
-    li.innerHTML = '<button class="piste"><span></span><small></small></button><button class="ajout-file" aria-label="Ajouter à la file d’attente">+</button>';
+    li.innerHTML = '<button class="piste"><span></span><small></small></button><button class="radio-titre" aria-label="Radio à partir de ce titre" title="Radio à partir de ce titre">'
+      + '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2"/><path d="M8.5 15.5a5 5 0 0 1 0-7M15.5 8.5a5 5 0 0 1 0 7M5.6 18.4a9 9 0 0 1 0-12.8M18.4 5.6a9 9 0 0 1 0 12.8"/></svg></button>'
+      + '<button class="ajout-file" aria-label="Ajouter à la file d’attente">+</button>';
     li.querySelector('span').textContent = `${t.track ? `${t.track}. ` : ''}${t.title}`;
     li.querySelector('small').textContent = duree(t.duration);
     // un titre touché = ce titre seulement (« Tout lire » lance l'album) ; « + » l'ajoute à la file
     li.querySelector('.piste').onclick = () => lireFile([t], 0);
     li.querySelector('.ajout-file').onclick = () => ajouterFile(t);
+    li.querySelector('.radio-titre').onclick = () => lancerRadio(t);
     return li;
   }));
   afficher('album');
 }
+// « Radio » d'un titre : une playlist générée autour de lui (titres proches, même artiste, même genre)
+async function lancerRadio(t) {
+  if (etat.horsLigne) {
+    const locaux = (await hl.tousLesTitres()).filter((x) => x.id !== t.id);
+    const proches = locaux.filter((x) => x.artist === t.artist || (t.genre && x.genre === t.genre));
+    const reste = locaux.filter((x) => !proches.includes(x));
+    return lireFile([t, ...melanger(proches), ...melanger(reste)].slice(0, 50), 0);
+  }
+  toast(`Radio « ${t.title} »…`);
+  const fiche = t.genre !== undefined ? t : await etat.api.titre(t.id).catch(() => t);
+  const vus = new Set([fiche.id]);
+  const garder = (liste, max) => melanger(liste).filter((x) => !vus.has(x.id) && vus.add(x.id)).slice(0, max);
+  const similaires = await etat.api.similaires(fiche.id, 50);
+  let file = garder(similaires, 30);
+  if (file.length < 30 && fiche.artistId) file = file.concat(garder(await etat.api.titresArtiste(fiche.artistId).catch(() => []), 8));
+  if (file.length < 40 && fiche.genre) file = file.concat(garder(await etat.api.parGenre(fiche.genre, 300).catch(() => []), 40 - file.length));
+  if (file.length < 20) file = file.concat(garder(await etat.api.aleatoire(40), 30 - file.length));
+  // l'artiste du départ revient de temps en temps, sans enchaîner deux titres du même artiste
+  lireFile([fiche, ...espacer(melanger(file))], 0);
+  toast(`Radio « ${fiche.title} » : ${file.length + 1} titres`);
+}
+const melanger = (l) => l.map((x) => [Math.random(), x]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+function espacer(liste) {
+  const res = [];
+  const reste = liste.slice();
+  while (reste.length) {
+    const i = reste.findIndex((x) => x.artist !== res[res.length - 1]?.artist);
+    res.push(...reste.splice(i < 0 ? 0 : i, 1));
+  }
+  return res;
+}
+
 async function lancerMix(type) {
   let titres = [];
   if (etat.horsLigne) titres = (await hl.tousLesTitres()).sort(() => Math.random() - 0.5).slice(0, 40);
@@ -655,6 +690,11 @@ document.addEventListener('click', (ev) => {
     'sauver-playlist': sauverPlaylist,
     partager: () => { document.querySelector('dialog.fenetre')?.close(); partager(); },
     diffuser: () => (etat.horsLigne ? toast('Diffuser demande le réseau de la maison.') : diffusion?.ouvrir()),
+    radio: () => {
+      document.querySelector('dialog.fenetre')?.close();
+      const t = etat.file[etat.index];
+      if (t) lancerRadio(t); else toast('Lance d’abord un titre.');
+    },
     'garder-file': async () => {
       document.querySelector('dialog.fenetre')?.close();
       if (!etat.file.length) return toast('La file est vide.');
@@ -667,6 +707,7 @@ document.addEventListener('click', (ev) => {
     plus: () => {
       const d = document.createElement('dialog'); d.className = 'fenetre';
       d.innerHTML = '<div class="fenetre-corps"><h2>File d’attente</h2><div class="rangee" style="justify-content:flex-start">'
+        + '<button type="button" class="bouton secondaire" data-action="radio">Radio à partir du titre en cours</button>'
         + '<button type="button" class="bouton secondaire" data-action="garder-file">Garder la file hors ligne</button>'
         + '<button type="button" class="bouton secondaire" data-action="partager">Partager un lien d’écoute</button>'
         + '<button type="button" class="bouton secondaire" data-fermer>Fermer</button></div></div>';
