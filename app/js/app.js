@@ -2,6 +2,7 @@
 import { Subsonic } from './subsonic.js';
 import { api, demanderCode, demanderImages, installation, codeOublie, gerer } from './profils.js';
 import { initDiffusion } from './diffusion.js';
+import { HorsLigne, QUALITES, garderSession, sessionsGardees, profilsGardes, profilsEnCache } from './hors-ligne.js';
 import { Egaliseur, BANDES, NOMS_BANDES, PREREGLAGES, REGLAGE_DEFAUT, normaliser } from './egaliseur.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -20,17 +21,27 @@ const etat = {
   aleatoire: false,
   historique: [],
   tri: 'newest',
+  horsLigne: false,
 };
+const hl = new HorsLigne();
 
 // ---------- Profils (gardés sur le serveur, comme le thème et le skin de chacun) ----------
 async function chargerProfils() {
   const r = await api('/api/profils');
-  etat.profils = r.ok ? r.data.profils : [];
-  return r.ok ? r.data : null;
+  if (r.ok) { etat.profils = r.data.profils; profilsGardes(r.data.profils); return r.data; }
+  if (r.status === 0) {          // pas de réseau : les profils déjà ouverts sur ce téléphone
+    const s = sessionsGardees();
+    etat.profils = profilsEnCache().filter((p) => s[p.id]);
+    return { installe: true, horsLigne: true };
+  }
+  etat.profils = [];
+  return null;
 }
 function majProfil(champs) {
   Object.assign(etat.profil, champs);
-  api('/api/moi/preferences', { methode: 'PUT', json: champs });
+  const s = sessionsGardees()[etat.profil.id];
+  if (s) garderSession({ ...s, profil: etat.profil });
+  if (!etat.horsLigne) api('/api/moi/preferences', { methode: 'PUT', json: champs });
 }
 
 // ---------- Navigation ----------
@@ -45,6 +56,7 @@ function afficher(nom, { pousser = true } = {}) {
   window.scrollTo(0, 0);
   if (nom === 'skins') afficherSkins();
   if (nom === 'upgrade') afficherUpgrade();
+  if (nom === 'hors-ligne') afficherHorsLigne();
 }
 function retour() { afficher(etat.historique.pop() || 'biblio', { pousser: false }); }
 
@@ -130,6 +142,12 @@ async function ouvrirGerer() {
 }
 async function choisirProfil(p) {
   if (!p.actif) { toast(`Le profil de ${p.nom} n’est pas activé (Gérer).`); return; }
+  if (etat.horsLigne) {
+    const s = sessionsGardees()[p.id];
+    if (s) { ouvrirProfil(s); return; }
+    toast('Sans réseau, seuls les profils déjà ouverts sur ce téléphone sont disponibles.');
+    return;
+  }
   const connecter = async (corps) => {
     const r = await api('/api/connexion', { methode: 'POST', json: { profil: p.id, ...corps } });
     return r.ok ? { ok: r.data } : { erreur: r.data.detail };
@@ -158,6 +176,10 @@ async function choisirProfil(p) {
 async function ouvrirProfil({ profil: p, subsonic }) {
   etat.profil = p;
   etat.api = new Subsonic({ serveur: location.origin, ...subsonic });
+  garderSession({ profil: p, subsonic });
+  hl.contexte(p, etat.api);
+  majBandeauHorsLigne();
+  if (!etat.horsLigne) hl.envoyerAttente().then((n) => { if (n) toast(`${n} écoute(s) et playlist(s) envoyée(s) au serveur`); });
   appliquerTheme(p.theme || 'clair');
   appliquerSkin(p.skin || 'retro-99');
   chargerEq(p.egaliseur);
@@ -168,7 +190,7 @@ async function ouvrirProfil({ profil: p, subsonic }) {
   afficher('biblio');
   chargerAlbums();
   restaurerReprise();
-  diffusion = initDiffusion({ etat, audio, toast, apresChangement: majDiffusion });
+  if (!etat.horsLigne) diffusion = initDiffusion({ etat, audio, toast, apresChangement: majDiffusion });
   $('#mini-lecteur').hidden = etat.index < 0;
 }
 
@@ -210,18 +232,29 @@ function carteAlbum(a) {
 async function chargerAlbums() {
   const grille = $('#grille-albums');
   $('#etat-biblio').textContent = 'Chargement…';
+  if (etat.horsLigne) return chargerHorsLigne();
   try {
     const albums = await etat.api.albums(etat.tri, 60);
     grille.replaceChildren(...albums.map(carteAlbum));
     $('#etat-biblio').textContent = albums.length ? '' : 'Aucun album pour l’instant.';
   } catch (e) {
-    $('#etat-biblio').textContent = `Erreur : ${e.message}`;
+    if (await verifierReseau()) $('#etat-biblio').textContent = `Erreur : ${e.message}`;
   }
+}
+// Sans réseau : la bibliothèque montre ce qui est gardé sur le téléphone
+async function chargerHorsLigne(filtre = '') {
+  const f = filtre.trim().toLocaleLowerCase('fr');
+  const cols = (await hl.collections()).filter((c) => c.titres.length
+    && (!f || `${c.nom} ${c.artiste}`.toLocaleLowerCase('fr').includes(f)));
+  $('#grille-albums').replaceChildren(...cols.map((c) => carteAlbum({ id: c.id, name: c.nom, artist: c.artiste, coverArt: c.coverArt })));
+  $('#etat-biblio').textContent = cols.length ? '' : (f ? 'Rien trouvé dans ta musique hors ligne.'
+    : 'Rien de gardé sur ce téléphone. À la maison, ouvre un album et touche « Hors ligne ».');
 }
 let minuterieRecherche;
 function rechercher(texte) {
   clearTimeout(minuterieRecherche);
   minuterieRecherche = setTimeout(async () => {
+    if (etat.horsLigne) return chargerHorsLigne(texte);
     if (!texte.trim()) return chargerAlbums();
     const r = await etat.api.recherche(texte).catch(() => ({}));
     $('#grille-albums').replaceChildren(...(r.album || []).map(carteAlbum));
@@ -229,10 +262,37 @@ function rechercher(texte) {
   }, 300);
 }
 async function ouvrirAlbum(id) {
-  const a = await etat.api.album(id);
+  let a = null;
+  const local = await hl.collection(id);
+  if (!etat.horsLigne) a = await etat.api.album(id).catch(async () => { await verifierReseau(); return null; });
+  if (!a && local) a = { id, name: local.nom, artist: local.artiste, coverArt: local.coverArt, year: local.annee, song: await hl.titresDe(local) };
+  if (!a) { toast('Album indisponible sans réseau.'); return; }
   const zone = $('#detail-album');
   zone.innerHTML = `<div class="detail"><img alt=""><h1></h1><p class="discret"></p>
-    <button class="bouton" id="tout-lire">Tout lire</button><ol class="pistes"></ol></div>`;
+    <div class="rangee-boutons"><button class="bouton" id="tout-lire">Tout lire</button>
+    <button class="bouton secondaire bouton-hl" id="garder-album"></button></div><ol class="pistes"></ol></div>`;
+  const bHl = zone.querySelector('#garder-album');
+  const majBouton = async () => {
+    const c = await hl.collection(id);
+    const attente = hl.enAttente(id);
+    bHl.dataset.etat = attente ? 'cours' : (c ? (c.titres.length >= (a.song || []).length ? 'ok' : 'partiel') : 'non');
+    bHl.textContent = { cours: `Téléchargement… ${hl.enCours?.cle.endsWith(`|${id}`) ? `${hl.enCours.fait}/${hl.enCours.total}` : ''}`,
+      ok: '✓ Hors ligne', partiel: `Hors ligne ${c?.titres.length || 0}/${(a.song || []).length}`, non: '↓ Hors ligne' }[bHl.dataset.etat];
+  };
+  bHl.onclick = async () => {
+    const e = bHl.dataset.etat;
+    if (e === 'ok' || e === 'cours') {
+      if (!confirm('Retirer cet album du téléphone ?')) return;
+      await hl.oublier(id); toast('Album retiré du téléphone');
+    } else {
+      if (etat.horsLigne) { toast('Il faut le réseau pour télécharger.'); return; }
+      try { await hl.garder({ type: 'album', id, nom: a.name, artiste: a.artist, coverArt: a.coverArt, annee: a.year, titres: a.song || [] }); toast('Téléchargement lancé'); }
+      catch (err) { toast(err.message); }
+    }
+    majBouton();
+  };
+  const stop = hl.surChangement(() => { if (!document.contains(bHl)) stop(); else majBouton(); });
+  majBouton();
   poserPochette(zone.querySelector('img'), a.coverArt, 600, a.name);
   zone.querySelector('h1').textContent = a.name;
   zone.querySelector('p').textContent = [a.artist, a.year].filter(Boolean).join(' · ');
@@ -252,7 +312,8 @@ async function ouvrirAlbum(id) {
 }
 async function lancerMix(type) {
   let titres = [];
-  if (type === 'aleatoire') titres = await etat.api.aleatoire(40);
+  if (etat.horsLigne) titres = (await hl.tousLesTitres()).sort(() => Math.random() - 0.5).slice(0, 40);
+  else if (type === 'aleatoire') titres = await etat.api.aleatoire(40);
   else {
     const albums = await etat.api.albums(type === 'frequent' ? 'frequent' : 'newest', 8);
     const detail = await Promise.all(albums.map((a) => etat.api.album(a.id)));
@@ -269,11 +330,14 @@ function lireFile(titres, index) {
   lireIndex(index);
   afficher('lecteur');
 }
-function lireIndex(i, { lecture = true, position = 0 } = {}) {
+async function lireIndex(i, { lecture = true, position = 0 } = {}) {
   if (i < 0 || i >= etat.file.length) return;
   etat.index = i;
   const t = etat.file[i];
-  audio.src = etat.api.flux(t.id);
+  const local = await hl.source(t.id).catch(() => null);      // gardé sur le téléphone : pas de réseau utilisé
+  if (etat.file[etat.index] !== t) return;                     // un autre titre a été choisi entre-temps
+  if (!local && etat.horsLigne) { toast(`« ${t.title} » n’est pas sur le téléphone`); if (etat.index + 1 < etat.file.length) lireIndex(etat.index + 1, { lecture }); return; }
+  audio.src = local || etat.api.flux(t.id);
   if (position) audio.addEventListener('loadedmetadata', () => { audio.currentTime = position; }, { once: true });
   if (lecture) audio.play().catch(() => toast('Touche ▶ pour reprendre la musique'));
   demarrerSpectre();
@@ -492,7 +556,10 @@ audio.addEventListener('pause', () => {
 });
 audio.addEventListener('ended', () => {
   const t = etat.file[etat.index];
-  if (t) etat.api.scrobbler(t.id);
+  if (t) {
+    if (etat.horsLigne) hl.mettreEnAttente({ type: 'ecoute', id: t.id });
+    else etat.api.scrobbler(t.id);
+  }
   if (etat.repetition === 'un') { audio.currentTime = 0; audio.play().catch(() => {}); return; }
   suivant();
 });
@@ -502,6 +569,11 @@ async function sauverPlaylist() {
   if (!etat.file.length) return;
   const nom = prompt('Nom de la playlist ?', `Mix du ${new Date().toLocaleDateString('fr-FR')}`);
   if (!nom) return;
+  if (etat.horsLigne) {
+    hl.mettreEnAttente({ type: 'playlist', nom, titres: etat.file.map((t) => t.id) });
+    toast('Playlist gardée : elle partira au serveur au retour du réseau');
+    return;
+  }
   await etat.api.creerPlaylist(nom, etat.file.map((t) => t.id));
   toast('Playlist enregistrée');
 }
@@ -564,7 +636,7 @@ document.addEventListener('click', (ev) => {
   }
   const actions = {
     theme: basculerTheme,
-    profils: async () => { sauverReprise(); audio.pause(); etat.profil = null; etat.file = []; etat.index = -1; etat.diffusion = null; api('/api/deconnexion', { methode: 'POST' }); await chargerProfils(); afficherProfils(); afficher('profils', { pousser: false }); },
+    profils: async () => { sauverReprise(); audio.pause(); etat.profil = null; etat.file = []; etat.index = -1; etat.diffusion = null; if (!etat.horsLigne) api('/api/deconnexion', { methode: 'POST' }); await chargerProfils(); afficherProfils(); afficher('profils', { pousser: false }); },
     retour,
     lecteur: () => afficher('lecteur'),
     skins: () => afficher('skins'),
@@ -582,11 +654,20 @@ document.addEventListener('click', (ev) => {
     egaliseur: () => { const z = $('#egaliseur'); z.hidden = !z.hidden; el.setAttribute('aria-pressed', String(!z.hidden)); },
     'sauver-playlist': sauverPlaylist,
     partager: () => { document.querySelector('dialog.fenetre')?.close(); partager(); },
-    diffuser: () => diffusion?.ouvrir(),
+    diffuser: () => (etat.horsLigne ? toast('Diffuser demande le réseau de la maison.') : diffusion?.ouvrir()),
+    'garder-file': async () => {
+      document.querySelector('dialog.fenetre')?.close();
+      if (!etat.file.length) return toast('La file est vide.');
+      if (etat.horsLigne) return toast('Il faut le réseau pour télécharger.');
+      const nom = `File du ${new Date().toLocaleDateString('fr-FR')} ${new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`;
+      try { await hl.garder({ type: 'file', id: `file-${Date.now()}`, nom, artiste: `${etat.file.length} titres`, titres: etat.file }); toast('Téléchargement de la file lancé'); }
+      catch (err) { toast(err.message); }
+    },
     revenir: () => diffusion?.revenir(),
     plus: () => {
       const d = document.createElement('dialog'); d.className = 'fenetre';
       d.innerHTML = '<div class="fenetre-corps"><h2>File d’attente</h2><div class="rangee" style="justify-content:flex-start">'
+        + '<button type="button" class="bouton secondaire" data-action="garder-file">Garder la file hors ligne</button>'
         + '<button type="button" class="bouton secondaire" data-action="partager">Partager un lien d’écoute</button>'
         + '<button type="button" class="bouton secondaire" data-fermer>Fermer</button></div></div>';
       document.body.append(d); d.addEventListener('close', () => d.remove());
@@ -613,15 +694,91 @@ if ('mediaSession' in navigator) {
   navigator.mediaSession.setActionHandler('previoustrack', precedent);
 }
 
+// ---------- Réseau / hors ligne ----------
+async function verifierReseau() {
+  let ok = false;
+  try {
+    const c = new AbortController(); const m = setTimeout(() => c.abort(), 4000);
+    ok = (await fetch('/api/profils', { cache: 'no-store', signal: c.signal })).ok;
+    clearTimeout(m);
+  } catch { ok = false; }
+  const avant = etat.horsLigne;
+  etat.horsLigne = !ok;
+  if (avant !== etat.horsLigne) {
+    majBandeauHorsLigne();
+    if (etat.profil) {
+      if (!etat.horsLigne) {
+        toast('De retour sur le réseau de la maison');
+        hl.envoyerAttente();
+        if (!diffusion) diffusion = initDiffusion({ etat, audio, toast, apresChangement: majDiffusion });
+      } else toast('Plus de réseau : ta musique hors ligne prend le relais');
+      if (!$('#ecran-biblio').hidden) chargerAlbums();
+    }
+  }
+  return ok;
+}
+function majBandeauHorsLigne() {
+  document.body.classList.toggle('hors-ligne', etat.horsLigne);
+  $('#bandeau-hors-ligne').hidden = !etat.horsLigne;
+}
+window.addEventListener('online', verifierReseau);
+window.addEventListener('offline', verifierReseau);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') verifierReseau(); });
+
+const mo = (o) => (o >= 1e9 ? `${(o / 1e9).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} Go` : `${Math.round(o / 1e6)} Mo`);
+async function afficherHorsLigne() {
+  const zone = $('#contenu-hors-ligne');
+  const p = await hl.place();
+  const cols = await hl.collections();
+  const pct = p.limite ? Math.min(100, Math.round((p.profil / p.limite) * 100)) : 100;
+  zone.innerHTML = `<div class="hl-place"><div class="hl-jauge"><i style="width:${pct}%"></i></div>
+    <p><b>${mo(p.profil)}</b> utilisés sur ${p.limite ? mo(p.limite) : '0 Mo'} pour ${echapper(etat.profil.nom)}
+    ${p.libre !== null ? `· ${mo(p.libre)} libres sur le téléphone` : ''}</p></div>
+    <label class="hl-qualite">Qualité des téléchargements <select id="hl-qualite">${Object.entries(QUALITES)
+    .map(([k, q]) => `<option value="${k}">${q.nom}</option>`).join('')}</select></label>
+    <p class="discret" id="hl-cours"></p><p class="discret" id="hl-attente"></p><div class="hl-liste"></div>
+    <p class="discret">La place maximale de chaque profil se règle dans Gérer. Pour garder un album : ouvre-le et touche « Hors ligne ».
+    Pour garder la file d’attente : bouton ⋯ du lecteur.</p>`;
+  const q = $('#hl-qualite'); q.value = hl.qualite; q.onchange = () => { hl.qualite = q.value; toast('Qualité enregistrée pour les prochains téléchargements'); };
+  const n = hl.nombreEnAttente();
+  $('#hl-attente').textContent = n ? `${n} écoute(s) ou playlist(s) attendent le réseau de la maison.` : '';
+  if (hl.enCours) $('#hl-cours').textContent = `Téléchargement : ${hl.enCours.nom} — ${hl.enCours.fait}/${hl.enCours.total}${hl.enCours.erreur ? ` (${hl.enCours.erreur})` : ''}`;
+  $('.hl-liste', zone).replaceChildren(...cols.map((c) => {
+    const l = document.createElement('div');
+    l.className = 'hl-ligne';
+    l.innerHTML = '<img alt="" width="48" height="48"><span><b></b><small></small></span><button class="bouton secondaire petit">Retirer</button>';
+    poserPochette(l.querySelector('img'), c.coverArt, 300, c.nom);
+    l.querySelector('b').textContent = c.nom;
+    l.querySelector('small').textContent = `${c.artiste ? `${c.artiste} · ` : ''}${c.titres.length}/${(c.prevus || c.titres).length} titres`;
+    l.querySelector('span').onclick = () => ouvrirAlbumOuFile(c);
+    l.querySelector('button').onclick = async () => { if (confirm(`Retirer « ${c.nom} » du téléphone ?`)) { await hl.oublier(c.id); afficherHorsLigne(); } };
+    return l;
+  }));
+  if (!cols.length) $('.hl-liste', zone).innerHTML = '<p class="discret">Rien de gardé sur ce téléphone pour l’instant.</p>';
+}
+async function ouvrirAlbumOuFile(c) {
+  if (c.type === 'album') return ouvrirAlbum(c.id);
+  const titres = await hl.titresDe(c);
+  if (titres.length) lireFile(titres, 0);
+}
+hl.surChangement(() => { if (!$('#ecran-hors-ligne').hidden) afficherHorsLigne(); });
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { /* certificat non reconnu, navigation privée… */ });
+
 // ---------- Démarrage ----------
 appliquerTheme('clair');
 construireEq(); afficherEq();
 await chargerSkins();
 appliquerSkin('retro-99');
 const infos = await chargerProfils();
+etat.horsLigne = !!infos?.horsLigne;
+majBandeauHorsLigne();
 afficherProfils();
 afficher('profils', { pousser: false });
-if (infos && !infos.installe) {
+if (etat.horsLigne) {                       // sans réseau : on rouvre le dernier profil ouvert sur ce téléphone
+  const s = sessionsGardees()[localStorage.getItem('sonowalk.dernier-profil')];
+  if (s) ouvrirProfil(s);
+} else if (infos && !infos.installe) {
   await installation(toast);
   await chargerProfils(); afficherProfils();
   gerer(toast, async () => { await chargerProfils(); afficherProfils(); });

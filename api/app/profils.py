@@ -61,6 +61,8 @@ def initialiser() -> None:
         colonnes = {r["name"] for r in c.execute("PRAGMA table_info(profils)").fetchall()}
         if "egaliseur" not in colonnes:   # ajouté le 24/11 : réglage de l'égaliseur par profil
             c.execute("ALTER TABLE profils ADD COLUMN egaliseur TEXT")
+        if "hors_ligne_mo" not in colonnes:   # ajouté le 24/11 : place maximale de la musique hors ligne (Mo)
+            c.execute("ALTER TABLE profils ADD COLUMN hors_ligne_mo INTEGER")
         c.execute("DELETE FROM sessions WHERE expire < ?", (int(time.time()),))
     os.chmod(BASE, 0o600)
 
@@ -70,7 +72,16 @@ def _publique(r: sqlite3.Row) -> dict:
     return {"id": r["id"], "nom": r["nom"], "couleur": r["couleur"], "type": r["type"], "minutes": r["minutes"],
             "actif": bool(r["actif"]), "a_code_image": bool(r["code_image"]), "pin_provisoire": bool(r["pin_provisoire"]),
             "theme": r["theme"], "skin": r["skin"],
-            "egaliseur": json.loads(r["egaliseur"]) if "egaliseur" in r.keys() and r["egaliseur"] else None}
+            "egaliseur": json.loads(r["egaliseur"]) if "egaliseur" in r.keys() and r["egaliseur"] else None,
+            "hors_ligne_mo": _limite_hors_ligne(r)}
+
+
+LIMITES_HORS_LIGNE = (0, 500, 1000, 2000, 4000, 8000, 16000, 32000)   # 0 = pas de musique hors ligne
+
+
+def _limite_hors_ligne(r: sqlite3.Row) -> int:
+    v = r["hors_ligne_mo"] if "hors_ligne_mo" in r.keys() else None
+    return v if v is not None else (4000 if r["type"] == "parent" else 1000)
 
 
 def _complete(r: sqlite3.Row) -> dict:
@@ -290,7 +301,7 @@ def enregistrer_liste(nouvelle: list[dict]) -> list[dict]:
     """Remplace la liste des profils. Les codes adultes ne passent pas par ici (routes dédiées)."""
     with _verrou, _cx() as c:
         existants = {r["id"]: r for r in c.execute("SELECT * FROM profils").fetchall()}
-        gardes, a_inserer = [], []
+        gardes, a_inserer, limites = [], [], {}
         for ordre, p in enumerate(nouvelle):
             nom = (p.get("nom") or "").strip()[:30] or "Joueur"
             type_ = p.get("type") if p.get("type") in ("enfant", "parent") else "enfant"
@@ -301,6 +312,8 @@ def enregistrer_liste(nouvelle: list[dict]) -> list[dict]:
             gardes.append(pid)
             a_inserer.append((pid, nom, couleur, type_, minutes, int(bool(p.get("actif", True))), ordre,
                               json.dumps(code) if code else None))
+            limite = p.get("hors_ligne_mo")
+            limites[pid] = int(limite) if isinstance(limite, (int, float)) and int(limite) in LIMITES_HORS_LIGNE else None
         for pid, nom, couleur, type_, minutes, actif, ordre, code in a_inserer:
             if pid in existants:
                 ancien = existants[pid]
@@ -311,6 +324,9 @@ def enregistrer_liste(nouvelle: list[dict]) -> list[dict]:
             else:
                 c.execute("INSERT INTO profils (id, nom, couleur, type, minutes, actif, ordre, code_image) VALUES (?,?,?,?,?,?,?,?)",
                           (pid, nom, couleur, type_, minutes, actif, ordre, code))
+        for pid, limite in limites.items():
+            if limite is not None:
+                c.execute("UPDATE profils SET hors_ligne_mo=? WHERE id=?", (limite, pid))
         for pid in set(existants) - set(gardes):
             c.execute("DELETE FROM profils WHERE id=?", (pid,))
             c.execute("DELETE FROM sessions WHERE profil_id=?", (pid,))

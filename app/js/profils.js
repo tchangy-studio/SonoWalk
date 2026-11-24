@@ -231,6 +231,9 @@ export async function gerer(toast, apres) {
         <span class="pastille"></span><input class="nom" maxlength="30" placeholder="Prénom" aria-label="Prénom">
         <select aria-label="Type"><option value="enfant">Enfant</option><option value="parent">Adulte</option></select>
         <label class="coche"><input type="checkbox" data-actif> Actif</label>
+        <label class="hl-limite">Hors ligne <select data-hl aria-label="Place pour la musique hors ligne">
+          ${[[0, 'aucune'], [500, '500 Mo'], [1000, '1 Go'], [2000, '2 Go'], [4000, '4 Go'], [8000, '8 Go'], [16000, '16 Go'], [32000, '32 Go']]
+    .map(([v, n]) => `<option value="${v}">${n}</option>`).join('')}</select></label>
         <div class="options"></div>
         <div class="couleurs">${COULEURS.map((c) => `<button type="button" style="--s:${c}" class="${c === p.couleur ? 'choisie' : ''}" data-c="${c}" aria-label="Couleur"></button>`).join('')}</div>
         <button type="button" class="bouton secondaire petit" data-suppr>Supprimer</button></div>`);
@@ -239,6 +242,9 @@ export async function gerer(toast, apres) {
       nom.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); nom.blur(); } };
       nom.setAttribute('enterkeyhint', 'done');
       const type = $('select', ligne); type.value = p.type || 'enfant'; type.onchange = () => { p.type = type.value; dessiner(); };
+      const hl = $('[data-hl]', ligne);
+      hl.value = String(p.hors_ligne_mo ?? (p.type === 'parent' ? 4000 : 1000));
+      hl.onchange = () => { p.hors_ligne_mo = Number(hl.value); };
       const actif = $('[data-actif]', ligne); actif.checked = p.actif !== false; actif.onchange = () => { p.actif = actif.checked; };
       const opts = $('.options', ligne);
       if (p.type === 'enfant') {
@@ -278,7 +284,7 @@ export async function gerer(toast, apres) {
       return ligne;
     }));
   };
-  $('[data-ajout]', zone).onclick = () => { brouillon.push({ id: null, nom: '', type: 'enfant', actif: true, couleur: COULEURS[brouillon.length % COULEURS.length], code_image: null }); dessiner(); };
+  $('[data-ajout]', zone).onclick = () => { brouillon.push({ id: null, nom: '', type: 'enfant', actif: true, hors_ligne_mo: 1000, couleur: COULEURS[brouillon.length % COULEURS.length], code_image: null }); dessiner(); };
   $('[data-cle]', zone).onclick = async () => {
     if (!confirm('Créer une nouvelle clé de secours ? L’ancienne ne marchera plus.')) return;
     const rep = await api('/api/gerer/cle-secours', { methode: 'POST' });

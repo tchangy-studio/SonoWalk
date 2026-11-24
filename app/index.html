@@ -36,6 +36,7 @@
     <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
     <input id="recherche" type="search" placeholder="Artiste, album, titre…">
   </label>
+  <p class="bandeau-hors-ligne" id="bandeau-hors-ligne" hidden>Hors ligne — seule la musique gardée sur ce téléphone est disponible.</p>
   <section>
     <h2>Tes mixes du jour</h2>
     <div class="mixes">
@@ -132,6 +133,15 @@
   <div id="contenu-upgrade"></div>
 </main>
 
+<!-- 7. Hors ligne -->
+<main id="ecran-hors-ligne" class="ecran" hidden>
+  <header class="entete">
+    <button class="bouton-icone" data-action="retour" aria-label="Retour"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
+    <h1>Hors ligne</h1>
+  </header>
+  <div id="contenu-hors-ligne"></div>
+</main>
+
 <!-- Mini-lecteur + navigation -->
 <button id="mini-lecteur" class="mini-lecteur" data-action="lecteur" hidden>
   <img id="mini-pochette" alt="">
@@ -140,6 +150,7 @@
 <nav id="onglets" class="onglets" hidden>
   <button data-ecran="biblio" class="actif">Bibliothèque</button>
   <button data-ecran="lecteur">Lecteur</button>
+  <button data-ecran="hors-ligne">Hors ligne</button>
   <button data-ecran="skins">Skins</button>
   <button data-ecran="upgrade">À upgrader</button>
 </nav>

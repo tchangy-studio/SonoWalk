@@ -81,7 +81,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .mini-lecteur span { display: flex; flex-direction: column; min-width: 0; }
 .mini-lecteur b, .mini-lecteur small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mini-lecteur small { color: var(--discret); }
-.onglets { position: fixed; left: 0; right: 0; bottom: 0; height: calc(72px + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom); background: var(--surface); border-top: 1px solid var(--bord); display: grid; grid-template-columns: repeat(4, 1fr); }
+.onglets { position: fixed; left: 0; right: 0; bottom: 0; height: calc(72px + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom); background: var(--surface); border-top: 1px solid var(--bord); display: grid; grid-template-columns: repeat(5, 1fr); }
 .onglets button { background: none; border: none; font-size: 12px; font-weight: 500; color: var(--discret); }
 .onglets button.actif { color: var(--accent); }
 .toast { position: fixed; left: 50%; top: 20px; transform: translateX(-50%); background: var(--texte); color: var(--fond); padding: 10px 16px; border-radius: 12px; z-index: 10; }
@@ -141,3 +141,19 @@ dialog.fenetre::backdrop { background: #0008; backdrop-filter: blur(4px); }
 .gerer-diffusion[open] { gap: 10px; }
 .gerer-diffusion summary { font-weight: 600; cursor: pointer; }
 .gerer-diffusion input { width: 100%; box-sizing: border-box; }
+.hl-limite { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--discret); }
+
+/* hors ligne */
+.bandeau-hors-ligne { margin: 0 0 12px; padding: 8px 12px; border-radius: 10px; background: var(--accent-fond); font-size: 13px; }
+.bandeau-hors-ligne[hidden] { display: none; }
+.rangee-boutons { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.bouton-hl[data-etat="ok"] { border-color: var(--accent); }
+.hl-place p { margin: 8px 0; }
+.hl-jauge { height: 10px; border-radius: 6px; background: var(--bord); overflow: hidden; }
+.hl-jauge i { display: block; height: 100%; background: var(--accent); }
+.hl-qualite { display: grid; gap: 6px; margin: 12px 0; font-size: 14px; }
+.hl-liste { display: grid; gap: 8px; margin: 12px 0; }
+.hl-ligne { display: flex; align-items: center; gap: 12px; padding: 8px; border: 1px solid var(--bord); border-radius: 12px; background: var(--surface); }
+.hl-ligne img { border-radius: 8px; object-fit: cover; flex: none; }
+.hl-ligne span { flex: 1; display: grid; min-width: 0; cursor: pointer; }
+.hl-ligne small { color: var(--discret); }

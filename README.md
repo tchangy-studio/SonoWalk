@@ -103,3 +103,14 @@ c'est le serveur qui enchaîne les titres. « Revenir ici » ramène la musique 
 Pour la découverte, `sonowalk-api` tourne sur le réseau de l'hôte (`SONOWALK_API_PORT`, 8095 par défaut)
 et `SONOWALK_URL_LAN` doit donner l'adresse HTTP du serveur vue par les appareils (ex. `http://10.0.0.86:8090`).
 Le partage de lien d'écoute est dans le menu « ⋯ ».
+
+## Hors ligne
+
+SonoWalk s'installe sur le téléphone (« Ajouter à l'écran d'accueil ») et s'ouvre sans réseau.
+
+- Sur un album, **↓ Hors ligne** garde ses morceaux sur le téléphone ; le menu **⋯** du lecteur garde la file d'attente.
+- L'onglet **Hors ligne** montre la place utilisée, la qualité des téléchargements (MP3 192, MP3 320 ou original) et permet de retirer.
+- La place maximale de chaque profil se règle dans **Gérer** (aucune, 500 Mo … 32 Go ; par défaut 4 Go adulte, 1 Go enfant).
+- Sans réseau, la bibliothèque ne montre que la musique gardée ; les écoutes et les playlists créées attendent le retour du réseau.
+- Sans réseau, seuls les profils déjà ouverts sur ce téléphone peuvent être rouverts (les codes ne peuvent pas être vérifiés).
+- Même avec le réseau, un morceau gardé est lu depuis le téléphone (pas de données utilisées).
