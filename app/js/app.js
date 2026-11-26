@@ -423,7 +423,8 @@ async function lireIndex(i, { lecture = true, position = 0 } = {}) {
   const local = await hl.source(t.id).catch(() => null);      // gardé sur le téléphone : pas de réseau utilisé
   if (etat.file[etat.index] !== t) return;                     // un autre titre a été choisi entre-temps
   if (!local && etat.horsLigne) { toast(`« ${t.title} » n’est pas sur le téléphone`); if (etat.index + 1 < etat.file.length) lireIndex(etat.index + 1, { lecture }); return; }
-  audio.src = local || etat.api.flux(t.id, t.suffix);
+  const davance = prendrePrecharge(t.id);                      // déjà chargé pendant le titre précédent : départ immédiat
+  audio.src = local || davance || etat.api.flux(t.id, t.suffix);
   if (position) audio.addEventListener('loadedmetadata', () => { audio.currentTime = position; }, { once: true });
   if (lecture) audio.play().catch(() => toast('Touche ▶ pour reprendre la musique'));
   demarrerSpectre();
@@ -443,9 +444,56 @@ async function lireIndex(i, { lecture = true, position = 0 } = {}) {
     });
   }
 }
+// ---------- Préchargement : le titre suivant est téléchargé pendant que le titre en cours joue ----------
+const pre = { id: null, url: null, arret: null, index: -1, enCours: null };
+function indexSuivant() {
+  if (!etat.file.length) return -1;
+  if (etat.aleatoire) {
+    // tiré au sort d'avance (et gardé) pour que le titre préchargé soit bien celui qui sera joué
+    if (pre.index < 0 || pre.index >= etat.file.length || pre.index === etat.index) {
+      pre.index = Math.floor(Math.random() * etat.file.length);
+      if (pre.index === etat.index && etat.file.length > 1) pre.index = (pre.index + 1) % etat.file.length;
+    }
+    return pre.index;
+  }
+  if (etat.index + 1 < etat.file.length) return etat.index + 1;
+  return etat.repetition === 'tout' ? 0 : -1;
+}
+function oublierPrecharge() {
+  pre.arret?.abort();
+  if (pre.url) URL.revokeObjectURL(pre.url);
+  pre.id = null; pre.url = null; pre.arret = null;
+}
+function prendrePrecharge(id) {
+  if (pre.enCours) { URL.revokeObjectURL(pre.enCours); pre.enCours = null; }   // la copie du titre précédent ne sert plus
+  pre.index = -1;
+  if (pre.id !== id || !pre.url) { oublierPrecharge(); return null; }
+  pre.enCours = pre.url;
+  pre.id = null; pre.url = null; pre.arret = null;
+  return pre.enCours;
+}
+async function precharger() {
+  if (etat.horsLigne || etat.diffusion || !etat.api || Date.now() - (pre.echec || 0) < 30000) return;
+  const t = etat.file[indexSuivant()];
+  if (!t || t === etat.file[etat.index] || pre.id === t.id) return;
+  oublierPrecharge();
+  pre.id = t.id;
+  const arret = new AbortController();
+  pre.arret = arret;
+  try {
+    if (await hl.source(t.id).catch(() => null)) return;     // déjà gardé sur le téléphone
+    const r = await fetch(etat.api.flux(t.id, t.suffix), { signal: arret.signal });
+    if (!r.ok) throw new Error(String(r.status));
+    const copie = await r.blob();
+    if (pre.id === t.id && pre.arret === arret) pre.url = URL.createObjectURL(copie);
+  } catch {
+    if (pre.id === t.id && pre.arret === arret) { pre.id = null; pre.arret = null; pre.echec = Date.now(); }   // nouvel essai dans 30 s au plus tôt
+  }
+}
+
 function suivant() {
   if (etat.diffusion) return diffusion.commande('suivant');
-  if (etat.aleatoire) return lireIndex(Math.floor(Math.random() * etat.file.length));
+  if (etat.aleatoire) return lireIndex(indexSuivant());
   if (etat.index + 1 < etat.file.length) lireIndex(etat.index + 1);
   else if (etat.repetition === 'tout' && etat.file.length) lireIndex(0);
 }
@@ -629,6 +677,7 @@ audio.addEventListener('timeupdate', () => {
   const t = Math.floor(audio.currentTime);
   $('#temps').textContent = `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
   if (audio.duration) $('#progression').value = Math.round((audio.currentTime / audio.duration) * 1000);
+  if (t >= 8 && !audio.paused) precharger();                  // le titre est lancé pour de bon : on prépare le suivant
 });
 audio.addEventListener('play', () => {
   $('#lecteur').classList.add('en-lecture');
