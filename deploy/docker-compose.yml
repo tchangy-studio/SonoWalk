@@ -16,7 +16,7 @@ services:
       - "4533:4533"
     environment:
       ND_MUSICFOLDER: /music
-      ND_SCANSCHEDULE: "@every 15m"
+      ND_SCANNER_SCHEDULE: "@every 15m"
       ND_LOGLEVEL: info
       ND_ENABLESHARING: "true"
       ND_DEFAULTLANGUAGE: fr
