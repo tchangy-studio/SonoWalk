@@ -347,6 +347,8 @@ class PiloteRecepteur(Pilote):
         if not r or time.time() - r["vu"] > 30:
             raise ErreurDiffusion("L'appli SonoWalk n'est pas ouverte sur cet appareil.")
         self.r, self.url, self.repli = r, "", False
+        self.skin = ""              # skin du profil qui diffuse : l'appli s'habille pareil
+        self.contexte = ([], 0)     # (file d'attente, rang du titre en cours), donné par la session
 
     def _envoyer(self, **c):
         with _verrou_r:
@@ -357,9 +359,14 @@ class PiloteRecepteur(Pilote):
         self.url, self.repli, self.titre, self.pochette = url, repli, t, pochette
         self.r["n"] += 1
         self.r["etat"] = {"etat": "lecture", "n": self.r["n"]}
+        file, index = self.contexte
+        debut = max(0, min(index - 2, len(file) - 11))
+        extrait = [{"t": x.get("title") or "", "a": x.get("artist") or "", "r": debut + i + 1}
+                   for i, x in enumerate(file[debut:debut + 11])]
         self._envoyer(action="lire", n=self.r["n"], url=url + ("&format=mp3&maxBitRate=320" if repli else ""),
                       titre=t.get("title") or "", artiste=t.get("artist") or "", album=t.get("album") or "",
-                      pochette=pochette or "", duree=t.get("duration") or 0)
+                      pochette=pochette or "", duree=t.get("duration") or 0,
+                      skin=self.skin, file=extrait, rang=index + 1, total=len(file))
 
     def lecture(self): self._envoyer(action="lecture")
     def pause(self): self._envoyer(action="pause")
@@ -396,6 +403,8 @@ class Session:
     def jouer(self, index: int, position: float = 0):
         self.index = max(0, min(index, len(self.file) - 1))
         t = self.file[self.index]
+        if hasattr(self.pilote, "contexte"):
+            self.pilote.contexte = (self.file, self.index)
         self.pilote.charger(self.url_flux(t), t, self.url_pochette(t))
         self.a_joue, self.lancement = False, time.time()
         if position > 1:
@@ -460,6 +469,7 @@ def lancer(profil_id: str, cible: dict, file: list, index: int, position: float,
         pilote = PiloteDLNA(_trouver_autour(cible["id"]))
     elif cible.get("type") == "recepteur":
         pilote = PiloteRecepteur(cible["id"])
+        pilote.skin = str(cible.get("skin") or "")
     else:
         raise ErreurDiffusion("Type d'appareil inconnu.")
     ancienne = _sessions.pop(profil_id, None)

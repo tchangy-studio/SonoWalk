@@ -1,0 +1,2 @@
+Polices libres (licence SIL OFL 1.1), prises sur Fontsource :
+vt323.ttf = VT323, orbitron.ttf = Orbitron 700, sharetech.ttf = Share Tech Mono, exo2.ttf = Exo 2 600.

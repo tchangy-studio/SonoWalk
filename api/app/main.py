@@ -316,6 +316,8 @@ def diffusion_lancer(corps: dict = Body(...), p: dict = Depends(joueur)):
     file = [t for t in (corps.get("file") or []) if isinstance(t, dict) and t.get("id")][:500]
     try:
         flux, pochette = _urls(p["id"], format_mp3=cible.get("type") == "dlna")
+        if cible.get("type") == "recepteur":
+            cible["skin"] = p.get("skin") or "retro-99"
         return df.lancer(p["id"], cible, file, int(corps.get("index") or 0), float(corps.get("position") or 0),
                          _reglages_ha(), flux, pochette)
     except (df.ErreurDiffusion, nd.ErreurNavidrome) as e:
