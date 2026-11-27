@@ -398,6 +398,7 @@ class PiloteRecepteur(Pilote):
         r = _recepteurs[id_]
         self.r, self.url, self.repli = r, "", False
         self.eq = None              # égaliseur du profil qui diffuse : appliqué par le serveur (egalise.py)
+        self.derniere = 0.0         # dernière position connue dans le titre, pour reprendre au même endroit
         self.skin = ""              # skin du profil qui diffuse : l'appli s'habille pareil
         self.contexte = ([], 0)     # (file d'attente, rang du titre en cours), donné par la session
 
@@ -408,6 +409,7 @@ class PiloteRecepteur(Pilote):
 
     def charger(self, url, t, pochette, repli=False, debut=0):
         self.url, self.repli, self.titre, self.pochette = url, repli, t, pochette
+        self.derniere = float(debut or 0)
         egalise = eg.utile(self.eq)
         if egalise:      # le son passe par ffmpeg sur le serveur ; `debut` = où reprendre dans le titre
             adresse = f"{URL_LAN}/api/diffusion/egalise/{eg.preparer(url, self.eq, debut)}.mp3"
@@ -441,17 +443,27 @@ class PiloteRecepteur(Pilote):
         self.eq = eq
         apres = eg.chaine(eq) if eg.utile(eq) else ""
         if self.url and avant != apres:
-            self.charger(self.url, self.titre, self.pochette, self.repli, debut=float(self.r["etat"].get("position") or 0))
+            ici = float(self.r["etat"].get("position") or 0) or self.derniere
+            log.info("égaliseur changé pendant la diffusion : reprise à %.0f s", ici)
+            self.charger(self.url, self.titre, self.pochette, self.repli, debut=ici)
 
     def etat(self):
         if time.time() - self.r["vu"] > 45:
             raise ErreurDiffusion("L'appli SonoWalk ne répond plus sur l'appareil.")
         e = self.r["etat"]
-        if e.get("erreur") and not self.repli and self.url:
+        if e.get("erreur") and self.url and eg.utile(self.eq) and time.time() - getattr(self, "relance", 0) > 10:
+            # flux égalisé coupé (serveur redémarré, réseau) : on le redemande là où on en était, pas au début
+            log.info("récepteur : %s, flux égalisé repris à %.0f s", e.get("erreur"), self.derniere)
+            self.relance = time.time()
+            self.charger(self.url, self.titre, self.pochette, self.repli, debut=self.derniere)
+            e = self.r["etat"]
+        elif e.get("erreur") and not self.repli and self.url and not eg.utile(self.eq):
             # format que l'appareil ne sait pas lire tel quel : on redemande le même titre, converti en MP3
             log.info("récepteur : %s, nouvel essai en MP3", e.get("erreur"))
             self.charger(self.url, self.titre, self.pochette, repli=True)
             e = self.r["etat"]
+        elif not e.get("erreur") and float(e.get("position") or 0) > 0:
+            self.derniere = float(e["position"])
         return {"etat": e.get("etat") or "arret", "position": e.get("position"), "duree": e.get("duree"),
                 "volume": e.get("volume"), "fini": bool(e.get("fini"))}
 
@@ -556,6 +568,8 @@ def reprendre(profil_id: str, url_flux, url_pochette, skin: str = "", egaliseur=
     s = Session(profil_id, d["cible"], pilote, d["file"], index, url_flux, url_pochette)
     s.a_joue, s.lancement = True, time.time()
     _sessions[profil_id] = s
+    if pilote.r["etat"].get("etat") not in ("lecture", "pause"):
+        s.jouer(index)      # l'appli a été relancée entre-temps : elle ne joue plus rien, on lui redonne le titre
     log.info("diffusion de %s reprise après redémarrage (titre %d)", profil_id, index + 1)
     return True
 

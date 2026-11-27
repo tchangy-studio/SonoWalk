@@ -164,7 +164,13 @@ Application {
     Audio {
         id: lecteur
         volume: 0.7
-        onStatusChanged: { if (status === Audio.EndOfMedia) { appli.fini = true; appli.rendreCompte(""); } }
+        onStatusChanged: {
+            if (status !== Audio.EndOfMedia) return;
+            // fin bien avant la fin connue du titre : le flux a été coupé (serveur redémarré), ce n'est pas la fin du morceau
+            if (appli.dureeConnue > 30 && appli.pos / 1000 < appli.dureeConnue - 15) appli.erreur = "flux coupé à " + Math.round(appli.pos / 1000) + " s";
+            else appli.fini = true;
+            appli.rendreCompte("");
+        }
         onError: { appli.erreur = errorString || ("erreur " + error); console.log("[sonowalk] ERREUR " + appli.erreur); appli.rendreCompte(""); }
         onPlaybackStateChanged: appli.rendreCompte("")
     }
