@@ -85,7 +85,8 @@ export function regrouper(albums, dossiers = [], { alpha = false } = {}) {
     const artistes = new Set(sansAlbum.map((a) => cleArtiste(a.artist)));
     const titres = sansAlbum.reduce((n, a) => n + (a.songCount || 0) - (pris.get(a.id) || 0), 0);
     liste.unshift({
-      id: 'g:sans-album', name: 'Titres sans album', sansAlbum: true, ids: sansAlbum.map((a) => a.id), songCount: titres, exclus,
+      // un identifiant par contenu : la tuile d'un artiste ne doit pas être confondue avec celle d'un autre
+      id: artistes.size > 1 ? `g:sans-album:${sansAlbum.length}` : `g:sans-album:${sansAlbum[0].id}`, name: 'Titres sans album', sansAlbum: true, ids: sansAlbum.map((a) => a.id), songCount: titres, exclus,
       artist: artistes.size > 1 ? `${titres} titres · ${artistes.size} artistes` : (sansAlbum[0].artist || ''),
       coverArt: null,
     });

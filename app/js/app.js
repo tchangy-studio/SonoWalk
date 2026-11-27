@@ -354,7 +354,8 @@ async function chargerArtistes(cle = null, { revenir = false } = {}) {
 // Album regroupé : ses morceaux viennent de plusieurs albums de Navidrome
 const groupesCharges = new Map();
 async function ouvrirGroupe(g) {
-  let a = groupesCharges.get(g.id);
+  const cleGroupe = `${g.id}|${g.ids.length}|${g.ids[0] || ''}|${(g.extra || []).length}`;      // même nom de tuile, contenu différent selon l'artiste
+  let a = groupesCharges.get(cleGroupe);
   if (!a && !etat.horsLigne) {
     const morceaux = [];
     for (let i = 0; i < g.ids.length; i += 12) {
@@ -369,7 +370,7 @@ async function ouvrirGroupe(g) {
     if (!morceaux.length) { toast('Album indisponible pour l’instant.'); return; }
     a = { id: g.id, name: g.name, artist: g.sansAlbum ? `${morceaux.length} titres` : g.artist, coverArt: g.coverArt, year: g.year, song: morceaux,
       melange: g.sansAlbum || g.artist === 'Artistes divers' || !!g.extra?.length };
-    groupesCharges.set(g.id, a);
+    groupesCharges.set(cleGroupe, a);
   }
   return ouvrirAlbum(g.id, a || null);
 }
