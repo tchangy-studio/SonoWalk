@@ -23,6 +23,8 @@ from . import bibliotheque as bi
 from . import egalise as eg
 
 log = logging.getLogger("sonowalk")
+# nos messages d'information (reprises de diffusion, égaliseur, radios) vont dans le journal du conteneur
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s : %(message)s", datefmt="%H:%M:%S")
 app = FastAPI(title="SonoWalk", docs_url=None, redoc_url=None, openapi_url=None)
 COOKIE, COOKIE_GERER = "sw_session", "sw_gerer"
 _verrou_comptes = threading.Lock()
@@ -470,7 +472,14 @@ def recepteur_lanceur(id: str, nom: str = "Récepteur SonoWalk"):
 
 @app.post("/api/recepteur/etat")
 def recepteur_etat(corps: dict = Body(...)):
-    df.recepteur_etat(str(corps.get("id") or "")[:40], corps)
+    rid = str(corps.get("id") or "")[:40]
+    df.recepteur_etat(rid, corps)
+    # serveur redémarré pendant que l'appareil jouait : on reprend la diffusion sans attendre que le téléphone se manifeste
+    pid = df.orpheline(rid)
+    if pid:
+        profil = next((x for x in pf.liste() if x["id"] == pid), None)
+        if profil:
+            _reprendre_diffusion(profil)
     return {"ok": True}
 
 

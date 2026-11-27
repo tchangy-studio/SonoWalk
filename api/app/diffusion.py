@@ -444,7 +444,7 @@ class PiloteRecepteur(Pilote):
         apres = eg.chaine(eq) if eg.utile(eq) else ""
         if self.url and avant != apres:
             ici = float(self.r["etat"].get("position") or 0) or self.derniere
-            log.info("égaliseur changé pendant la diffusion : reprise à %.0f s", ici)
+            log.info("égaliseur changé pendant la diffusion : reprise à %.0f s (compte rendu de l'appli : %s, dernière position %.0f)", ici, self.r["etat"], self.derniere)
             self.charger(self.url, self.titre, self.pochette, self.repli, debut=ici)
 
     def etat(self):
@@ -547,6 +547,18 @@ def _garder_sessions() -> None:
         FICHIER_SESSIONS.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
     except Exception:  # noqa: BLE001 — confort seulement
         pass
+
+
+def orpheline(recepteur_id: str) -> str | None:
+    """Profil qui diffusait vers cet appareil avant un redémarrage du serveur et dont la diffusion n'a pas encore été reprise."""
+    try:
+        d = json.loads(FICHIER_SESSIONS.read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001
+        return None
+    for pid, s in d.items():
+        if s.get("cible", {}).get("id") == recepteur_id and pid not in _sessions and time.time() - s.get("le", 0) < 12 * 3600:
+            return pid
+    return None
 
 
 def reprendre(profil_id: str, url_flux, url_pochette, skin: str = "", egaliseur=None) -> bool:
