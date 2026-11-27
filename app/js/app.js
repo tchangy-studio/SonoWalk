@@ -277,7 +277,8 @@ async function tousLesAlbums(tri) {
 }
 // Bibliothèque par artiste : la liste des artistes, puis les albums de celui qu'on touche.
 // Les variantes d'écriture d'un même artiste sont réunies (« Kyo » / « KYO », « Nelly, Jaheim » -> « Nelly »).
-async function chargerArtistes(cle = null) {
+let defilementArtistes = 0;      // où l'on était dans la liste des artistes, pour y revenir
+async function chargerArtistes(cle = null, { revenir = false } = {}) {
   const grille = $('#grille-albums');
   pageAlbums = { decalage: 0, fini: true, enCours: false, generation: pageAlbums.generation + 1 };
   const gen = pageAlbums.generation;
@@ -305,7 +306,7 @@ async function chargerArtistes(cle = null) {
     tete.className = 'tete-artiste';
     tete.innerHTML = '<button class="puce">← Artistes</button><b></b>';
     tete.querySelector('b').textContent = nomDe(g);
-    tete.querySelector('button').onclick = () => chargerArtistes();
+    tete.querySelector('button').onclick = () => chargerArtistes(null, { revenir: true });
     grille.replaceChildren(tete, ...regrouper(g.albums, sesDossiers, { alpha: true }).map(carteAlbum));
     $('#etat-biblio').textContent = `${g.titres} titre${g.titres > 1 ? 's' : ''}`;
     window.scrollTo(0, 0);
@@ -322,10 +323,11 @@ async function chargerArtistes(cle = null) {
     b.querySelector('.pastille').textContent = nom.trim().charAt(0).toUpperCase();
     b.querySelector('b').textContent = nom;
     b.querySelector('small').textContent = `${g.titres} titre${g.titres > 1 ? 's' : ''}`;
-    b.onclick = () => chargerArtistes(g.cle);
+    b.onclick = () => { defilementArtistes = window.scrollY; chargerArtistes(g.cle); };
     return b;
   }));
   $('#etat-biblio').textContent = `${liste.length} artistes`;
+  if (revenir) window.scrollTo(0, defilementArtistes);
 }
 // Album regroupé : ses morceaux viennent de plusieurs albums de Navidrome
 const groupesCharges = new Map();
