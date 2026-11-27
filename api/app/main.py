@@ -245,6 +245,14 @@ def pochette(artiste: str = "", album: str = "", titre: str = "", id: str = "", 
     return FileResponse(chemin, media_type="image/jpeg", headers={"Cache-Control": "max-age=2592000"})
 
 
+@app.get("/api/artiste/image")
+def artiste_image(nom: str = "", p: dict = Depends(joueur)):
+    chemin = po.artiste(nom)
+    if not chemin:
+        return Response(status_code=404, headers={"Cache-Control": "max-age=86400"})
+    return FileResponse(chemin, media_type="image/jpeg", headers={"Cache-Control": "max-age=2592000"})
+
+
 def _tous_les_albums() -> list[dict]:
     """Liste des albums de Navidrome, vue par le compte d'un profil."""
     for prof in pf.liste():

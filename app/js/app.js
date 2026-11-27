@@ -277,6 +277,18 @@ async function tousLesAlbums(tri) {
 }
 // Bibliothèque par artiste : la liste des artistes, puis les albums de celui qu'on touche.
 // Les variantes d'écriture d'un même artiste sont réunies (« Kyo » / « KYO », « Nelly, Jaheim » -> « Nelly »).
+// photo de l'artiste : demandée seulement quand sa ligne arrive à l'écran (plus de mille artistes)
+const photosArtistes = new IntersectionObserver((entrees) => {
+  for (const e of entrees) {
+    if (!e.isIntersecting) continue;
+    photosArtistes.unobserve(e.target);
+    const pastille = e.target.querySelector('.pastille');
+    const img = new Image();
+    img.alt = '';
+    img.onload = () => { pastille.textContent = ''; pastille.append(img); };
+    img.src = `/api/artiste/image?${new URLSearchParams({ nom: e.target.dataset.nom })}`;
+  }
+}, { rootMargin: '300px' });
 let defilementArtistes = 0;      // où l'on était dans la liste des artistes, pour y revenir
 async function chargerArtistes(cle = null, { revenir = false } = {}) {
   const grille = $('#grille-albums');
@@ -324,6 +336,7 @@ async function chargerArtistes(cle = null, { revenir = false } = {}) {
     b.querySelector('b').textContent = nom;
     b.querySelector('small').textContent = `${g.titres} titre${g.titres > 1 ? 's' : ''}`;
     b.onclick = () => { defilementArtistes = window.scrollY; chargerArtistes(g.cle); };
+    if (g.cle && !etat.horsLigne) { b.dataset.nom = nom; photosArtistes.observe(b); }
     return b;
   }));
   $('#etat-biblio').textContent = `${liste.length} artistes`;

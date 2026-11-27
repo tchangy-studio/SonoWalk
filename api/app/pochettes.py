@@ -229,3 +229,36 @@ def prechauffer(lister_albums, premier_titre=None) -> None:
                 pass
             time.sleep(86400)
     threading.Thread(target=boucle, daemon=True, name="pochettes").start()
+
+
+# ---------------------------------------------------------------- photos des artistes
+def artiste(nom: str) -> Path | None:
+    """Photo de l'artiste (Deezer), gardée en cache comme les pochettes ; None si Deezer n'en a pas."""
+    nom = _artiste(nom)
+    if not nom:
+        return None
+    dossier = DOSSIER.parent / "artistes"
+    dossier.mkdir(parents=True, exist_ok=True)
+    cle = hashlib.sha1(_plat(nom).replace(" ", "").encode()).hexdigest()
+    image, echec = dossier / f"{cle}.jpg", dossier / f"{cle}.rien"
+    if image.exists():
+        return image
+    if echec.exists() and time.time() - echec.stat().st_mtime < 30 * 86400:
+        return None
+    try:
+        for d in _json(f"https://api.deezer.com/search/artist?q={_q(nom)}&limit=5", qui="deezer").get("data") or []:
+            url = d.get("picture_big") or ""
+            # même artiste, et pas l'image grise que Deezer met quand il n'a pas de photo
+            if _meme_artiste(d.get("name", ""), nom) and url and "/artist//" not in url:
+                donnees = _get(url, timeout=10, qui="image", pause=0)
+                if len(donnees) > 1000:
+                    tmp = image.with_suffix(".tmp")
+                    tmp.write_bytes(donnees)
+                    tmp.replace(image)
+                    return image
+            if _meme_artiste(d.get("name", ""), nom):
+                break
+    except Exception:  # noqa: BLE001 — Deezer muet : on réessaiera
+        return None
+    echec.write_text(nom)
+    return None
