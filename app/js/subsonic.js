@@ -14,6 +14,31 @@ export function creerJeton(motDePasse) {
 const ILLISIBLES = ['wma', 'ape', 'wv', 'mpc', 'ra', 'aiff', 'aif', 'dsf', 'dff', 'tta'];
 export const lisible = (suffixe) => !ILLISIBLES.includes(String(suffixe || '').toLowerCase());
 
+// Fichiers sans étiquette : Navidrome les donne avec « [Unknown Artist] » et le nom du fichier comme titre.
+// Pour l'affichage, on reprend l'artiste du dossier (« MC Solaar/Cinquième As/… ») et on retire le numéro de piste
+// collé au titre (« 05 - I'll Never Tell », « track 07 - ks choice - virgin state of mind »). Les fichiers ne changent pas.
+const ARTISTE_INCONNU = /^\s*(\[?unknown artist\]?)?\s*$/i;
+const PAS_UN_ARTISTE = /^(compilations?|divers|various artists|soundtracks?|bandes originales|_.*)$/i;
+export function soigner(t) {
+  if (!t || typeof t.title !== 'string') return t;
+  const inconnu = ARTISTE_INCONNU.test(t.artist || '');
+  let { artist, title } = t;
+  const m = title.match(/^track \d+ - (.+?) - (.+)$/i);
+  if (m) { title = m[2].trim(); if (inconnu) artist = m[1].trim(); }
+  else if (inconnu) {
+    const p = String(t.path || '').replace(/^\/music\//, '').split('/');
+    if (p.length >= 3 && !PAS_UN_ARTISTE.test(p[0])) artist = p[0];
+  }
+  // étiquette décalée : artiste « track 12 », titre « alison krauss - that kind of love »
+  if (/^(track|cd|piste)\s*\d+$/i.test(String(artist || '').trim()) && title.includes(' - ')) {
+    const i = title.indexOf(' - ');
+    artist = title.slice(0, i).trim(); title = title.slice(i + 3).trim();
+  }
+  if (!t.track) title = title.replace(/^\d{1,2}\s*-\s+(?=\S)/, '');
+  return artist === t.artist && title === t.title ? t : { ...t, artist, title };
+}
+const soignerTous = (l) => (l || []).map(soigner);
+
 export class Subsonic {
   constructor({ serveur, utilisateur, t, s }) {
     this.serveur = serveur.replace(/\/+$/, '');
@@ -44,33 +69,36 @@ export class Subsonic {
 
   async album(id) {
     const r = await this.appel('getAlbum', { id });
+    if (r.album?.song) r.album.song = soignerTous(r.album.song);
     return r.album;
   }
 
   async aleatoire(taille = 30) {
     const r = await this.appel('getRandomSongs', { size: taille });
-    return r.randomSongs?.song || [];
+    return soignerTous(r.randomSongs?.song);
   }
 
   async recherche(texte) {
     const r = await this.appel('search3', { query: texte, albumCount: 30, songCount: 30, artistCount: 10 });
-    return r.searchResult3 || {};
+    const s = r.searchResult3 || {};
+    if (s.song) s.song = soignerTous(s.song);
+    return s;
   }
 
   async titre(id) {
     const r = await this.appel('getSong', { id });
-    return r.song;
+    return soigner(r.song);
   }
 
   // titres proches (Navidrome s'appuie sur Last.fm s'il est configuré ; sinon la liste peut être vide)
   async similaires(id, n = 50) {
     const r = await this.appel('getSimilarSongs2', { id, count: n }).catch(() => null);
-    return r?.similarSongs2?.song || [];
+    return soignerTous(r?.similarSongs2?.song);
   }
 
   async parGenre(genre, n = 200) {
     const r = await this.appel('getSongsByGenre', { genre, count: n });
-    return r.songsByGenre?.song || [];
+    return soignerTous(r.songsByGenre?.song);
   }
 
   async titresArtiste(artisteId) {

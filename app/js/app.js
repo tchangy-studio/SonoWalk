@@ -271,6 +271,9 @@ async function tousLesAlbums(tri) {
     if (page.length < 500) break;
   }
   const d = await api('/api/bibliotheque/dossiers');      // titres sans étiquette rangés dans un dossier d'album
+  // albums que Navidrome donne sans artiste : on prend celui du dossier (« MC Solaar/Cinquième As »)
+  const artistes = (d.ok && d.data.artistes) || {};
+  for (const a of tout) if (artistes[a.id]) a.artist = artistes[a.id];
   const liste = regrouper(tout, d.ok ? d.data.dossiers : [], { alpha: tri === 'alphabeticalByName' });
   listesAlbums.set(tri, { le: Date.now(), liste, brut: tout, dossiers: d.ok ? d.data.dossiers : [] });
   return liste;

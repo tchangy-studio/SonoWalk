@@ -338,10 +338,11 @@ def upgrade_statut(corps: dict = Body(...), p: dict = Depends(joueur)):
 def bibliotheque_dossiers(p: dict = Depends(joueur)):
     """Titres sans nom d'album rangés dans un dossier d'album : l'appli les montre dans cet album."""
     try:
-        return {"dossiers": bi.dossiers(p["id"])}
+        d = bi.tout(p["id"])
+        return {"dossiers": d["dossiers"], "artistes": d["artistes"]}
     except Exception as e:  # noqa: BLE001 — sans cette liste, l'appli regroupe seulement par nom
         log.warning("dossiers de la bibliothèque : %s", e)
-        return {"dossiers": []}
+        return {"dossiers": [], "artistes": {}}
 
 
 # ---------------------------------------------------------------- radios
