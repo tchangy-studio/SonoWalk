@@ -29,7 +29,7 @@ AGENT = "SonoWalk/1.0 (lecteur de musique maison)"
 _verrou = threading.Lock()
 _dernier_appel = {}
 ALBUMS_VIDES = {"", "unknown", "unknown album", "sans titre", "title", "no title", "untitled", "kein titel", "titre inconnu", "tous",
-                "non specifie", "varios", "unreleased", "single", "album", "divers", "radio", "inconnu"}
+                "non specifie", "varios", "unreleased", "single", "album", "divers", "radio", "inconnu", "titres sans album"}
 ARTISTES_VIDES = {"", "unknown", "inconnu", "artiste inconnu", "no artist", "various artists", "various", "varios", "artistes divers", "divers",
                   "compilation", "bande originale", "soundtrack", "original soundtrack", "original score", "ost", "va", "radio en direct"}
 SUFFIXES = r"\b(deluxe|edition|remaster(ed)?|version|bonus|cd ?\d+|disc ?\d+|cds|cdm|promo( only)?|advance|retail|vinyl|maxi|single|ost|sndtrck|" \
