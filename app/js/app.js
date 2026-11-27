@@ -234,7 +234,11 @@ function pochetteVide(nom = '') {
 // Pochette : celle de Navidrome ; sinon celle trouvée par le serveur (Deezer / iTunes, en cache) ; sinon le disque de couleur
 // plus.titre (un morceau) ou plus.id (un album) : le serveur s'en sert quand le nom de l'album ne donne rien ; plus.image : image déjà connue (logo d'une radio)
 function poserPochette(img, coverArt, taille, nom, artiste = '', plus = {}) {
-  const vide = pochetteVide(nom);
+  // « [Unknown Album] » est un fourre-tout : Navidrome lui donne l'image d'un de ses dossiers, fausse pour les autres titres.
+  // On ne garde alors que l'image contenue dans le fichier lui-même (identifiant « mf-… »).
+  const sansNom = /^\[?unknown album\]?$/i.test(String(nom || '').trim());
+  if (sansNom && !String(coverArt || '').startsWith('mf-')) coverArt = null;
+  const vide = pochetteVide(sansNom && plus.titre ? plus.titre : nom);
   const quoi = { artiste: artiste || '', album: nom, ...(plus.titre ? { titre: plus.titre } : {}), ...(plus.id ? { id: plus.id } : {}) };
   const enLigne = !etat.horsLigne && nom && !plus.image ? `/api/pochette?${new URLSearchParams(quoi)}` : null;
   const essais = [plus.image, coverArt ? etat.api.pochette(coverArt, taille) : null, enLigne, vide].filter(Boolean);
