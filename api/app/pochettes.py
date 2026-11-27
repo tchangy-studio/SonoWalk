@@ -237,7 +237,7 @@ def artiste(nom: str) -> Path | None:
     nom = _artiste(nom)
     if not nom:
         return None
-    dossier = DOSSIER.parent / "artistes"
+    dossier = DOSSIER.parent / "artistes2"      # « 2 » : photos reprises avec la règle du nom identique
     dossier.mkdir(parents=True, exist_ok=True)
     cle = hashlib.sha1(_plat(nom).replace(" ", "").encode()).hexdigest()
     image, echec = dossier / f"{cle}.jpg", dossier / f"{cle}.rien"
@@ -249,14 +249,15 @@ def artiste(nom: str) -> Path | None:
         for d in _json(f"https://api.deezer.com/search/artist?q={_q(nom)}&limit=5", qui="deezer").get("data") or []:
             url = d.get("picture_big") or ""
             # même artiste, et pas l'image grise que Deezer met quand il n'a pas de photo
-            if _meme_artiste(d.get("name", ""), nom) and url and "/artist//" not in url:
+            pareil = _plat(d.get("name", "")).replace(" ", "") == _plat(nom).replace(" ", "")
+            if pareil and url and "/artist//" not in url:
                 donnees = _get(url, timeout=10, qui="image", pause=0)
                 if len(donnees) > 1000:
                     tmp = image.with_suffix(".tmp")
                     tmp.write_bytes(donnees)
                     tmp.replace(image)
                     return image
-            if _meme_artiste(d.get("name", ""), nom):
+            if pareil:
                 break
     except Exception:  # noqa: BLE001 — Deezer muet : on réessaiera
         return None

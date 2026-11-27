@@ -24,6 +24,7 @@ from xml.sax.saxutils import escape
 
 from . import profils as pf
 from . import egalise as eg
+from . import spectre as sp
 log = logging.getLogger("sonowalk.diffusion")
 URL_LAN = os.environ.get("SONOWALK_URL_LAN", "").rstrip("/")   # ex. http://10.0.0.86:8090
 SUPPORT_PLAY_MEDIA = 512
@@ -430,6 +431,7 @@ class PiloteRecepteur(Pilote):
         extrait = [{"t": x.get("title") or "", "a": x.get("artist") or "", "r": premier + i + 1}
                    for i, x in enumerate(file[premier:premier + 11])]
         self._envoyer(action="lire", n=self.r["n"], url=adresse, debut=debut,
+                      spectre=sp.demander(t.get("id"), url),      # vrai spectre, analysé par le serveur (spectre.py)
                       eq=(self.eq.get("nom") or "perso") if egalise else "",
                       titre=t.get("title") or "", artiste=t.get("artist") or "", album=t.get("album") or "",
                       pochette=pochette or "", duree=t.get("duration") or 0,
@@ -489,6 +491,20 @@ class PiloteRecepteur(Pilote):
                 "volume": e.get("volume"), "fini": bool(e.get("fini"))}
 
 
+# ---------------------------------------------------------------- écran de veille du Freebox Player
+# Le Player lance son écran de veille quand personne ne touche sa télécommande ; piloter depuis le téléphone ne compte pas.
+# Pendant qu'il joue pour nous, on lui envoie donc de temps en temps une touche de télécommande sans effet (la jaune,
+# que l'appli SonoWalk avale), par Home Assistant (service freebox_player.remote).
+TOUCHE_VIE, PAUSE_VIE = "yellow", 170
+
+
+def _signe_de_vie(reglages: dict) -> None:
+    try:
+        _ha(reglages, "POST", "/api/services/freebox_player/remote", {"code": TOUCHE_VIE})
+    except Exception as e:  # noqa: BLE001 — confort : sans Home Assistant, l'écran de veille se déclenchera, c'est tout
+        log.info("signe de vie au Player impossible : %s", e)
+
+
 # ---------------------------------------------------------------- sessions de diffusion (une par profil)
 class Session:
     def __init__(self, profil_id, cible, pilote, file, index, url_flux, url_pochette):
@@ -507,10 +523,16 @@ class Session:
         t = self.file[self.index]
         if hasattr(self.pilote, "contexte"):
             self.pilote.contexte = (self.file, self.index)
-        self.pilote.charger(self.url_flux(t), t, self.url_pochette(t))
+        # passage du téléphone à l'appareil en cours de titre : un flux égalisé peut démarrer directement au bon endroit,
+        # sans jouer quelques secondes du début avant de sauter
+        direct = position > 1 and isinstance(self.pilote, PiloteRecepteur) and eg.utile(self.pilote.eq)
+        if direct:
+            self.pilote.charger(self.url_flux(t), t, self.url_pochette(t), debut=position)
+        else:
+            self.pilote.charger(self.url_flux(t), t, self.url_pochette(t))
         self.a_joue, self.lancement = False, time.time()
         _garder_sessions()
-        if position > 1:
+        if position > 1 and not direct:
             time.sleep(1.5)
             try:
                 self.pilote.aller(position)
@@ -528,6 +550,10 @@ class Session:
                 continue
             self.erreur = ""
             self.dernier = e
+            if (e.get("etat") == "lecture" and str(self.cible.get("id", "")).startswith("freebox") and getattr(self, "ha", None)
+                    and time.time() - getattr(self, "vie", 0) > PAUSE_VIE):
+                self.vie = time.time()
+                threading.Thread(target=_signe_de_vie, args=(self.ha,), daemon=True).start()
             if e.get("etat") == "lecture" and time.time() - getattr(self, "note", 0) > 10:
                 self.note = time.time()
                 _garder_sessions()
@@ -585,7 +611,7 @@ def orpheline(recepteur_id: str) -> str | None:
     return None
 
 
-def reprendre(profil_id: str, url_flux, url_pochette, skin: str = "", egaliseur=None) -> bool:
+def reprendre(profil_id: str, url_flux, url_pochette, skin: str = "", egaliseur=None, reglages_ha=None) -> bool:
     """Retrouve la diffusion de ce profil notée avant un redémarrage, si l'appli de l'appareil est toujours ouverte."""
     if profil_id in _sessions:
         return True
@@ -603,6 +629,7 @@ def reprendre(profil_id: str, url_flux, url_pochette, skin: str = "", egaliseur=
     pilote.url, pilote.titre, pilote.pochette = url_flux(t), t, url_pochette(t)
     s = Session(profil_id, d["cible"], pilote, d["file"], index, url_flux, url_pochette)
     s.a_joue, s.lancement = True, time.time()
+    s.ha, s.vie = reglages_ha, time.time()
     _sessions[profil_id] = s
     if pilote.r["etat"].get("etat") not in ("lecture", "pause"):
         # l'appareil ne joue plus (flux coupé par le redémarrage, ou appli relancée) : on lui redonne le titre où il en était
@@ -635,6 +662,7 @@ def lancer(profil_id: str, cible: dict, file: list, index: int, position: float,
     if ancienne:
         ancienne.fermer(arreter=ancienne.cible.get("id") != cible.get("id"))
     s = Session(profil_id, cible, pilote, file, index, url_flux, url_pochette)
+    s.ha, s.vie = reglages_ha, time.time()
     _sessions[profil_id] = s
     s.jouer(index, position)
     return s.resume()

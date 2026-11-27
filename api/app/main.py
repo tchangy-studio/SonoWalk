@@ -21,6 +21,7 @@ from . import profils as pf
 from . import radios as ra
 from . import bibliotheque as bi
 from . import egalise as eg
+from . import spectre as sp
 
 log = logging.getLogger("sonowalk")
 # nos messages d'information (reprises de diffusion, égaliseur, radios) vont dans le journal du conteneur
@@ -425,7 +426,7 @@ def _reprendre_diffusion(p: dict) -> None:
     try:
         if p["id"] not in df._sessions:
             flux, pochette = _urls(p["id"], format_mp3=False)
-            df.reprendre(p["id"], flux, pochette, p.get("skin") or "", p.get("egaliseur"))
+            df.reprendre(p["id"], flux, pochette, p.get("skin") or "", p.get("egaliseur"), _reglages_ha())
     except Exception:  # noqa: BLE001
         log.exception("reprise de diffusion")
 
@@ -463,6 +464,17 @@ def diffusion_egalise(jeton: str):
 @app.get("/api/recepteur/attente")
 def recepteur_attente(id: str, nom: str = "Récepteur SonoWalk"):
     return {"commandes": df.recepteur_attente(id[:40], nom[:60])}
+
+
+@app.get("/api/recepteur/spectre/{cle}")
+def recepteur_spectre(cle: str):
+    """Partition du spectre du titre en cours, pour l'appli d'un appareil (202 tant que l'analyse n'est pas finie)."""
+    d = sp.lire(cle)
+    if d is None:
+        raise HTTPException(404, "Clé inconnue.")
+    if d == "":
+        return JSONResponse({"pret": False}, status_code=202)
+    return d
 
 
 @app.get("/api/recepteur/lanceur")

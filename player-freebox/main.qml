@@ -26,6 +26,9 @@ Application {
     property var file: []                  // extrait de la file d'attente : [{t: titre, a: artiste, r: rang}]
     property int rang: 0
     property int total: 0
+    property string partition: ""         // vrai spectre du titre, analysé par le serveur : chiffres 0-9, 24 par image
+    property int imagesParSeconde: 10
+    property string cleSpectre: ""
     property real vol: 0.7                 // volume de l'appli : l'affichage suit cette valeur, pas celle que le lecteur veut bien annoncer
     property real debut: 0                 // secondes déjà passées quand le flux a commencé (flux égalisé repris en cours de titre)
     property real dureeConnue: 0           // durée du titre donnée par le serveur (un flux égalisé n'annonce pas la sienne)
@@ -115,6 +118,7 @@ Application {
             if (c.skin && skins[c.skin]) skinId = c.skin;
             file = c.file || []; rang = c.rang || 0; total = c.total || 0;
             debut = c.debut || 0; dureeConnue = c.duree || 0; eqNom = c.eq || "";
+            if ((c.spectre || "") !== cleSpectre) { partition = ""; cleSpectre = c.spectre || ""; essaisSpectre = 0; if (cleSpectre !== "") demanderSpectre(); }
             fini = false; erreur = "";
             lecteur.stop();
             lecteur.source = c.url;
@@ -127,6 +131,22 @@ Application {
         else if (c.action === "aller") lecteur.seek(Math.max(0, c.valeur - debut) * 1000);
         rendreCompte("");
     }
+
+    // La partition du spectre arrive un instant après le début du titre (le serveur l'analyse) : on la redemande au besoin.
+    property int essaisSpectre: 0
+    function demanderSpectre() {
+        var cle = cleSpectre, x = new XMLHttpRequest();
+        x.onreadystatechange = function () {
+            if (x.readyState !== 4 || cle !== appli.cleSpectre) return;
+            if (x.status === 200) {
+                try { var d = JSON.parse(x.responseText); appli.imagesParSeconde = d.ips || 10; appli.partition = d.niveaux || ""; }
+                catch (e) { console.log("[sonowalk] spectre illisible : " + e); }
+            } else if (x.status === 202 && appli.essaisSpectre < 20) { appli.essaisSpectre += 1; attenteSpectre.restart(); }
+        };
+        x.open("GET", serveur + "/api/recepteur/spectre/" + cle);
+        x.send();
+    }
+    Timer { id: attenteSpectre; interval: 1500; onTriggered: appli.demanderSpectre() }
 
     function rendreCompte(touche) {
         var x = new XMLHttpRequest();
@@ -150,12 +170,17 @@ Application {
     Timer { interval: 8000; running: true; repeat: true; triggeredOnStart: true; onTriggered: if (!appli.charge) appli.rendreCompte("") }
     // spectre : le Player ne donne pas accès au signal, on l'anime comme un vrai (il retombe à la pause)
     Timer {
-        interval: 120; running: true; repeat: true
+        interval: 100; running: true; repeat: true
         onTriggered: {
             var v = [], ancien = appli.niveaux, t = Date.now() / 1000;
+            // vrai spectre : l'image de la partition qui correspond à la position de lecture
+            var image = appli.partition !== "" ? Math.floor(appli.pos / 1000 * appli.imagesParSeconde) * 24 : -1;
+            var vrai = image >= 0 && image + 24 <= appli.partition.length;
             for (var i = 0; i < 24; i++) {
                 var cible = 0;
-                if (appli.enLecture) {
+                if (appli.enLecture && vrai) {
+                    cible = (appli.partition.charCodeAt(image + i) - 48) / 9;
+                } else if (appli.enLecture) {
                     var forme = 0.85 - i * 0.022;                                   // plus d'énergie dans les graves
                     cible = Math.max(0.05, Math.min(1, forme * (0.45 + 0.55 * Math.random()) * (0.75 + 0.25 * Math.sin(t * 2.1 + i * 0.7))));
                 }
@@ -200,7 +225,8 @@ Application {
             else if (k === Qt.Key_Left || k === Qt.Key_MediaPrevious) { if (appli.charge) appli.rendreCompte("precedent"); }
             else if (k === Qt.Key_Up) { appli.vol = Math.min(1.0, appli.vol + 0.05); appli.rendreCompte(""); }
             else if (k === Qt.Key_Down) { appli.vol = Math.max(0.0, appli.vol - 0.05); appli.rendreCompte(""); }
-            else return;
+            else if (k === Qt.Key_Yellow) { }      // signe de vie envoyé par le serveur : il retient l'écran de veille du Player, rien à faire
+            else { console.log("[sonowalk] touche sans effet : " + k); return; }
             event.accepted = true;
         }
 
