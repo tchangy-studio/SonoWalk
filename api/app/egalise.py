@@ -4,6 +4,10 @@ Sur le téléphone, l'égaliseur travaille dans le navigateur. Quand on diffuse,
 la musique lui-même : le navigateur n'est plus dans la chaîne. Ici le serveur applique donc les mêmes réglages
 (préampli + 10 bandes, voir app/js/egaliseur.js) avec ffmpeg, et sert le résultat en MP3 320 kbit/s.
 
+Le flux est envoyé au rythme de la lecture (pas d'avance de plusieurs minutes chez l'appareil) et ses filtres portent
+un nom : quand le réglage change en cours de titre, on donne les nouvelles valeurs à ffmpeg sans couper le flux
+(`regler`). Le changement s'entend après les quelques secondes que l'appareil a déjà en mémoire.
+
 Chaque flux égalisé a une adresse à jeton (/api/diffusion/egalise/<jeton>.mp3) : l'appareil n'a pas de session.
 """
 import secrets
@@ -26,24 +30,27 @@ def utile(eq) -> bool:
         return False
 
 
-def chaine(eq: dict) -> str:
-    """Filtres ffmpeg équivalents à ceux du navigateur : étagère basse à 60 Hz, 8 cloches (Q 1,4), étagère haute à 16 kHz."""
+def _valeurs(eq) -> tuple[float, list[float]]:
+    """(préampli, 10 gains) en dB, bornés ; tout à zéro si l'égaliseur est éteint."""
     borne = lambda v: max(-12.0, min(12.0, float(v or 0)))
-    f = []
-    pre = borne(eq.get("preampli"))
-    if abs(pre) > 0.1:
-        f.append(f"volume={pre:.1f}dB")
-    gains = list(eq.get("gains") or [])[:10]
+    if not utile(eq):
+        return 0.0, [0.0] * 10
+    gains = [borne(g) for g in list(eq.get("gains") or [])[:10]]
+    return borne(eq.get("preampli")), gains + [0.0] * (10 - len(gains))
+
+
+def chaine(eq) -> str:
+    """Filtres ffmpeg équivalents à ceux du navigateur : étagère basse à 60 Hz, 8 cloches (Q 1,4), étagère haute à 16 kHz.
+    Les dix bandes sont toujours là, même à 0 dB, et nommées (@pre, @b0…@b9) pour pouvoir être réglées en cours de route."""
+    pre, gains = _valeurs(eq)
+    f = [f"volume@pre={pre:.1f}dB"]
     for i, (hz, g) in enumerate(zip(BANDES, gains)):
-        g = borne(g)
-        if abs(g) <= 0.1:
-            continue
         if i == 0:
-            f.append(f"lowshelf=f={hz}:g={g:.1f}:t=q:w=0.7")
+            f.append(f"lowshelf@b{i}=f={hz}:g={g:.1f}:t=q:w=0.7")
         elif i == len(BANDES) - 1:
-            f.append(f"highshelf=f={hz}:g={g:.1f}:t=q:w=0.7")
+            f.append(f"highshelf@b{i}=f={hz}:g={g:.1f}:t=q:w=0.7")
         else:
-            f.append(f"equalizer=f={hz}:t=q:w=1.4:g={g:.1f}")
+            f.append(f"equalizer@b{i}=f={hz}:t=q:w=1.4:g={g:.1f}")
     f.append("alimiter=limit=0.95")          # des bandes poussées ne doivent pas faire saturer
     return ",".join(f)
 
@@ -54,7 +61,7 @@ def preparer(source: str, eq: dict, debut: float = 0) -> str:
         vieux = time.time() - 6 * 3600
         for k in [k for k, v in _flux.items() if v["le"] < vieux]:
             del _flux[k]
-        _flux[jeton] = {"source": source, "af": chaine(eq), "debut": max(0.0, float(debut or 0)), "le": time.time()}
+        _flux[jeton] = {"source": source, "eq": eq, "debut": max(0.0, float(debut or 0)), "le": time.time(), "proc": None}
     return jeton
 
 
@@ -63,17 +70,47 @@ def ouvrir(jeton: str):
         f = _flux.get(jeton)
     if not f:
         return None
-    cmd = ["ffmpeg", "-nostdin", "-loglevel", "error"]
+    # -readrate 1 : au rythme de la lecture, avec quelques secondes d'avance au départ pour que le son parte vite
+    cmd = ["ffmpeg", "-loglevel", "error", "-readrate", "1", "-readrate_initial_burst", "6"]
     if f["debut"] > 0.5:
         cmd += ["-ss", f"{f['debut']:.2f}"]
-    cmd += ["-i", f["source"], "-vn", "-map", "0:a:0", "-af", f["af"], "-c:a", "libmp3lame", "-b:a", "320k", "-f", "mp3", "pipe:1"]
-    return subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    cmd += ["-i", f["source"], "-vn", "-map", "0:a:0", "-af", chaine(f["eq"]), "-c:a", "libmp3lame", "-b:a", "320k", "-f", "mp3", "pipe:1"]
+    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    f["proc"] = proc
+    return proc
+
+
+def vivant(jeton: str) -> bool:
+    f = _flux.get(jeton or "")
+    return bool(f and f["proc"] is not None and f["proc"].poll() is None)
+
+
+def regler(jeton: str, eq) -> bool:
+    """Donne le nouveau réglage au flux en cours, sans le couper. Faux si ce flux n'est plus là."""
+    f = _flux.get(jeton or "")
+    if not vivant(jeton):
+        return False
+    f["eq"] = eq
+    pre, gains = _valeurs(eq)
+    ordres = [f"cvolume@pre -1 volume {pre:.1f}dB\n"]
+    ordres += [f"c{'lowshelf' if i == 0 else 'highshelf' if i == 9 else 'equalizer'}@b{i} -1 gain {g:.1f}\n" for i, g in enumerate(gains)]
+
+    def envoyer():
+        try:
+            for o in ordres:      # ffmpeg lit ses ordres un par un, entre deux tours de travail
+                f["proc"].stdin.write(o.encode())
+                f["proc"].stdin.flush()
+                time.sleep(0.15)
+        except (OSError, ValueError):
+            pass                  # flux terminé entre-temps
+    threading.Thread(target=envoyer, daemon=True).start()
+    return True
 
 
 def morceaux(proc):
     try:
         while True:
-            bloc = proc.stdout.read(16384)
+            bloc = proc.stdout.read(8192)
             if not bloc:
                 return
             yield bloc

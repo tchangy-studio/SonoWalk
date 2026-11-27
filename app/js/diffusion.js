@@ -33,8 +33,23 @@ export function initDiffusion({ etat, audio, toast, apresChangement }) {
     toast(`Musique sur ${cible.nom}`);
   }
 
+  // Pendant une diffusion, on choisit autre chose à écouter (un album, un titre de la recherche…) :
+  // la nouvelle file part vers le même appareil, sans repasser par « Diffuser ».
+  async function nouvelleFile(index) {
+    const cible = etat.diffusion?.cible;
+    if (!cible) return;
+    const r = await api('/api/diffusion/lancer', { methode: 'POST', json: {
+      cible: { type: cible.type, id: cible.id, nom: cible.nom }, file: titresPourServeur(), index: Math.max(0, index), position: 0 } });
+    if (!r.ok) { toast(r.data.detail || 'Diffusion impossible.'); return; }
+    etat.diffusion = { ...r.data, cible };
+    apresChangement();
+  }
+
   async function revenir() {
-    const position = etat.diffusion?.position || 0, index = etat.diffusion?.index ?? etat.index;
+    // on ne reprend à la position de l'appareil que si c'est bien le même titre qui est dans la file du téléphone
+    const index = etat.diffusion?.index ?? etat.index;
+    const meme = etat.file[index] && etat.diffusion?.titre && etat.file[index].id === etat.diffusion.titre.id;
+    const position = meme ? (etat.diffusion?.position || 0) : 0;
     await api('/api/diffusion/commande', { methode: 'POST', json: { action: 'arreter' } });
     etat.diffusion = null;
     clearInterval(suivi); suivi = null;
@@ -104,5 +119,5 @@ export function initDiffusion({ etat, audio, toast, apresChangement }) {
   // reprise d'une diffusion déjà en cours (rechargement de la page, autre appareil du même profil)
   api('/api/diffusion/etat').then((r) => { if (r.ok && r.data.en_cours) { etat.diffusion = r.data.en_cours; suivre(); apresChangement(); } });
 
-  return { ouvrir, commande, revenir };
+  return { ouvrir, commande, revenir, nouvelleFile };
 }

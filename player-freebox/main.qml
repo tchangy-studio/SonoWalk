@@ -26,6 +26,7 @@ Application {
     property var file: []                  // extrait de la file d'attente : [{t: titre, a: artiste, r: rang}]
     property int rang: 0
     property int total: 0
+    property real vol: 0.7                 // volume de l'appli : l'affichage suit cette valeur, pas celle que le lecteur veut bien annoncer
     property real debut: 0                 // secondes déjà passées quand le flux a commencé (flux égalisé repris en cours de titre)
     property real dureeConnue: 0           // durée du titre donnée par le serveur (un flux égalisé n'annonce pas la sienne)
     property string eqNom: ""              // préréglage d'égaliseur appliqué par le serveur, vide si aucun
@@ -121,7 +122,8 @@ Application {
         } else if (c.action === "pause") lecteur.pause();
         else if (c.action === "lecture") lecteur.play();
         else if (c.action === "stop") { lecteur.stop(); titre = ""; artiste = ""; album = ""; pochette = ""; file = []; rang = 0; total = 0; }
-        else if (c.action === "volume") { lecteur.volume = c.valeur; }
+        else if (c.action === "volume") { vol = Math.max(0, Math.min(1, c.valeur)); }
+        else if (c.action === "eq") { eqNom = c.nom || ""; }      // réglage changé à chaud par le serveur : seul l'affichage suit
         else if (c.action === "aller") lecteur.seek(Math.max(0, c.valeur - debut) * 1000);
         rendreCompte("");
     }
@@ -133,7 +135,7 @@ Application {
         x.send(JSON.stringify({
             id: ident, n: n, touche: touche,
             etat: lecteur.playbackState === Audio.PlayingState ? "lecture" : (lecteur.playbackState === Audio.PausedState ? "pause" : "arret"),
-            position: pos / 1000, duree: dur / 1000, volume: lecteur.volume, fini: fini, erreur: erreur
+            position: pos / 1000, duree: dur / 1000, volume: appli.vol, fini: fini, erreur: erreur
         }));
     }
 
@@ -163,7 +165,7 @@ Application {
 
     Audio {
         id: lecteur
-        volume: 0.7
+        volume: appli.vol
         onStatusChanged: {
             if (status !== Audio.EndOfMedia) return;
             // fin bien avant la fin connue du titre : le flux a été coupé (serveur redémarré), ce n'est pas la fin du morceau
@@ -194,8 +196,8 @@ Application {
                 if (appli.charge) { if (appli.enLecture) lecteur.pause(); else lecteur.play(); }
             } else if (k === Qt.Key_Right || k === Qt.Key_MediaNext) { if (appli.charge) appli.rendreCompte("suivant"); }
             else if (k === Qt.Key_Left || k === Qt.Key_MediaPrevious) { if (appli.charge) appli.rendreCompte("precedent"); }
-            else if (k === Qt.Key_Up) { lecteur.volume = Math.min(1.0, lecteur.volume + 0.05); appli.rendreCompte(""); }
-            else if (k === Qt.Key_Down) { lecteur.volume = Math.max(0.0, lecteur.volume - 0.05); appli.rendreCompte(""); }
+            else if (k === Qt.Key_Up) { appli.vol = Math.min(1.0, appli.vol + 0.05); appli.rendreCompte(""); }
+            else if (k === Qt.Key_Down) { appli.vol = Math.max(0.0, appli.vol - 0.05); appli.rendreCompte(""); }
             else return;
             event.accepted = true;
         }
@@ -319,7 +321,7 @@ Application {
                             Repeater {
                                 model: 9
                                 Rectangle {
-                                    width: 22.5 * u; height: 5.5 * u
+                                    width: 21.5 * u; height: 5.5 * u
                                     property int etage: 8 - index           // 0 en bas
                                     color: etage >= 7 ? appli.sk.haut : (etage >= 4 ? appli.sk.milieu : appli.sk.bas)
                                     opacity: colonne.niveau * 9 > etage ? 1 : 0.07
@@ -354,13 +356,13 @@ Application {
                         Item {
                             anchors.centerIn: parent; width: 34 * u; height: 30 * u
                             // triangle vers la droite : un carré tourné, coupé par son cadre
-                            Item { visible: index === 1 || index === 4; x: (index === 4 ? 0 : 4 * u); width: 22 * u; height: 30 * u; clip: true
+                            Item { visible: index === 1 || index === 4; x: (index === 4 ? 5 : 11) * u; width: 22 * u; height: 30 * u; clip: true
                                    Rectangle { width: 22 * u; height: 22 * u; x: -11 * u; y: 4 * u; rotation: 45; color: bouton.encre } }
-                            Rectangle { visible: index === 4; x: 26 * u; width: 6 * u; height: 30 * u; color: bouton.encre }
+                            Rectangle { visible: index === 4; x: 23 * u; width: 6 * u; height: 30 * u; color: bouton.encre }
                             // triangle vers la gauche
-                            Item { visible: index === 0; x: 10 * u; width: 22 * u; height: 30 * u; clip: true
+                            Item { visible: index === 0; x: 7 * u; width: 22 * u; height: 30 * u; clip: true
                                    Rectangle { width: 22 * u; height: 22 * u; x: 11 * u; y: 4 * u; rotation: 45; color: bouton.encre } }
-                            Rectangle { visible: index === 0; x: 2 * u; width: 6 * u; height: 30 * u; color: bouton.encre }
+                            Rectangle { visible: index === 0; x: 5 * u; width: 6 * u; height: 30 * u; color: bouton.encre }
                             // pause
                             Rectangle { visible: index === 2; x: 6 * u; width: 8 * u; height: 30 * u; color: bouton.encre }
                             Rectangle { visible: index === 2; x: 20 * u; width: 8 * u; height: 30 * u; color: bouton.encre }
@@ -374,9 +376,9 @@ Application {
             // volume
             Item {
                 x: 490 * u; y: 430 * u; width: parent.width - 514 * u; height: 50 * u
-                Text { text: "VOL  " + Math.round(lecteur.volume * 100); color: appli.sk.titre; font.family: appli.pTitre; font.pixelSize: 18 * u * appli.kp; font.bold: true; font.letterSpacing: 2 * u }
+                Text { text: "VOL  " + Math.round(appli.vol * 100); color: appli.sk.titre; font.family: appli.pTitre; font.pixelSize: 18 * u * appli.kp; font.bold: true; font.letterSpacing: 2 * u }
                 Rectangle { y: 30 * u; width: parent.width; height: 10 * u; radius: 3 * u; color: appli.sk.lcd2; border.width: 1; border.color: appli.sk.sombre
-                            Rectangle { x: 1; y: 1; width: (parent.width - 2) * lecteur.volume; height: parent.height - 2; radius: 3 * u; color: appli.sk.lcdTexte } }
+                            Rectangle { x: 1; y: 1; width: (parent.width - 2) * appli.vol; height: parent.height - 2; radius: 3 * u; color: appli.sk.lcdTexte } }
             }
 
             // mode d'emploi de la télécommande

@@ -399,6 +399,7 @@ class PiloteRecepteur(Pilote):
         self.r, self.url, self.repli = r, "", False
         self.eq = None              # égaliseur du profil qui diffuse : appliqué par le serveur (egalise.py)
         self.derniere = 0.0         # dernière position connue dans le titre, pour reprendre au même endroit
+        self.jeton = ""             # flux égalisé en cours (vide si la musique part telle quelle)
         self.skin = ""              # skin du profil qui diffuse : l'appli s'habille pareil
         self.contexte = ([], 0)     # (file d'attente, rang du titre en cours), donné par la session
 
@@ -412,8 +413,10 @@ class PiloteRecepteur(Pilote):
         self.derniere = float(debut or 0)
         egalise = eg.utile(self.eq)
         if egalise:      # le son passe par ffmpeg sur le serveur ; `debut` = où reprendre dans le titre
-            adresse = f"{URL_LAN}/api/diffusion/egalise/{eg.preparer(url, self.eq, debut)}.mp3"
+            self.jeton = eg.preparer(url, self.eq, debut)
+            adresse = f"{URL_LAN}/api/diffusion/egalise/{self.jeton}.mp3"
         else:
+            self.jeton = ""
             adresse, debut = url + ("&format=mp3&maxBitRate=320" if repli else ""), 0
         self.r["n"] += 1
         self.r["etat"] = {"etat": "lecture", "n": self.r["n"]}
@@ -432,7 +435,7 @@ class PiloteRecepteur(Pilote):
     def stop(self): self._envoyer(action="stop")
     def volume(self, v): self._envoyer(action="volume", valeur=max(0.0, min(1.0, v)))
     def aller(self, s):
-        if eg.utile(self.eq) and self.url:      # flux égalisé : pas de saut possible dedans, on le redemande à partir de là
+        if self.jeton and self.url:             # flux égalisé : pas de saut possible dedans, on le redemande à partir de là
             self.charger(self.url, self.titre, self.pochette, self.repli, debut=max(0.0, float(s or 0)))
         else:
             self._envoyer(action="aller", valeur=s)
@@ -442,7 +445,11 @@ class PiloteRecepteur(Pilote):
         avant = eg.chaine(self.eq) if eg.utile(self.eq) else ""
         self.eq = eq
         apres = eg.chaine(eq) if eg.utile(eq) else ""
-        if self.url and avant != apres:
+        if self.url and avant != apres and eg.regler(self.jeton, eq):
+            # le titre passe déjà par l'égaliseur du serveur : on change ses réglages à chaud, sans couper le son
+            self._envoyer(action="eq", nom=(eq.get("nom") or "perso") if eg.utile(eq) else "")
+            log.info("égaliseur changé à chaud pendant la diffusion")
+        elif self.url and avant != apres:
             ici = float(self.r["etat"].get("position") or 0) or self.derniere
             log.info("égaliseur changé pendant la diffusion : reprise à %.0f s (compte rendu de l'appli : %s, dernière position %.0f)", ici, self.r["etat"], self.derniere)
             self.charger(self.url, self.titre, self.pochette, self.repli, debut=ici)
@@ -451,13 +458,13 @@ class PiloteRecepteur(Pilote):
         if time.time() - self.r["vu"] > 45:
             raise ErreurDiffusion("L'appli SonoWalk ne répond plus sur l'appareil.")
         e = self.r["etat"]
-        if e.get("erreur") and self.url and eg.utile(self.eq) and time.time() - getattr(self, "relance", 0) > 10:
+        if e.get("erreur") and self.url and self.jeton and time.time() - getattr(self, "relance", 0) > 10:
             # flux égalisé coupé (serveur redémarré, réseau) : on le redemande là où on en était, pas au début
             log.info("récepteur : %s, flux égalisé repris à %.0f s", e.get("erreur"), self.derniere)
             self.relance = time.time()
             self.charger(self.url, self.titre, self.pochette, self.repli, debut=self.derniere)
             e = self.r["etat"]
-        elif e.get("erreur") and not self.repli and self.url and not eg.utile(self.eq):
+        elif e.get("erreur") and not self.repli and self.url and not self.jeton:
             # format que l'appareil ne sait pas lire tel quel : on redemande le même titre, converti en MP3
             log.info("récepteur : %s, nouvel essai en MP3", e.get("erreur"))
             self.charger(self.url, self.titre, self.pochette, repli=True)

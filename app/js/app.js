@@ -581,6 +581,13 @@ function lireRadio(s) {
 const radios = initRadios({ etat, toast, jouer: lireRadio });
 function lireFile(titres, index) {
   etat.file = titres.slice();
+  if (etat.diffusion && diffusion) {      // la musique est sur un appareil : c'est lui qui joue la nouvelle file, pas le téléphone
+    etat.index = -1;                      // l'affichage se met à jour dès que l'appareil confirme
+    afficherFile();
+    diffusion.nouvelleFile(index);
+    afficher('lecteur');
+    return;
+  }
   lireIndex(index);
   afficher('lecteur');
 }
