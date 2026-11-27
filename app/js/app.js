@@ -292,17 +292,10 @@ const photosArtistes = new IntersectionObserver((entrees) => {
     img.src = `/api/artiste/image?${new URLSearchParams({ nom: e.target.dataset.nom })}`;
   }
 }, { rootMargin: '300px' });
-let defilementArtistes = 0;      // où l'on était dans la liste des artistes, pour y revenir
-async function chargerArtistes(cle = null, { revenir = false } = {}) {
-  const grille = $('#grille-albums');
-  pageAlbums = { decalage: 0, fini: true, enCours: false, generation: pageAlbums.generation + 1 };
-  const gen = pageAlbums.generation;
-  if (cle === null) grille.replaceChildren();
-  try { await tousLesAlbums('alphabeticalByName'); } catch (e) { if (await verifierReseau()) $('#etat-biblio').textContent = `Erreur : ${e.message}`; return; }
-  if (gen !== pageAlbums.generation) return;
-  const { brut, dossiers } = listesAlbums.get('alphabeticalByName');
+// Artistes de la bibliothèque, variantes d'écriture réunies : clé -> { cle, noms, albums, titres }
+function groupesArtistes() {
   const groupes = new Map();
-  for (const a of brut) {
+  for (const a of listesAlbums.get('alphabeticalByName')?.brut || []) {
     const k = estGenerique(a.artist) ? '' : cleArtiste(a.artist);
     if (!groupes.has(k)) groupes.set(k, { cle: k, noms: new Map(), albums: [], titres: 0 });
     const g = groupes.get(k);
@@ -311,7 +304,33 @@ async function chargerArtistes(cle = null, { revenir = false } = {}) {
     g.albums.push(a);
     g.titres += a.songCount || 0;
   }
-  const nomDe = (g) => [...g.noms.entries()].sort((x, y) => y[1] - x[1])[0][0];
+  return groupes;
+}
+const nomDe = (g) => [...g.noms.entries()].sort((x, y) => y[1] - x[1])[0][0];      // l'écriture la plus fréquente
+function ligneArtiste(g, nom, action) {
+  const b = document.createElement('button');
+  b.className = 'ligne-artiste';
+  b.innerHTML = '<i class="pastille"></i><span><b></b><small></small></span>';
+  let h = 0;
+  for (const c of nom) h = (h * 31 + c.codePointAt(0)) % 360;
+  b.querySelector('.pastille').style.setProperty('--c', `hsl(${h} 55% 62%)`);
+  b.querySelector('.pastille').textContent = nom.trim().charAt(0).toUpperCase();
+  b.querySelector('b').textContent = nom;
+  b.querySelector('small').textContent = `${g.titres} titre${g.titres > 1 ? 's' : ''}`;
+  b.onclick = action;
+  if (g.cle && !etat.horsLigne) { b.dataset.nom = nom; photosArtistes.observe(b); }
+  return b;
+}
+let defilementArtistes = 0;      // où l'on était dans la liste des artistes, pour y revenir
+async function chargerArtistes(cle = null, { revenir = false } = {}) {
+  const grille = $('#grille-albums');
+  pageAlbums = { decalage: 0, fini: true, enCours: false, generation: pageAlbums.generation + 1 };
+  const gen = pageAlbums.generation;
+  if (cle === null) grille.replaceChildren();
+  try { await tousLesAlbums('alphabeticalByName'); } catch (e) { if (await verifierReseau()) $('#etat-biblio').textContent = `Erreur : ${e.message}`; return; }
+  if (gen !== pageAlbums.generation) return;
+  const { dossiers } = listesAlbums.get('alphabeticalByName');
+  const groupes = groupesArtistes();
   const fr = (x, y) => x.localeCompare(y, 'fr', { sensitivity: 'base' });
   if (cle !== null && groupes.has(cle)) {
     const g = groupes.get(cle);
@@ -328,20 +347,7 @@ async function chargerArtistes(cle = null, { revenir = false } = {}) {
     return;
   }
   const liste = [...groupes.values()].map((g) => ({ g, nom: nomDe(g) })).sort((x, y) => fr(x.nom, y.nom));
-  grille.replaceChildren(...liste.map(({ g, nom }) => {
-    const b = document.createElement('button');
-    b.className = 'ligne-artiste';
-    b.innerHTML = '<i class="pastille"></i><span><b></b><small></small></span>';
-    let h = 0;
-    for (const c of nom) h = (h * 31 + c.codePointAt(0)) % 360;
-    b.querySelector('.pastille').style.setProperty('--c', `hsl(${h} 55% 62%)`);
-    b.querySelector('.pastille').textContent = nom.trim().charAt(0).toUpperCase();
-    b.querySelector('b').textContent = nom;
-    b.querySelector('small').textContent = `${g.titres} titre${g.titres > 1 ? 's' : ''}`;
-    b.onclick = () => { defilementArtistes = window.scrollY; chargerArtistes(g.cle); };
-    if (g.cle && !etat.horsLigne) { b.dataset.nom = nom; photosArtistes.observe(b); }
-    return b;
-  }));
+  grille.replaceChildren(...liste.map(({ g, nom }) => ligneArtiste(g, nom, () => { defilementArtistes = window.scrollY; chargerArtistes(g.cle); })));
   $('#etat-biblio').textContent = `${liste.length} artistes`;
   if (revenir) window.scrollTo(0, defilementArtistes);
 }
@@ -424,12 +430,23 @@ function rechercher(texte) {
     const parNom = tous.filter((a) => !a.sansAlbum && !deLArtiste.includes(a) && contient(a.name || ''));
     const titres = (r.song || []).filter((t) => contient(`${t.artist || ''} ${t.title || ''}`))
       .sort((x, y) => Number(contient(y.title || '')) - Number(contient(x.title || ''))).slice(0, 60);
-    const elements = [...deLArtiste, ...parNom].slice(0, 80).map(carteAlbum);
+    const section = (nom) => { const d = document.createElement('div'); d.className = 'tete-artiste'; d.innerHTML = '<b></b>'; d.querySelector('b').textContent = nom; return d; };
+    const artistes = [...groupesArtistes().values()].filter((g) => g.cle).map((g) => ({ g, nom: nomDe(g) })).filter((x) => contient(x.nom))
+      .sort((x, y) => y.g.titres - x.g.titres).slice(0, 12);
+    const albums = [...deLArtiste, ...parNom].slice(0, 80);
+    const elements = [];
+    if (artistes.length) {
+      elements.push(section('Artistes'), ...artistes.map(({ g, nom }) => ligneArtiste(g, nom, () => {
+        // on ouvre la fiche de l'artiste dans la vue « Artistes » (le bouton ← ramène à la liste des artistes)
+        $('#recherche').value = '';
+        etat.tri = 'artistes';
+        document.querySelectorAll('[data-tri]').forEach((x) => x.classList.toggle('actif', x.dataset.tri === 'artistes'));
+        chargerArtistes(g.cle);
+      })));
+    }
+    if (albums.length) elements.push(section('Albums'), ...albums.map(carteAlbum));
     if (titres.length) {
-      const tete = document.createElement('div');
-      tete.className = 'tete-artiste';
-      tete.innerHTML = '<b>Titres</b>';
-      elements.push(tete, ...titres.map((t, i) => {
+      elements.push(section('Titres'), ...titres.map((t, i) => {
         const b = document.createElement('button');
         b.className = 'ligne-artiste';
         b.innerHTML = '<i class="pastille"><img alt="" loading="lazy"></i><span><b></b><small></small></span>';

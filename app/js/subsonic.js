@@ -25,7 +25,10 @@ export function soigner(t) {
   let { artist, title } = t;
   const m = title.match(/^track \d+ - (.+?) - (.+)$/i);
   if (m) { title = m[2].trim(); if (inconnu) artist = m[1].trim(); }
-  else if (inconnu) {
+  else if (inconnu && /^[^-]{2,40}-\d{1,2}-\S/.test(title)) {            // « janet jackson-02-you aint right »
+    const [, a, reste] = title.match(/^([^-]+)-\d{1,2}-(.+)$/);
+    artist = a.trim(); title = reste.replace(/[-_]+/g, ' ').trim();
+  } else if (inconnu) {
     const p = String(t.path || '').replace(/^\/music\//, '').split('/');
     if (p.length >= 3 && !PAS_UN_ARTISTE.test(p[0])) artist = p[0];
   }
