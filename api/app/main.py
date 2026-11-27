@@ -436,6 +436,11 @@ def recepteur_attente(id: str, nom: str = "Récepteur SonoWalk"):
     return {"commandes": df.recepteur_attente(id[:40], nom[:60])}
 
 
+@app.get("/api/recepteur/lanceur")
+def recepteur_lanceur(id: str, nom: str = "Récepteur SonoWalk"):
+    return df.lanceur_attente(id[:40], nom[:60])
+
+
 @app.post("/api/recepteur/etat")
 def recepteur_etat(corps: dict = Body(...)):
     df.recepteur_etat(str(corps.get("id") or "")[:40], corps)

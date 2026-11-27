@@ -1,0 +1,14 @@
+# Service SonoWalk pour le Freebox Player (à poser dans /etc/systemd/system/ sur la machine voisine du Player).
+[Unit]
+Description=SonoWalk pour le Freebox Player (fichiers de l'appli, relais, lancement à la demande)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=freebox
+ExecStart=/usr/bin/python3 /home/freebox/outils/service.py --appli /home/freebox/sonowalk-player
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

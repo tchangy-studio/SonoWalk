@@ -335,17 +335,63 @@ def recepteur_etat(id_: str, etat: dict) -> None:
                 threading.Thread(target=commande, args=(pid, touche), daemon=True).start()
 
 
+# Lanceurs : un petit service posé à côté de l'appareil (voir player-freebox/outils/service.py) garde une ligne ouverte ici.
+# Tant qu'il est là, l'appareil reste proposé dans « Diffuser » même si son appli est fermée : on la fait lancer à la demande.
+_lanceurs: dict[str, dict] = {}
+
+
+def lanceur_attente(id_: str, nom: str, delai: float = 20.0) -> dict:
+    with _verrou_r:
+        l = _lanceurs.setdefault(id_, {"nom": nom or id_, "evt": threading.Event(), "vu": 0.0, "demande": False})
+        l["nom"] = nom or l["nom"]
+    fin = time.time() + delai
+    while True:
+        l["vu"] = time.time()
+        if l["demande"]:
+            l["demande"] = False
+            l["evt"].clear()
+            return {"lancer": True}
+        reste = fin - time.time()
+        if reste <= 0:
+            return {"lancer": False}
+        l["evt"].wait(min(reste, 5.0))
+
+
+def _ouvert(id_: str) -> bool:
+    r = _recepteurs.get(id_)
+    return bool(r) and time.time() - r["vu"] < 30
+
+
+def _reveiller(id_: str, patience: float = 25.0) -> bool:
+    """Fait lancer l'appli de l'appareil par son lanceur et attend qu'elle se présente."""
+    l = _lanceurs.get(id_)
+    if not l or time.time() - l["vu"] > 60:
+        return False
+    l["demande"] = True
+    l["evt"].set()
+    fin = time.time() + patience
+    while time.time() < fin:
+        if _ouvert(id_):
+            return True
+        time.sleep(0.5)
+    return False
+
+
 def recepteurs() -> list[dict]:
     maintenant = time.time()
-    return [{"type": "recepteur", "id": i, "nom": r["nom"], "detail": "Appli SonoWalk"}
-            for i, r in _recepteurs.items() if maintenant - r["vu"] < 30]
+    res = [{"type": "recepteur", "id": i, "nom": r["nom"], "detail": "Appli SonoWalk"}
+           for i, r in _recepteurs.items() if maintenant - r["vu"] < 30]
+    vus = {x["id"] for x in res}
+    res += [{"type": "recepteur", "id": i, "nom": l["nom"], "detail": "Appli SonoWalk · se lance toute seule"}
+            for i, l in _lanceurs.items() if i not in vus and maintenant - l["vu"] < 60]
+    return res
 
 
 class PiloteRecepteur(Pilote):
     def __init__(self, id_):
-        r = _recepteurs.get(id_)
-        if not r or time.time() - r["vu"] > 30:
-            raise ErreurDiffusion("L'appli SonoWalk n'est pas ouverte sur cet appareil.")
+        if not _ouvert(id_) and not _reveiller(id_):
+            raise ErreurDiffusion("L'appli SonoWalk n'a pas pu s'ouvrir sur cet appareil (est-il allumé ?).")
+        r = _recepteurs[id_]
         self.r, self.url, self.repli = r, "", False
         self.skin = ""              # skin du profil qui diffuse : l'appli s'habille pareil
         self.contexte = ([], 0)     # (file d'attente, rang du titre en cours), donné par la session
