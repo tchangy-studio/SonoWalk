@@ -231,10 +231,12 @@ function pochetteVide(nom = '') {
   return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
 }
 // Pochette : celle de Navidrome ; sinon celle trouvée par le serveur (Deezer / iTunes, en cache) ; sinon le disque de couleur
-function poserPochette(img, coverArt, taille, nom, artiste = '') {
+// plus.titre (un morceau) ou plus.id (un album) : le serveur s'en sert quand le nom de l'album ne donne rien ; plus.image : image déjà connue (logo d'une radio)
+function poserPochette(img, coverArt, taille, nom, artiste = '', plus = {}) {
   const vide = pochetteVide(nom);
-  const enLigne = !etat.horsLigne && nom ? `/api/pochette?${new URLSearchParams({ artiste, album: nom })}` : null;
-  const essais = [coverArt ? etat.api.pochette(coverArt, taille) : null, enLigne, vide].filter(Boolean);
+  const quoi = { artiste: artiste || '', album: nom, ...(plus.titre ? { titre: plus.titre } : {}), ...(plus.id ? { id: plus.id } : {}) };
+  const enLigne = !etat.horsLigne && nom && !plus.image ? `/api/pochette?${new URLSearchParams(quoi)}` : null;
+  const essais = [plus.image, coverArt ? etat.api.pochette(coverArt, taille) : null, enLigne, vide].filter(Boolean);
   let i = 0;
   img.onerror = () => { i += 1; if (i < essais.length) img.src = essais[i]; else img.onerror = null; };
   img.src = essais[0];
@@ -245,7 +247,7 @@ function carteAlbum(a) {
   const b = document.createElement('button');
   b.className = 'album';
   b.innerHTML = '<img alt="" loading="lazy"><b></b><small></small>';
-  poserPochette(b.querySelector('img'), a.coverArt, 300, a.name, a.artist);
+  poserPochette(b.querySelector('img'), a.coverArt, 300, a.name, a.artist, { id: a.id });
   b.querySelector('b').textContent = a.name;
   b.querySelector('small').textContent = a.artist || '';
   b.onclick = () => ouvrirAlbum(a.id);
@@ -417,7 +419,7 @@ let analyseur;
 function lireRadio(s) {
   if (etat.diffusion) { toast('Arrête d’abord la diffusion : les radios vers un appareil arrivent bientôt'); return; }
   lireFile([{ id: `radio:${s.id}`, radio: true, url: s.hls ? s.url : `/api/radios/flux/${s.id}`, title: s.nom, artist: 'Radio en direct',
-    album: s.genre || 'Radio', duration: 0, suffix: s.codec, bitRate: s.debit }], 0);
+    album: s.nom, duration: 0, suffix: s.codec, bitRate: s.debit, image: s.logo ? `/api/radios/logo/${s.id}` : null }], 0);
 }
 const radios = initRadios({ etat, toast, jouer: lireRadio });
 function lireFile(titres, index) {
@@ -442,8 +444,8 @@ async function lireIndex(i, { lecture = true, position = 0 } = {}) {
   $('#infos-audio').textContent = infos.filter(Boolean).join(' · ') || '—';
   $('#mini-titre').textContent = t.title;
   $('#mini-artiste').textContent = t.artist || '';
-  poserPochette($('#mini-pochette'), t.coverArt, 100, t.album || t.title, t.artist);
-  poserPochette($('#lcd-pochette'), t.coverArt, 160, t.album || t.title, t.artist);
+  poserPochette($('#mini-pochette'), t.coverArt, 100, t.album || t.title, t.artist, { titre: t.title, image: t.image });
+  poserPochette($('#lcd-pochette'), t.coverArt, 160, t.album || t.title, t.artist, { titre: t.title, image: t.image });
   $('#lcd-pochette').hidden = false;
   afficherFile();
   if ('mediaSession' in navigator) {
@@ -528,8 +530,8 @@ function majDiffusion(opts = {}) {
     const t = etat.file[d.index];
     $('#titre-defile').textContent = `${d.index + 1}. ${t.artist} – ${t.title} (${duree(t.duration)}) ***`;
     $('#mini-titre').textContent = t.title; $('#mini-artiste').textContent = t.artist || '';
-    poserPochette($('#mini-pochette'), t.coverArt, 100, t.album || t.title, t.artist);
-    poserPochette($('#lcd-pochette'), t.coverArt, 160, t.album || t.title, t.artist);
+    poserPochette($('#mini-pochette'), t.coverArt, 100, t.album || t.title, t.artist, { titre: t.title, image: t.image });
+    poserPochette($('#lcd-pochette'), t.coverArt, 160, t.album || t.title, t.artist, { titre: t.title, image: t.image });
     afficherFile();
   }
   const pos = Math.floor(d.position || 0);
@@ -557,7 +559,7 @@ function afficherFile() {
     const li = document.createElement('li');
     li.className = i === etat.index ? 'actif' : '';
     li.innerHTML = '<button><img class="file-pochette" alt="" width="40" height="40" loading="lazy"><span></span><span></span></button>';
-    poserPochette(li.querySelector('img'), t.coverArt, 80, t.album || t.title, t.artist);
+    poserPochette(li.querySelector('img'), t.coverArt, 80, t.album || t.title, t.artist, { titre: t.title, image: t.image });
     const [a, b] = li.querySelectorAll('span');
     a.textContent = `${i + 1}. ${t.artist} – ${t.title}`;
     b.textContent = duree(t.duration);

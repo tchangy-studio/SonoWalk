@@ -4,6 +4,7 @@ Les profils, codes et préférences sont gardés ici, pas dans le navigateur : u
 se retrouve sur tous les appareils. Chaque profil a son compte Navidrome, créé automatiquement.
 """
 import json
+import re
 import urllib.parse
 import urllib.request
 import logging
@@ -232,8 +233,12 @@ def _urls(pid: str, format_mp3: bool):
 
 # ---------------------------------------------------------------- pochettes manquantes (Deezer / iTunes, en cache)
 @app.get("/api/pochette")
-def pochette(artiste: str = "", album: str = "", p: dict = Depends(joueur)):
-    chemin = po.chercher(artiste, album)
+def pochette(artiste: str = "", album: str = "", titre: str = "", id: str = "", p: dict = Depends(joueur)):
+    chemin = po.chercher(artiste, album, titre)
+    if not chemin and not titre and id:          # carte d'album : on réessaie avec son premier morceau
+        t = _premier_titre(id, p["id"])
+        if t:
+            chemin = po.chercher(t.get("artist") or artiste, album, t.get("title") or "")
     if not chemin:
         return Response(status_code=404, headers={"Cache-Control": "max-age=86400"})
     return FileResponse(chemin, media_type="image/jpeg", headers={"Cache-Control": "max-age=2592000"})
@@ -259,7 +264,26 @@ def _tous_les_albums() -> list[dict]:
     return []
 
 
-po.prechauffer(_tous_les_albums)
+def _premier_titre(album_id: str, profil_id: str | None = None) -> dict | None:
+    """Premier morceau d'un album de Navidrome (pour retrouver une pochette par le titre)."""
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", album_id or ""):
+        return None
+    for pid in ([profil_id] if profil_id else [x["id"] for x in pf.liste()]):
+        c = pf.compte(pid)
+        if not c:
+            continue
+        j = nd.jeton_subsonic(c["mot_de_passe"])
+        q = urllib.parse.urlencode({"u": c["utilisateur"], "t": j["t"], "s": j["s"], "v": "1.16.1", "c": "sonowalk-pochettes", "f": "json", "id": album_id})
+        try:
+            with urllib.request.urlopen(f"{nd.ND}/rest/getAlbum?{q}", timeout=15) as r:
+                titres = json.loads(r.read())["subsonic-response"].get("album", {}).get("song") or []
+            return titres[0] if titres else None
+        except Exception:  # noqa: BLE001
+            return None
+    return None
+
+
+po.prechauffer(_tous_les_albums, _premier_titre)
 
 
 # ---------------------------------------------------------------- « À upgrader »
