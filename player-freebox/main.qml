@@ -146,6 +146,8 @@ Application {
         onTriggered: { var x = appli.enAttente; appli.enAttente = null; if (x) x.abort(); appli.relie = false; appli.attendre(); }
     }
     Timer { interval: 2000; running: true; repeat: true; onTriggered: if (appli.charge) appli.rendreCompte("") }
+    // au repos aussi, de loin en loin : le serveur sait ainsi que l'appli est ouverte mais ne joue rien (appli relancée)
+    Timer { interval: 8000; running: true; repeat: true; triggeredOnStart: true; onTriggered: if (!appli.charge) appli.rendreCompte("") }
     // spectre : le Player ne donne pas accès au signal, on l'anime comme un vrai (il retombe à la pause)
     Timer {
         interval: 120; running: true; repeat: true

@@ -328,6 +328,10 @@ def recepteur_attente(id_: str, nom: str, delai: float = 20.0) -> list:
 def recepteur_etat(id_: str, etat: dict) -> None:
     r = _recepteur(id_)
     r["vu"] = time.time()
+    if int(etat.get("n") or 0) == 0 and r["n"] > 0 and r["etat"].get("etat") in ("lecture", "pause"):
+        # l'appli vient d'être relancée sur l'appareil (elle repart de zéro) alors qu'on la croyait en train de jouer
+        r["etat"] = {"etat": "arret", "n": r["n"], "appli_relancee": True}
+        return
     if r["n"] == 0 and int(etat.get("n") or 0) > 0:
         r["n"] = int(etat["n"])               # serveur redémarré pendant que l'appli jouait : on se recale sur elle
     if int(etat.get("n") or 0) == r["n"]:      # un compte rendu du titre précédent ne compte plus
@@ -458,7 +462,16 @@ class PiloteRecepteur(Pilote):
         if time.time() - self.r["vu"] > 45:
             raise ErreurDiffusion("L'appli SonoWalk ne répond plus sur l'appareil.")
         e = self.r["etat"]
-        if e.get("erreur") and self.url and self.jeton and time.time() - getattr(self, "relance", 0) > 10:
+        if e.get("appli_relancee") and self.url:
+            ici = self.derniere
+            log.info("récepteur : appli relancée, titre redonné à %.0f s", ici)
+            self.charger(self.url, self.titre, self.pochette, self.repli, debut=ici)
+            if not self.jeton and ici > 2:      # flux direct : on saute à la position une fois le titre chargé
+                t = threading.Timer(1.5, lambda: self._envoyer(action="aller", valeur=ici))
+                t.daemon = True
+                t.start()
+            e = self.r["etat"]
+        elif e.get("erreur") and self.url and self.jeton and time.time() - getattr(self, "relance", 0) > 10:
             # flux égalisé coupé (serveur redémarré, réseau) : on le redemande là où on en était, pas au début
             log.info("récepteur : %s, flux égalisé repris à %.0f s", e.get("erreur"), self.derniere)
             self.relance = time.time()
@@ -514,6 +527,9 @@ class Session:
                 continue
             self.erreur = ""
             self.dernier = e
+            if e.get("etat") == "lecture" and time.time() - getattr(self, "note", 0) > 10:
+                self.note = time.time()
+                _garder_sessions()
             if e.get("etat") == "lecture":
                 self.a_joue = True
             fini = e.get("fini") or (self.a_joue and e.get("etat") == "arret" and time.time() - self.lancement > 8)
@@ -549,7 +565,7 @@ FICHIER_SESSIONS = pf.DATA / "diffusions.json"
 
 def _garder_sessions() -> None:
     try:
-        d = {pid: {"cible": s.cible, "file": s.file, "index": s.index, "le": time.time()}
+        d = {pid: {"cible": s.cible, "file": s.file, "index": s.index, "le": time.time(), "position": float(s.dernier.get("position") or 0)}
              for pid, s in _sessions.items() if s.actif and s.cible.get("type") == "recepteur"}
         FICHIER_SESSIONS.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
     except Exception:  # noqa: BLE001 — confort seulement
@@ -589,7 +605,7 @@ def reprendre(profil_id: str, url_flux, url_pochette, skin: str = "", egaliseur=
     _sessions[profil_id] = s
     if pilote.r["etat"].get("etat") not in ("lecture", "pause"):
         # l'appareil ne joue plus (flux coupé par le redémarrage, ou appli relancée) : on lui redonne le titre où il en était
-        ici = float(pilote.r["etat"].get("position") or 0)
+        ici = float(pilote.r["etat"].get("position") or 0) or float(d.get("position") or 0)
         log.info("l'appareil ne joue plus (%s) : titre redonné à %.0f s", pilote.r["etat"].get("erreur") or "appli relancée", ici)
         s.jouer(index, ici)
     log.info("diffusion de %s reprise après redémarrage (titre %d)", profil_id, index + 1)
