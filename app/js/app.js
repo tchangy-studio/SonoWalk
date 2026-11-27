@@ -270,7 +270,8 @@ async function tousLesAlbums(tri) {
     tout.push(...page);
     if (page.length < 500) break;
   }
-  const liste = regrouper(tout);
+  const d = await api('/api/bibliotheque/dossiers');      // titres sans étiquette rangés dans un dossier d'album
+  const liste = regrouper(tout, d.ok ? d.data.dossiers : [], { alpha: tri === 'alphabeticalByName' });
   listesAlbums.set(tri, { le: Date.now(), liste });
   return liste;
 }
@@ -283,14 +284,15 @@ async function ouvrirGroupe(g) {
     for (let i = 0; i < g.ids.length; i += 12) {
       if (g.ids.length > 24) toast(`Chargement… ${Math.min(i + 12, g.ids.length)} / ${g.ids.length}`);
       const lot = await Promise.all(g.ids.slice(i, i + 12).map((id) => etat.api.album(id).catch(() => null)));
-      lot.filter(Boolean).forEach((x) => morceaux.push(...(x.song || [])));
+      lot.filter(Boolean).forEach((x) => morceaux.push(...(x.song || []).filter((t) => !g.exclus?.has(t.id))));
     }
+    morceaux.push(...(g.extra || []));
     const fr = (x, y) => String(x || '').localeCompare(String(y || ''), 'fr', { sensitivity: 'base' });
     morceaux.sort(g.sansAlbum ? (x, y) => fr(x.artist, y.artist) || fr(x.title, y.title)
       : (x, y) => (x.discNumber || 1) - (y.discNumber || 1) || (x.track || 0) - (y.track || 0) || fr(x.title, y.title));
     if (!morceaux.length) { toast('Album indisponible pour l’instant.'); return; }
     a = { id: g.id, name: g.name, artist: g.sansAlbum ? `${morceaux.length} titres` : g.artist, coverArt: g.coverArt, year: g.year, song: morceaux,
-      melange: g.sansAlbum || g.artist === 'Artistes divers' };
+      melange: g.sansAlbum || g.artist === 'Artistes divers' || !!g.extra?.length };
     groupesCharges.set(g.id, a);
   }
   return ouvrirAlbum(g.id, a || null);

@@ -19,6 +19,7 @@ from . import upgrade as up
 from . import navidrome as nd
 from . import profils as pf
 from . import radios as ra
+from . import bibliotheque as bi
 
 log = logging.getLogger("sonowalk")
 app = FastAPI(title="SonoWalk", docs_url=None, redoc_url=None, openapi_url=None)
@@ -322,6 +323,17 @@ def upgrade_statut(corps: dict = Body(...), p: dict = Depends(joueur)):
         s.pop(dossier, None)
     pf.definir_reglage("upgrade_statuts", json.dumps(s, ensure_ascii=False))
     return {"dossier": dossier, "statut": statut}
+
+
+# ---------------------------------------------------------------- bibliothèque
+@app.get("/api/bibliotheque/dossiers")
+def bibliotheque_dossiers(p: dict = Depends(joueur)):
+    """Titres sans nom d'album rangés dans un dossier d'album : l'appli les montre dans cet album."""
+    try:
+        return {"dossiers": bi.dossiers(p["id"])}
+    except Exception as e:  # noqa: BLE001 — sans cette liste, l'appli regroupe seulement par nom
+        log.warning("dossiers de la bibliothèque : %s", e)
+        return {"dossiers": []}
 
 
 # ---------------------------------------------------------------- radios

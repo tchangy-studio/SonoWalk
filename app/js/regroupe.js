@@ -6,6 +6,7 @@
 //   - les albums de même nom -> un seul, quand c'est visiblement le même disque : même artiste une fois nettoyé
 //     (« Kyo » / « KYO », « Dj Abdel - Total RNB - 07 » -> « Dj Abdel »), ou l'un des artistes est générique
 //     (compilation, bande originale, artiste inconnu), ou le nom est une date de gravure (« 2008-05-16 1904 ») ;
+//   - un titre sans étiquette posé dans un dossier d'album (liste donnée par le serveur) rejoint l'album de ce dossier ;
 //   - deux vrais artistes différents restent séparés (les « Greatest Hits » de Madonna et de The Cure).
 
 const plat = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -34,7 +35,7 @@ function fusion(albums, nom) {
   };
 }
 
-export function regrouper(albums) {
+export function regrouper(albums, dossiers = [], { alpha = false } = {}) {
   const ordre = [];             // clés, dans l'ordre de première apparition (le tri demandé est conservé)
   const paquets = new Map();
   const sansAlbum = [];
@@ -57,11 +58,33 @@ export function regrouper(albums) {
     else poser(`n:${n}|${cleArtiste(a.artist)}`, a);                          // vrais artistes différents : chacun le sien
   }
   const liste = ordre.map((c) => fusion(paquets.get(c)));
+  // titres sans étiquette rangés dans un dossier d'album : ils quittent « Titres sans album » pour l'album de leur dossier
+  const pris = new Map();       // album « inconnu » de Navidrome -> nombre de ses titres repris ailleurs
+  const exclus = new Set();     // titres repris ailleurs
+  const nouveaux = [];
+  for (const d of dossiers) {
+    for (const t of d.titres) { exclus.add(t.id); pris.set(t.albumId, (pris.get(t.albumId) || 0) + 1); }
+    const i = liste.findIndex((a) => (a.ids || [a.id]).some((id) => d.albums.includes(id)));
+    if (i >= 0) {
+      const a = liste[i];
+      liste[i] = { ...a, id: a.ids ? a.id : `g:${a.id}`, ids: a.ids || [a.id], extra: (a.extra || []).concat(d.titres),
+        songCount: (a.songCount || 0) + d.titres.length };
+    } else {
+      nouveaux.push({ id: `g:d:${d.dossier}`, name: d.nom, artist: d.artiste, ids: [], extra: d.titres, songCount: d.titres.length, coverArt: null });
+    }
+  }
+  if (alpha) {
+    liste.push(...nouveaux);
+    liste.sort((x, y) => String(x.name).localeCompare(String(y.name), 'fr', { sensitivity: 'base' }));
+  } else liste.unshift(...nouveaux);
+  const reste = sansAlbum.filter((a) => (pris.get(a.id) || 0) < (a.songCount || 1));      // albums « inconnus » pas entièrement repris
+  sansAlbum.length = 0;
+  sansAlbum.push(...reste);
   if (sansAlbum.length) {
     const artistes = new Set(sansAlbum.map((a) => cleArtiste(a.artist)));
-    const titres = sansAlbum.reduce((n, a) => n + (a.songCount || 0), 0);
+    const titres = sansAlbum.reduce((n, a) => n + (a.songCount || 0) - (pris.get(a.id) || 0), 0);
     liste.unshift({
-      id: 'g:sans-album', name: 'Titres sans album', sansAlbum: true, ids: sansAlbum.map((a) => a.id), songCount: titres,
+      id: 'g:sans-album', name: 'Titres sans album', sansAlbum: true, ids: sansAlbum.map((a) => a.id), songCount: titres, exclus,
       artist: artistes.size > 1 ? `${titres} titres · ${artistes.size} artistes` : (sansAlbum[0].artist || ''),
       coverArt: null,
     });
