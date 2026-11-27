@@ -3,7 +3,7 @@ import { Subsonic } from './subsonic.js';
 import { api, demanderCode, demanderImages, installation, codeOublie, gerer } from './profils.js';
 import { initDiffusion } from './diffusion.js';
 import { initRadios } from './radios.js';
-import { regrouper } from './regroupe.js';
+import { regrouper, premierArtiste, cleArtiste, estGenerique } from './regroupe.js';
 import { HorsLigne, QUALITES, garderSession, sessionsGardees, profilsGardes, profilsEnCache } from './hors-ligne.js';
 import { Egaliseur, BANDES, NOMS_BANDES, PREREGLAGES, REGLAGE_DEFAUT, normaliser } from './egaliseur.js';
 
@@ -272,8 +272,60 @@ async function tousLesAlbums(tri) {
   }
   const d = await api('/api/bibliotheque/dossiers');      // titres sans étiquette rangés dans un dossier d'album
   const liste = regrouper(tout, d.ok ? d.data.dossiers : [], { alpha: tri === 'alphabeticalByName' });
-  listesAlbums.set(tri, { le: Date.now(), liste });
+  listesAlbums.set(tri, { le: Date.now(), liste, brut: tout, dossiers: d.ok ? d.data.dossiers : [] });
   return liste;
+}
+// Bibliothèque par artiste : la liste des artistes, puis les albums de celui qu'on touche.
+// Les variantes d'écriture d'un même artiste sont réunies (« Kyo » / « KYO », « Nelly, Jaheim » -> « Nelly »).
+async function chargerArtistes(cle = null) {
+  const grille = $('#grille-albums');
+  pageAlbums = { decalage: 0, fini: true, enCours: false, generation: pageAlbums.generation + 1 };
+  const gen = pageAlbums.generation;
+  if (cle === null) grille.replaceChildren();
+  try { await tousLesAlbums('alphabeticalByName'); } catch (e) { if (await verifierReseau()) $('#etat-biblio').textContent = `Erreur : ${e.message}`; return; }
+  if (gen !== pageAlbums.generation) return;
+  const { brut, dossiers } = listesAlbums.get('alphabeticalByName');
+  const groupes = new Map();
+  for (const a of brut) {
+    const k = estGenerique(a.artist) ? '' : cleArtiste(a.artist);
+    if (!groupes.has(k)) groupes.set(k, { cle: k, noms: new Map(), albums: [], titres: 0 });
+    const g = groupes.get(k);
+    const n = k ? premierArtiste(a.artist) : 'Artistes divers';
+    g.noms.set(n, (g.noms.get(n) || 0) + (a.songCount || 1));
+    g.albums.push(a);
+    g.titres += a.songCount || 0;
+  }
+  const nomDe = (g) => [...g.noms.entries()].sort((x, y) => y[1] - x[1])[0][0];
+  const fr = (x, y) => x.localeCompare(y, 'fr', { sensitivity: 'base' });
+  if (cle !== null && groupes.has(cle)) {
+    const g = groupes.get(cle);
+    const ids = new Set(g.albums.map((a) => a.id));
+    const sesDossiers = dossiers.filter((d) => d.albums.some((id) => ids.has(id)) || (cle && cleArtiste(d.artiste) === cle));
+    const tete = document.createElement('div');
+    tete.className = 'tete-artiste';
+    tete.innerHTML = '<button class="puce">← Artistes</button><b></b>';
+    tete.querySelector('b').textContent = nomDe(g);
+    tete.querySelector('button').onclick = () => chargerArtistes();
+    grille.replaceChildren(tete, ...regrouper(g.albums, sesDossiers, { alpha: true }).map(carteAlbum));
+    $('#etat-biblio').textContent = `${g.titres} titre${g.titres > 1 ? 's' : ''}`;
+    window.scrollTo(0, 0);
+    return;
+  }
+  const liste = [...groupes.values()].map((g) => ({ g, nom: nomDe(g) })).sort((x, y) => fr(x.nom, y.nom));
+  grille.replaceChildren(...liste.map(({ g, nom }) => {
+    const b = document.createElement('button');
+    b.className = 'ligne-artiste';
+    b.innerHTML = '<i class="pastille"></i><span><b></b><small></small></span>';
+    let h = 0;
+    for (const c of nom) h = (h * 31 + c.codePointAt(0)) % 360;
+    b.querySelector('.pastille').style.setProperty('--c', `hsl(${h} 55% 62%)`);
+    b.querySelector('.pastille').textContent = nom.trim().charAt(0).toUpperCase();
+    b.querySelector('b').textContent = nom;
+    b.querySelector('small').textContent = `${g.titres} titre${g.titres > 1 ? 's' : ''}`;
+    b.onclick = () => chargerArtistes(g.cle);
+    return b;
+  }));
+  $('#etat-biblio').textContent = `${liste.length} artistes`;
 }
 // Album regroupé : ses morceaux viennent de plusieurs albums de Navidrome
 const groupesCharges = new Map();
@@ -303,12 +355,13 @@ async function chargerAlbums() {
   const grille = $('#grille-albums');
   $('#etat-biblio').textContent = 'Chargement…';
   if (etat.horsLigne) return chargerHorsLigne();
+  if (etat.tri === 'artistes') return chargerArtistes();
   pageAlbums = { decalage: 0, fini: false, enCours: false, generation: pageAlbums.generation + 1 };
   grille.replaceChildren();
   await albumsSuivants();
 }
 async function albumsSuivants() {
-  if (pageAlbums.fini || pageAlbums.enCours || etat.horsLigne) return;
+  if (pageAlbums.fini || pageAlbums.enCours || etat.horsLigne || etat.tri === 'artistes') return;
   const gen = pageAlbums.generation;
   pageAlbums.enCours = true;
   try {

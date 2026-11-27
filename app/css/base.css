@@ -198,3 +198,12 @@ dialog.fenetre::backdrop { background: #0008; backdrop-filter: blur(4px); }
 .radio-favori svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
 .radio-favori[aria-pressed="true"] { color: var(--accent); }
 .radio-favori[aria-pressed="true"] svg { fill: currentColor; }
+
+/* ---------- Bibliothèque par artiste ---------- */
+.ligne-artiste { grid-column: 1 / -1; display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 12px; align-items: center; padding: 8px 12px; border-radius: 14px; background: var(--surface); border: 1px solid var(--bord); color: inherit; text-align: left; font: inherit; }
+.ligne-artiste .pastille { width: 44px; height: 44px; border-radius: 22px; background: var(--c); display: grid; place-items: center; font: 700 18px 'Space Grotesk', sans-serif; color: #17161A; }
+.ligne-artiste span { display: grid; min-width: 0; }
+.ligne-artiste b, .ligne-artiste small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ligne-artiste small { color: var(--discret); }
+.tete-artiste { grid-column: 1 / -1; display: flex; gap: 12px; align-items: center; min-width: 0; }
+.tete-artiste b { font-size: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

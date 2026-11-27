@@ -17,7 +17,8 @@ const GENERIQUES = new Set(['', 'unknown artist', 'unknown', 'inconnu', 'artiste
 const DATE = /^\d{4} \d{2} \d{2}( \d+)?$/;
 
 export const premierArtiste = (a) => String(a || '').split(/ - | feat\.? | featuring | ft\.? | f\/| vs\.? | and | & |,|;/i)[0].trim().replace(/[\s-]+$/, '');
-const cleArtiste = (a) => plat(premierArtiste(a)).replace(/ /g, '');
+export const cleArtiste = (a) => plat(premierArtiste(a)).replace(/ /g, '');
+export const estGenerique = (a) => GENERIQUES.has(plat(premierArtiste(a)));
 
 function fusion(albums, nom) {
   if (albums.length === 1) return albums[0];
