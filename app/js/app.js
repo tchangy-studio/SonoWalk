@@ -304,7 +304,27 @@ function groupesArtistes() {
     g.albums.push(a);
     g.titres += a.songCount || 0;
   }
+  // Fautes de frappe dans les étiquettes (« Britny Spears », 1 titre, à côté de « Britney Spears », 54 titres) :
+  // un petit groupe dont le nom est à une lettre près celui d'un groupe bien plus fourni le rejoint.
+  const gros = [...groupes.values()].filter((g) => g.cle.length >= 6 && g.titres >= 5);
+  for (const p of [...groupes.values()]) {
+    if (p.cle.length < 6 || p.titres > 3) continue;
+    const cible = gros.find((g) => g !== p && g.titres >= p.titres * 5 && g.cle[0] === p.cle[0]
+      && Math.abs(g.cle.length - p.cle.length) <= 1 && aUneLettrePres(g.cle, p.cle));
+    if (!cible) continue;
+    cible.albums.push(...p.albums);
+    cible.titres += p.titres;
+    groupes.delete(p.cle);
+  }
   return groupes;
+}
+// vrai si les deux mots ne diffèrent que d'une lettre (changée, en trop ou en moins)
+function aUneLettrePres(a, b) {
+  if (a === b) return true;
+  if (a.length < b.length) [a, b] = [b, a];
+  let i = 0;
+  while (i < b.length && a[i] === b[i]) i += 1;
+  return a.length === b.length ? a.slice(i + 1) === b.slice(i + 1) : a.slice(i + 1) === b.slice(i);
 }
 const nomDe = (g) => [...g.noms.entries()].sort((x, y) => y[1] - x[1])[0][0];      // l'écriture la plus fréquente
 function ligneArtiste(g, nom, action) {
