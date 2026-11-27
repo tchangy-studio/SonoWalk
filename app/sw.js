@@ -7,7 +7,7 @@ const APPLI = 'sonowalk-appli-v1';
 const POCHETTES = 'sonowalk-pochettes-v1';  // (v1 gardé : les téléchargements hors ligne y rangent aussi)
 const POLICES = 'sonowalk-polices-v1';
 const COQUILLE = ['./', 'index.html', 'manifest.webmanifest', 'icone.svg', 'icone-192.png', 'icone-maskable-192.png', 'icone-maskable-512.png', 'css/base.css', 'css/lecteur.css',
-  'js/app.js', 'js/profils.js', 'js/subsonic.js', 'js/egaliseur.js', 'js/diffusion.js', 'js/hors-ligne.js',
+  'js/app.js', 'js/profils.js', 'js/subsonic.js', 'js/egaliseur.js', 'js/diffusion.js', 'js/hors-ligne.js', 'js/radios.js',
   'skins/index.json'];
 
 self.addEventListener('install', (e) => {

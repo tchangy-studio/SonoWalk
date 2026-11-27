@@ -2,6 +2,7 @@
 import { Subsonic } from './subsonic.js';
 import { api, demanderCode, demanderImages, installation, codeOublie, gerer } from './profils.js';
 import { initDiffusion } from './diffusion.js';
+import { initRadios } from './radios.js';
 import { HorsLigne, QUALITES, garderSession, sessionsGardees, profilsGardes, profilsEnCache } from './hors-ligne.js';
 import { Egaliseur, BANDES, NOMS_BANDES, PREREGLAGES, REGLAGE_DEFAUT, normaliser } from './egaliseur.js';
 
@@ -60,6 +61,7 @@ function afficher(nom, { pousser = true } = {}) {
   const garder = !pousser || (nom === 'biblio' && defilement['ecran-biblio']);
   window.scrollTo(0, garder ? (defilement[`ecran-${nom}`] || 0) : 0);
   if (nom === 'skins') afficherSkins();
+  if (nom === 'radios') radios.afficher();
   if (nom === 'upgrade') afficherUpgrade();
   if (nom === 'hors-ligne') afficherHorsLigne();
 }
@@ -411,6 +413,13 @@ async function lancerMix(type) {
 // ---------- Lecture ----------
 const audio = $('#audio');
 let analyseur;
+// une radio est jouée comme une file d'un seul « titre », sans fin : le lecteur, le mini-lecteur et l'égaliseur servent tels quels
+function lireRadio(s) {
+  if (etat.diffusion) { toast('Arrête d’abord la diffusion : les radios vers un appareil arrivent bientôt'); return; }
+  lireFile([{ id: `radio:${s.id}`, radio: true, url: s.hls ? s.url : `/api/radios/flux/${s.id}`, title: s.nom, artist: 'Radio en direct',
+    album: s.genre || 'Radio', duration: 0, suffix: s.codec, bitRate: s.debit }], 0);
+}
+const radios = initRadios({ etat, toast, jouer: lireRadio });
 function lireFile(titres, index) {
   etat.file = titres.slice();
   lireIndex(index);
@@ -420,15 +429,15 @@ async function lireIndex(i, { lecture = true, position = 0 } = {}) {
   if (i < 0 || i >= etat.file.length) return;
   etat.index = i;
   const t = etat.file[i];
-  const local = await hl.source(t.id).catch(() => null);      // gardé sur le téléphone : pas de réseau utilisé
+  const local = t.radio ? null : await hl.source(t.id).catch(() => null);      // gardé sur le téléphone : pas de réseau utilisé
   if (etat.file[etat.index] !== t) return;                     // un autre titre a été choisi entre-temps
   if (!local && etat.horsLigne) { toast(`« ${t.title} » n’est pas sur le téléphone`); if (etat.index + 1 < etat.file.length) lireIndex(etat.index + 1, { lecture }); return; }
   const davance = prendrePrecharge(t.id);                      // déjà chargé pendant le titre précédent : départ immédiat
-  audio.src = local || davance || etat.api.flux(t.id, t.suffix);
+  audio.src = t.radio ? t.url : (local || davance || etat.api.flux(t.id, t.suffix));
   if (position) audio.addEventListener('loadedmetadata', () => { audio.currentTime = position; }, { once: true });
   if (lecture) audio.play().catch(() => toast('Touche ▶ pour reprendre la musique'));
   demarrerSpectre();
-  $('#titre-defile').textContent = `${i + 1}. ${t.artist} – ${t.title} (${duree(t.duration)}) ***`;
+  $('#titre-defile').textContent = t.radio ? `${t.title} – en direct ***` : `${i + 1}. ${t.artist} – ${t.title} (${duree(t.duration)}) ***`;
   const infos = [t.suffix?.toUpperCase(), t.bitRate ? `${t.bitRate} kbps` : null, t.samplingRate ? `${Math.round(t.samplingRate / 1000)} kHz` : null];
   $('#infos-audio').textContent = infos.filter(Boolean).join(' · ') || '—';
   $('#mini-titre').textContent = t.title;
@@ -693,7 +702,7 @@ audio.addEventListener('pause', () => {
 });
 audio.addEventListener('ended', () => {
   const t = etat.file[etat.index];
-  if (t) {
+  if (t && !t.radio) {
     if (etat.horsLigne) hl.mettreEnAttente({ type: 'ecoute', id: t.id });
     else etat.api.scrobbler(t.id);
   }

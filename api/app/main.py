@@ -10,13 +10,14 @@ import logging
 import threading
 
 from fastapi import Body, Depends, FastAPI, HTTPException, Request, Response
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 
 from . import diffusion as df
 from . import pochettes as po
 from . import upgrade as up
 from . import navidrome as nd
 from . import profils as pf
+from . import radios as ra
 
 log = logging.getLogger("sonowalk")
 app = FastAPI(title="SonoWalk", docs_url=None, redoc_url=None, openapi_url=None)
@@ -27,6 +28,7 @@ _verrou_comptes = threading.Lock()
 @app.on_event("startup")
 def _demarrage():
     pf.initialiser()
+    ra.initialiser()
 
 
 # ---------------------------------------------------------------- outils
@@ -296,6 +298,34 @@ def upgrade_statut(corps: dict = Body(...), p: dict = Depends(joueur)):
         s.pop(dossier, None)
     pf.definir_reglage("upgrade_statuts", json.dumps(s, ensure_ascii=False))
     return {"dossier": dossier, "statut": statut}
+
+
+# ---------------------------------------------------------------- radios
+@app.get("/api/radios")
+def radios(p: dict = Depends(joueur)):
+    return ra.catalogue() | {"favoris": ra.favoris(p["id"])}
+
+
+@app.put("/api/radios/favori")
+def radio_favori(corps: dict = Body(...), p: dict = Depends(joueur)):
+    sid = str(corps.get("id") or "")
+    if not ra.station(sid):
+        raise HTTPException(404, "Radio inconnue.")
+    ra.favori(p["id"], sid, bool(corps.get("garde")))
+    return {"ok": True}
+
+
+@app.get("/api/radios/flux/{sid}")
+def radio_flux(sid: str, p: dict = Depends(joueur)):
+    try:
+        r, type_contenu = ra.ouvrir_flux(sid)
+    except Exception as e:  # noqa: BLE001 — radio injoignable
+        log.warning("radio %s : %s", sid, e)
+        raise HTTPException(502, "Cette radio ne répond pas.")
+    if r is None:
+        raise HTTPException(404, "Radio inconnue.")
+    return StreamingResponse(ra.morceaux(r), media_type=type_contenu,
+                             headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
 
 
 @app.get("/api/diffusion/appareils")

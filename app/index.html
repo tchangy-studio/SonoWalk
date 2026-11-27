@@ -142,6 +142,22 @@
   <div id="contenu-hors-ligne"></div>
 </main>
 
+<!-- Radios en direct -->
+<main id="ecran-radios" class="ecran" hidden>
+  <header class="entete">
+    <button class="bouton-icone" data-action="retour" aria-label="Retour"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
+    <h1>Radios</h1>
+  </header>
+  <label class="recherche"><input id="radios-cherche" type="search" placeholder="Nom de la radio, genre…" autocomplete="off"></label>
+  <nav class="filtres-radios" aria-label="Tri des radios">
+    <button class="puce actif" data-radios="ecoutees">Les plus écoutées</button>
+    <button class="puce" data-radios="favoris">Mes favorites</button>
+    <button class="puce" data-radios="az">A → Z</button>
+  </nav>
+  <div id="liste-radios" class="liste-radios"></div>
+  <p id="etat-radios" class="discret"></p>
+</main>
+
 <!-- Mini-lecteur + navigation -->
 <!-- mini-lecteur : habillé comme le skin du profil (fond, écran LCD, boutons) -->
 <div id="mini-lecteur" class="mini-lecteur" hidden>
@@ -155,6 +171,7 @@
 <nav id="onglets" class="onglets" hidden>
   <button data-ecran="biblio" class="actif">Bibliothèque</button>
   <button data-ecran="lecteur">Lecteur</button>
+  <button data-ecran="radios">Radios</button>
   <button data-ecran="hors-ligne">Hors ligne</button>
   <button data-ecran="skins">Skins</button>
   <button data-ecran="upgrade">À upgrader</button>
