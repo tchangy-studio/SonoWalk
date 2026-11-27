@@ -315,6 +315,16 @@ def radio_favori(corps: dict = Body(...), p: dict = Depends(joueur)):
     return {"ok": True}
 
 
+@app.get("/api/radios/logo/{sid}")
+def radio_logo(sid: str, p: dict = Depends(joueur)):
+    trouve = ra.logo(sid)
+    if not trouve:
+        raise HTTPException(404, "Pas de logo.")
+    # un SVG venu d'ailleurs ne doit rien pouvoir exécuter s'il est ouvert seul
+    return FileResponse(trouve[0], media_type=trouve[1],
+                        headers={"Cache-Control": "private, max-age=604800", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox"})
+
+
 @app.get("/api/radios/flux/{sid}")
 def radio_flux(sid: str, p: dict = Depends(joueur)):
     try:

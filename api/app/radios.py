@@ -6,6 +6,7 @@ Si l'annuaire ne répond pas, la copie continue de servir : l'écoute elle-même
 
 Le son passe par ce serveur (/api/radios/flux/<id>) : la page est en https alors que beaucoup de radios sont en http,
 et l'égaliseur du navigateur a besoin d'un flux de la même adresse que la page.
+Les logos sont pris une fois chez la radio puis gardés dans /data/radios-logos : le téléphone ne va les chercher que chez nous.
 Les favoris sont gardés par profil.
 """
 import json
@@ -21,6 +22,8 @@ from . import profils as pf
 
 log = logging.getLogger("sonowalk.radios")
 FICHIER = pf.DATA / "radios.json"
+LOGOS = pf.DATA / "radios-logos"
+VERSION = 2      # forme de la copie : un changement force un nouveau téléchargement du catalogue
 PAYS = os.environ.get("SONOWALK_RADIOS_PAYS", "FR")
 ANNUAIRES = ["https://de1.api.radio-browser.info", "https://de2.api.radio-browser.info", "https://fi1.api.radio-browser.info"]
 AGE_MAX = 7 * 86400
@@ -69,7 +72,7 @@ def _trier(brut: list[dict]) -> list[dict]:
         s = {"id": x["stationuuid"], "nom": nom, "url": url, "hls": bool(x.get("hls")),
              "codec": "" if codec == "UNKNOWN" else codec, "debit": int(x.get("bitrate") or 0),
              "genre": ", ".join(t.strip() for t in (x.get("tags") or "").split(",") if t.strip())[:60],
-             "logo": x.get("favicon") if (x.get("favicon") or "").startswith("https://") else "",
+             "logo": x.get("favicon") if (x.get("favicon") or "").startswith(("http://", "https://")) else "",
              "clics": int(x.get("clickcount") or 0)}
         cle = _cle(nom)
         deja = gardees.get(cle)
@@ -88,7 +91,7 @@ def rafraichir() -> int:
     if len(stations) < 20:
         raise RuntimeError(f"catalogue trop court ({len(stations)} radios), on garde l'ancien")
     le = time.time()
-    FICHIER.write_text(json.dumps({"le": le, "pays": PAYS, "stations": stations}, ensure_ascii=False), encoding="utf-8")
+    FICHIER.write_text(json.dumps({"le": le, "pays": PAYS, "version": VERSION, "stations": stations}, ensure_ascii=False), encoding="utf-8")
     _poser(stations, le)
     log.info("catalogue des radios : %d stations (%s)", len(stations), PAYS)
     return len(stations)
@@ -120,7 +123,7 @@ def initialiser() -> None:
     try:
         d = json.loads(FICHIER.read_text(encoding="utf-8"))
         if d.get("pays") == PAYS:
-            _poser(d["stations"], d["le"])
+            _poser(d["stations"], d["le"] if d.get("version") == VERSION else 0)
     except Exception:  # noqa: BLE001 — pas encore de copie
         pass
     if time.time() - _cache["le"] > AGE_MAX:
@@ -130,7 +133,7 @@ def initialiser() -> None:
 def catalogue() -> dict:
     if time.time() - _cache["le"] > AGE_MAX:
         _rafraichir_au_calme()
-    pub = [{k: s[k] for k in ("id", "nom", "codec", "debit", "genre", "logo", "hls")} | ({"url": s["url"]} if s["hls"] else {})
+    pub = [{k: s[k] for k in ("id", "nom", "codec", "debit", "genre", "hls")} | {"logo": bool(s["logo"])} | ({"url": s["url"]} if s["hls"] else {})
            for s in _cache["stations"]]
     return {"stations": pub, "le": _cache["le"], "pays": PAYS, "en_cours": _en_cours}
 
@@ -173,3 +176,35 @@ def morceaux(r):
             yield bloc
     finally:
         r.close()
+
+
+TYPES_LOGO = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif", "image/svg+xml": "svg",
+              "image/x-icon": "ico", "image/vnd.microsoft.icon": "ico"}
+
+
+def logo(sid: str):
+    """Chemin et type du logo gardé chez nous (pris chez la radio la première fois) ; None s'il n'y en a pas."""
+    s = station(sid)
+    if not s or not s["logo"] or not re.fullmatch(r"[0-9a-f-]{36}", sid):
+        return None
+    LOGOS.mkdir(exist_ok=True)
+    for f in LOGOS.glob(sid + ".*"):
+        if f.suffix == ".rien":
+            if time.time() - f.stat().st_mtime < 7 * 86400:
+                return None            # logo introuvable : on ne réessaie pas avant une semaine
+            f.unlink()
+            break
+        return f, next(t for t, e in TYPES_LOGO.items() if "." + e == f.suffix)
+    try:
+        with urllib.request.urlopen(urllib.request.Request(s["logo"], headers={"User-Agent": AGENT}), timeout=8) as r:
+            t = (r.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+            donnees = r.read(400_001)
+        if t not in TYPES_LOGO or not donnees or len(donnees) > 400_000:
+            raise ValueError(f"type {t or 'inconnu'}, {len(donnees)} octets")
+        f = LOGOS / f"{sid}.{TYPES_LOGO[t]}"
+        f.write_bytes(donnees)
+        return f, t
+    except Exception as e:  # noqa: BLE001
+        log.info("logo de %s introuvable : %s", s["nom"], e)
+        (LOGOS / f"{sid}.rien").touch()
+        return None

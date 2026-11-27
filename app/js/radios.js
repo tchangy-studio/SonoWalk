@@ -29,9 +29,9 @@ export function initRadios({ etat, toast, jouer }) {
     logo.textContent = s.nom.trim().charAt(0).toUpperCase();
     if (s.logo) {
       const img = new Image();
-      img.loading = 'lazy'; img.alt = ''; img.referrerPolicy = 'no-referrer';
+      img.loading = 'lazy'; img.alt = '';
       img.onload = () => { logo.textContent = ''; logo.append(img); };
-      img.src = s.logo;
+      img.src = `/api/radios/logo/${s.id}`;      // gardé sur notre serveur
     }
     d.querySelector('b').textContent = s.nom;
     d.querySelector('small').textContent = [s.genre, s.codec, s.debit ? `${s.debit} kbps` : ''].filter(Boolean).join(' · ');
