@@ -328,7 +328,7 @@ def recepteur_attente(id_: str, nom: str, delai: float = 20.0) -> list:
 def recepteur_etat(id_: str, etat: dict) -> None:
     r = _recepteur(id_)
     r["vu"] = time.time()
-    if int(etat.get("n") or 0) == 0 and r["n"] > 0 and r["etat"].get("etat") in ("lecture", "pause"):
+    if int(etat.get("n") or 0) == 0 and r["n"] > 0 and r["etat"].get("etat") in ("lecture", "pause") and time.time() - r.get("charge_le", 0) > 12:
         # l'appli vient d'être relancée sur l'appareil (elle repart de zéro) alors qu'on la croyait en train de jouer
         r["etat"] = {"etat": "arret", "n": r["n"], "appli_relancee": True}
         return
@@ -423,6 +423,7 @@ class PiloteRecepteur(Pilote):
             self.jeton = ""
             adresse, debut = url + ("&format=mp3&maxBitRate=320" if repli else ""), 0
         self.r["n"] += 1
+        self.r["charge_le"] = time.time()      # un compte rendu « au repos » parti juste avant ne doit pas faire croire à une relance
         self.r["etat"] = {"etat": "lecture", "n": self.r["n"]}
         file, index = self.contexte
         premier = max(0, min(index - 2, len(file) - 11))      # extrait de la file d'attente montré à l'écran
