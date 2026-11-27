@@ -3,6 +3,7 @@ import { Subsonic } from './subsonic.js';
 import { api, demanderCode, demanderImages, installation, codeOublie, gerer } from './profils.js';
 import { initDiffusion } from './diffusion.js';
 import { initRadios } from './radios.js';
+import { regrouper } from './regroupe.js';
 import { HorsLigne, QUALITES, garderSession, sessionsGardees, profilsGardes, profilsEnCache } from './hors-ligne.js';
 import { Egaliseur, BANDES, NOMS_BANDES, PREREGLAGES, REGLAGE_DEFAUT, normaliser } from './egaliseur.js';
 
@@ -250,10 +251,46 @@ function carteAlbum(a) {
   poserPochette(b.querySelector('img'), a.coverArt, 300, a.name, a.artist, { id: a.id });
   b.querySelector('b').textContent = a.name;
   b.querySelector('small').textContent = a.artist || '';
-  b.onclick = () => ouvrirAlbum(a.id);
+  b.onclick = () => (a.ids ? ouvrirGroupe(a) : ouvrirAlbum(a.id));
   return b;
 }
-// La bibliothèque se charge par pages de 60 albums, la suite arrive en faisant défiler (1 600 albums chez nous)
+// La liste complète des albums est prise une fois par tri (1 600 chez nous), regroupée (voir regroupe.js),
+// puis affichée par pages de 60 : la suite arrive en faisant défiler.
+const listesAlbums = new Map();
+async function tousLesAlbums(tri) {
+  const vu = listesAlbums.get(tri);
+  if (vu && Date.now() - vu.le < 120000) return vu.liste;
+  const tout = [];
+  for (;;) {
+    const page = await etat.api.albums(tri, 500, tout.length);
+    tout.push(...page);
+    if (page.length < 500) break;
+  }
+  const liste = regrouper(tout);
+  listesAlbums.set(tri, { le: Date.now(), liste });
+  return liste;
+}
+// Album regroupé : ses morceaux viennent de plusieurs albums de Navidrome
+const groupesCharges = new Map();
+async function ouvrirGroupe(g) {
+  let a = groupesCharges.get(g.id);
+  if (!a && !etat.horsLigne) {
+    const morceaux = [];
+    for (let i = 0; i < g.ids.length; i += 12) {
+      if (g.ids.length > 24) toast(`Chargement… ${Math.min(i + 12, g.ids.length)} / ${g.ids.length}`);
+      const lot = await Promise.all(g.ids.slice(i, i + 12).map((id) => etat.api.album(id).catch(() => null)));
+      lot.filter(Boolean).forEach((x) => morceaux.push(...(x.song || [])));
+    }
+    const fr = (x, y) => String(x || '').localeCompare(String(y || ''), 'fr', { sensitivity: 'base' });
+    morceaux.sort(g.sansAlbum ? (x, y) => fr(x.artist, y.artist) || fr(x.title, y.title)
+      : (x, y) => (x.discNumber || 1) - (y.discNumber || 1) || (x.track || 0) - (y.track || 0) || fr(x.title, y.title));
+    if (!morceaux.length) { toast('Album indisponible pour l’instant.'); return; }
+    a = { id: g.id, name: g.name, artist: g.sansAlbum ? `${morceaux.length} titres` : g.artist, coverArt: g.coverArt, year: g.year, song: morceaux,
+      melange: g.sansAlbum || g.artist === 'Artistes divers' };
+    groupesCharges.set(g.id, a);
+  }
+  return ouvrirAlbum(g.id, a || null);
+}
 const PAGE_ALBUMS = 60;
 let pageAlbums = { decalage: 0, fini: false, enCours: false, generation: 0 };
 async function chargerAlbums() {
@@ -269,7 +306,7 @@ async function albumsSuivants() {
   const gen = pageAlbums.generation;
   pageAlbums.enCours = true;
   try {
-    const albums = await etat.api.albums(etat.tri, PAGE_ALBUMS, pageAlbums.decalage);
+    const albums = (await tousLesAlbums(etat.tri)).slice(pageAlbums.decalage, pageAlbums.decalage + PAGE_ALBUMS);
     if (gen !== pageAlbums.generation) return;          // tri changé entre-temps
     $('#grille-albums').append(...albums.map(carteAlbum));
     pageAlbums.decalage += albums.length;
@@ -300,14 +337,14 @@ function rechercher(texte) {
     if (etat.horsLigne) return chargerHorsLigne(texte);
     if (!texte.trim()) return chargerAlbums();
     const r = await etat.api.recherche(texte).catch(() => ({}));
-    $('#grille-albums').replaceChildren(...(r.album || []).map(carteAlbum));
+    $('#grille-albums').replaceChildren(...regrouper(r.album || []).map(carteAlbum));
     $('#etat-biblio').textContent = (r.album || []).length ? '' : 'Rien trouvé.';
   }, 300);
 }
-async function ouvrirAlbum(id) {
-  let a = null;
+async function ouvrirAlbum(id, pret = null) {
+  let a = pret;
   const local = await hl.collection(id);
-  if (!etat.horsLigne) a = await etat.api.album(id).catch(async () => { await verifierReseau(); return null; });
+  if (!a && !etat.horsLigne) a = await etat.api.album(id).catch(async () => { await verifierReseau(); return null; });
   if (!a && local) a = { id, name: local.nom, artist: local.artiste, coverArt: local.coverArt, year: local.annee, song: await hl.titresDe(local) };
   if (!a) { toast('Album indisponible sans réseau.'); return; }
   const zone = $('#detail-album');
@@ -346,7 +383,7 @@ async function ouvrirAlbum(id) {
     li.innerHTML = '<button class="piste"><span></span><small></small></button><button class="radio-titre" aria-label="Radio à partir de ce titre" title="Radio à partir de ce titre">'
       + '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2"/><path d="M8.5 15.5a5 5 0 0 1 0-7M15.5 8.5a5 5 0 0 1 0 7M5.6 18.4a9 9 0 0 1 0-12.8M18.4 5.6a9 9 0 0 1 0 12.8"/></svg></button>'
       + '<button class="ajout-file" aria-label="Ajouter à la file d’attente">+</button>';
-    li.querySelector('span').textContent = `${t.track ? `${t.track}. ` : ''}${t.title}`;
+    li.querySelector('span').textContent = a.melange ? `${t.artist || ''} – ${t.title}` : `${t.track ? `${t.track}. ` : ''}${t.title}`;
     li.querySelector('small').textContent = duree(t.duration);
     // un titre touché = ce titre seulement (« Tout lire » lance l'album) ; « + » l'ajoute à la file
     li.querySelector('.piste').onclick = () => lireFile([t], 0);
