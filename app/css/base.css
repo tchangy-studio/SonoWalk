@@ -189,6 +189,8 @@ dialog.fenetre::backdrop { background: #0008; backdrop-filter: blur(4px); }
 .radio-jouer { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 12px; align-items: center; padding: 10px 4px 10px 10px; background: none; border: none; color: inherit; text-align: left; font: inherit; }
 .radio-logo { width: 48px; height: 48px; border-radius: 12px; background: var(--c); display: grid; place-items: center; overflow: hidden; font: 700 20px 'Space Grotesk', sans-serif; color: #17161A; }
 .radio-logo img { width: 100%; height: 100%; object-fit: contain; background: #FFFFFF; }
+.radio-logo img[hidden] { display: block; position: absolute; width: 1px; height: 1px; opacity: 0; }
+.radio-logo { position: relative; }
 .radio-texte { display: grid; min-width: 0; }
 .radio-texte b, .radio-texte small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .radio-texte small { color: var(--discret); }

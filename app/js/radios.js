@@ -28,10 +28,14 @@ export function initRadios({ etat, toast, jouer }) {
     logo.style.setProperty('--c', couleur(s.nom));
     logo.textContent = s.nom.trim().charAt(0).toUpperCase();
     if (s.logo) {
+      // l'image est posée tout de suite dans la page (une image « lazy » hors de la page ne se charge jamais) ;
+      // elle reste cachée tant qu'elle n'est pas arrivée, l'initiale sert en attendant
       const img = new Image();
-      img.loading = 'lazy'; img.alt = '';
-      img.onload = () => { logo.textContent = ''; logo.append(img); };
+      img.loading = 'lazy'; img.alt = ''; img.hidden = true;
+      img.onload = () => { logo.firstChild.remove(); img.hidden = false; };
+      img.onerror = () => img.remove();
       img.src = `/api/radios/logo/${s.id}`;      // gardé sur notre serveur
+      logo.append(img);
     }
     d.querySelector('b').textContent = s.nom;
     d.querySelector('small').textContent = [s.genre, s.codec, s.debit ? `${s.debit} kbps` : ''].filter(Boolean).join(' · ');
