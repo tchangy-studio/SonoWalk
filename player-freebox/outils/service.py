@@ -10,7 +10,7 @@ Il fait trois choses, pour que l'appli du Player se gère toute seule :
 
   service.py --appli ~/sonowalk-player [--sonowalk http://10.0.0.86:8090] [--player 10.0.0.91] [--id freebox-salon] [--nom "Freebox Player (salon)"]
 """
-import argparse, functools, http.server, json, socket, threading, time, urllib.error, urllib.parse, urllib.request
+import argparse, functools, http.server, json, signal, socket, threading, time, urllib.error, urllib.parse, urllib.request
 
 p = argparse.ArgumentParser()
 p.add_argument("--appli", required=True, help="dossier de l'appli (manifest.json, main.qml…)")
@@ -145,4 +145,6 @@ threading.Thread(target=f.serve_forever, daemon=True).start()
 r = http.server.ThreadingHTTPServer(("0.0.0.0", a.port_relais), Relais)
 threading.Thread(target=r.serve_forever, daemon=True).start()
 dit(f"appli servie sur le port {a.port_fichiers}, relais sur le port {a.port_relais}, Player {a.player}")
+# « kill -USR1 » : relancer l'appli tout de suite (après une mise à jour de ses fichiers)
+signal.signal(signal.SIGUSR1, lambda *_: threading.Thread(target=lancer, daemon=True).start())
 lanceur()

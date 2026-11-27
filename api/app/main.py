@@ -20,6 +20,7 @@ from . import navidrome as nd
 from . import profils as pf
 from . import radios as ra
 from . import bibliotheque as bi
+from . import egalise as eg
 
 log = logging.getLogger("sonowalk")
 app = FastAPI(title="SonoWalk", docs_url=None, redoc_url=None, openapi_url=None)
@@ -151,7 +152,10 @@ def deconnexion(request: Request, response: Response):
 
 @app.put("/api/moi/preferences")
 def preferences(corps: dict = Body(...), p: dict = Depends(joueur)):
-    return {"profil": pf.preferences(p["id"], corps.get("theme"), corps.get("skin"), corps.get("egaliseur"))}
+    profil = pf.preferences(p["id"], corps.get("theme"), corps.get("skin"), corps.get("egaliseur"))
+    if corps.get("egaliseur") is not None:
+        df.egaliseur_change(p["id"], profil.get("egaliseur"))      # appliqué aussi à la diffusion en cours
+    return {"profil": profil}
 
 
 @app.post("/api/pin/changer")
@@ -403,6 +407,7 @@ def diffusion_lancer(corps: dict = Body(...), p: dict = Depends(joueur)):
         flux, pochette = _urls(p["id"], format_mp3=cible.get("type") == "dlna")
         if cible.get("type") == "recepteur":
             cible["skin"] = p.get("skin") or "retro-99"
+            cible["egaliseur"] = p.get("egaliseur")
         return df.lancer(p["id"], cible, file, int(corps.get("index") or 0), float(corps.get("position") or 0),
                          _reglages_ha(), flux, pochette)
     except (df.ErreurDiffusion, nd.ErreurNavidrome) as e:
@@ -431,6 +436,15 @@ def diffusion_commande(corps: dict = Body(...), p: dict = Depends(joueur)):
 # Récepteurs : l'appli SonoWalk d'un appareil (Freebox Player) vient chercher ses ordres et rend compte.
 # Pas de session : l'appareil n'a pas de profil, et ces deux adresses ne donnent accès à aucune musique par elles-mêmes
 # (les adresses des titres ne sont envoyées qu'au récepteur qu'un profil a choisi dans « Diffuser »).
+@app.get("/api/diffusion/egalise/{jeton}")
+def diffusion_egalise(jeton: str):
+    """Flux d'un titre passé par l'égaliseur du profil (l'appareil n'a pas de session : le jeton fait foi)."""
+    proc = eg.ouvrir(jeton.split(".")[0])
+    if proc is None:
+        raise HTTPException(404, "Flux inconnu.")
+    return StreamingResponse(eg.morceaux(proc), media_type="audio/mpeg", headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+
+
 @app.get("/api/recepteur/attente")
 def recepteur_attente(id: str, nom: str = "Récepteur SonoWalk"):
     return {"commandes": df.recepteur_attente(id[:40], nom[:60])}

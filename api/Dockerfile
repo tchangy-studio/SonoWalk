@@ -1,4 +1,6 @@
 FROM python:3.12-slim
+# ffmpeg : égaliseur appliqué par le serveur pendant la diffusion (app/egalise.py)
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*
 RUN pip install --no-cache-dir fastapi==0.115.6 uvicorn==0.32.1 argon2-cffi==23.1.0 pychromecast==14.1.1
 WORKDIR /srv
 COPY app /srv/app

@@ -22,6 +22,7 @@ import urllib.request
 import xml.etree.ElementTree as ET
 from xml.sax.saxutils import escape
 
+from . import egalise as eg
 log = logging.getLogger("sonowalk.diffusion")
 URL_LAN = os.environ.get("SONOWALK_URL_LAN", "").rstrip("/")   # ex. http://10.0.0.86:8090
 SUPPORT_PLAY_MEDIA = 512
@@ -393,6 +394,7 @@ class PiloteRecepteur(Pilote):
             raise ErreurDiffusion("L'appli SonoWalk n'a pas pu s'ouvrir sur cet appareil (est-il allumé ?).")
         r = _recepteurs[id_]
         self.r, self.url, self.repli = r, "", False
+        self.eq = None              # égaliseur du profil qui diffuse : appliqué par le serveur (egalise.py)
         self.skin = ""              # skin du profil qui diffuse : l'appli s'habille pareil
         self.contexte = ([], 0)     # (file d'attente, rang du titre en cours), donné par la session
 
@@ -401,15 +403,21 @@ class PiloteRecepteur(Pilote):
             self.r["commandes"].append(c)
         self.r["evt"].set()
 
-    def charger(self, url, t, pochette, repli=False):
+    def charger(self, url, t, pochette, repli=False, debut=0):
         self.url, self.repli, self.titre, self.pochette = url, repli, t, pochette
+        egalise = eg.utile(self.eq)
+        if egalise:      # le son passe par ffmpeg sur le serveur ; `debut` = où reprendre dans le titre
+            adresse = f"{URL_LAN}/api/diffusion/egalise/{eg.preparer(url, self.eq, debut)}.mp3"
+        else:
+            adresse, debut = url + ("&format=mp3&maxBitRate=320" if repli else ""), 0
         self.r["n"] += 1
         self.r["etat"] = {"etat": "lecture", "n": self.r["n"]}
         file, index = self.contexte
         debut = max(0, min(index - 2, len(file) - 11))
         extrait = [{"t": x.get("title") or "", "a": x.get("artist") or "", "r": debut + i + 1}
                    for i, x in enumerate(file[debut:debut + 11])]
-        self._envoyer(action="lire", n=self.r["n"], url=url + ("&format=mp3&maxBitRate=320" if repli else ""),
+        self._envoyer(action="lire", n=self.r["n"], url=adresse, debut=debut,
+                      eq=(self.eq.get("nom") or "perso") if egalise else "",
                       titre=t.get("title") or "", artiste=t.get("artist") or "", album=t.get("album") or "",
                       pochette=pochette or "", duree=t.get("duration") or 0,
                       skin=self.skin, file=extrait, rang=index + 1, total=len(file))
@@ -418,7 +426,19 @@ class PiloteRecepteur(Pilote):
     def pause(self): self._envoyer(action="pause")
     def stop(self): self._envoyer(action="stop")
     def volume(self, v): self._envoyer(action="volume", valeur=max(0.0, min(1.0, v)))
-    def aller(self, s): self._envoyer(action="aller", valeur=s)
+    def aller(self, s):
+        if eg.utile(self.eq) and self.url:      # flux égalisé : pas de saut possible dedans, on le redemande à partir de là
+            self.charger(self.url, self.titre, self.pochette, self.repli, debut=max(0.0, float(s or 0)))
+        else:
+            self._envoyer(action="aller", valeur=s)
+
+    def changer_egaliseur(self, eq):
+        """Réglage changé sur le téléphone pendant la diffusion : le titre reprend au même endroit avec le nouveau son."""
+        avant = eg.chaine(self.eq) if eg.utile(self.eq) else ""
+        self.eq = eq
+        apres = eg.chaine(eq) if eg.utile(eq) else ""
+        if self.url and avant != apres:
+            self.charger(self.url, self.titre, self.pochette, self.repli, debut=float(self.r["etat"].get("position") or 0))
 
     def etat(self):
         if time.time() - self.r["vu"] > 45:
@@ -516,6 +536,7 @@ def lancer(profil_id: str, cible: dict, file: list, index: int, position: float,
     elif cible.get("type") == "recepteur":
         pilote = PiloteRecepteur(cible["id"])
         pilote.skin = str(cible.get("skin") or "")
+        pilote.eq = cible.get("egaliseur")
     else:
         raise ErreurDiffusion("Type d'appareil inconnu.")
     ancienne = _sessions.pop(profil_id, None)
@@ -525,6 +546,30 @@ def lancer(profil_id: str, cible: dict, file: list, index: int, position: float,
     _sessions[profil_id] = s
     s.jouer(index, position)
     return s.resume()
+
+
+_minuteries_eq: dict[str, threading.Timer] = {}
+
+
+def egaliseur_change(profil_id: str, eq) -> None:
+    """L'égaliseur du profil vient de changer : si ce profil diffuse vers une appli SonoWalk, on l'applique (après une
+    petite attente, pour ne pas recharger le titre à chaque cran pendant qu'on déplace un curseur)."""
+    s = _sessions.get(profil_id)
+    if not s or not hasattr(s.pilote, "changer_egaliseur"):
+        return
+    ancien = _minuteries_eq.pop(profil_id, None)
+    if ancien:
+        ancien.cancel()
+
+    def appliquer():
+        try:
+            s.pilote.changer_egaliseur(eq)
+        except Exception:  # noqa: BLE001
+            log.exception("égaliseur pendant la diffusion")
+    t = threading.Timer(0.8, appliquer)
+    t.daemon = True
+    _minuteries_eq[profil_id] = t
+    t.start()
 
 
 def etat(profil_id: str) -> dict | None:

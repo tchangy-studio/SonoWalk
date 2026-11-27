@@ -26,6 +26,11 @@ Application {
     property var file: []                  // extrait de la file d'attente : [{t: titre, a: artiste, r: rang}]
     property int rang: 0
     property int total: 0
+    property real debut: 0                 // secondes déjà passées quand le flux a commencé (flux égalisé repris en cours de titre)
+    property real dureeConnue: 0           // durée du titre donnée par le serveur (un flux égalisé n'annonce pas la sienne)
+    property string eqNom: ""              // préréglage d'égaliseur appliqué par le serveur, vide si aucun
+    property real pos: debut * 1000 + lecteur.position
+    property real dur: dureeConnue > 0 ? dureeConnue * 1000 : lecteur.duration
     property bool relie: false
     property bool fini: false
     property string erreur: ""
@@ -108,6 +113,7 @@ Application {
             pochette = (c.pochette || "").replace(/^http:\/\/[^\/]+/, serveur);
             if (c.skin && skins[c.skin]) skinId = c.skin;
             file = c.file || []; rang = c.rang || 0; total = c.total || 0;
+            debut = c.debut || 0; dureeConnue = c.duree || 0; eqNom = c.eq || "";
             fini = false; erreur = "";
             lecteur.stop();
             lecteur.source = c.url;
@@ -116,7 +122,7 @@ Application {
         else if (c.action === "lecture") lecteur.play();
         else if (c.action === "stop") { lecteur.stop(); titre = ""; artiste = ""; album = ""; pochette = ""; file = []; rang = 0; total = 0; }
         else if (c.action === "volume") { lecteur.volume = c.valeur; }
-        else if (c.action === "aller") lecteur.seek(c.valeur * 1000);
+        else if (c.action === "aller") lecteur.seek(Math.max(0, c.valeur - debut) * 1000);
         rendreCompte("");
     }
 
@@ -127,7 +133,7 @@ Application {
         x.send(JSON.stringify({
             id: ident, n: n, touche: touche,
             etat: lecteur.playbackState === Audio.PlayingState ? "lecture" : (lecteur.playbackState === Audio.PausedState ? "pause" : "arret"),
-            position: lecteur.position / 1000, duree: lecteur.duration / 1000, volume: lecteur.volume, fini: fini, erreur: erreur
+            position: pos / 1000, duree: dur / 1000, volume: lecteur.volume, fini: fini, erreur: erreur
         }));
     }
 
@@ -240,7 +246,7 @@ Application {
                 Row {
                     id: horloge
                     x: 222 * u; y: 24 * u; spacing: 10 * u
-                    property string txt: appli.chiffres(lecteur.position)
+                    property string txt: appli.chiffres(appli.pos)
                     Repeater {
                         model: 5                                    // m m : s s
                         Item {
@@ -271,7 +277,7 @@ Application {
                     Text { anchors.right: parent.right; text: appli.erreur !== "" ? "ERREUR" : (!appli.charge ? "PRET" : (appli.enLecture ? "LECTURE" : "PAUSE"))
                            color: appli.sk.lcdTexte; font.family: appli.pLcd; font.pixelSize: 20 * u * appli.kp; font.bold: true; font.letterSpacing: 2 * u }
                     Text { anchors.right: parent.right; text: appli.total > 0 ? (appli.rang + " / " + appli.total) : ""; color: appli.sk.lcdTexte; opacity: 0.8; font.family: appli.pLcd; font.pixelSize: 18 * u * appli.kp }
-                    Text { anchors.right: parent.right; text: appli.charge ? appli.duree(lecteur.duration) : ""; color: appli.sk.lcdTexte; opacity: 0.8; font.family: appli.pLcd; font.pixelSize: 18 * u * appli.kp }
+                    Text { anchors.right: parent.right; text: appli.charge ? appli.duree(appli.dur) + (appli.eqNom !== "" ? "   EQ " + appli.eqNom.toUpperCase() : "") : ""; color: appli.sk.lcdTexte; opacity: 0.8; font.family: appli.pLcd; font.pixelSize: 18 * u * appli.kp }
                 }
 
                 // titre qui défile
@@ -323,7 +329,7 @@ Application {
                 id: piste
                 x: 24 * u; y: 380 * u; width: parent.width - 48 * u; height: 12 * u; radius: 3 * u; color: appli.sk.lcd2; border.width: 1; border.color: appli.sk.sombre
                 Rectangle { x: 1; y: 1; height: parent.height - 2; radius: 3 * u; color: appli.sk.lcdTexte
-                            width: lecteur.duration > 0 ? (parent.width - 2) * Math.min(1, lecteur.position / lecteur.duration) : 0 }
+                            width: appli.dur > 0 ? (parent.width - 2) * Math.min(1, appli.pos / appli.dur) : 0 }
             }
 
             // boutons : précédent, lecture, pause, stop, suivant
