@@ -154,6 +154,7 @@ def deconnexion(request: Request, response: Response):
 def preferences(corps: dict = Body(...), p: dict = Depends(joueur)):
     profil = pf.preferences(p["id"], corps.get("theme"), corps.get("skin"), corps.get("egaliseur"))
     if corps.get("egaliseur") is not None:
+        _reprendre_diffusion(profil)
         df.egaliseur_change(p["id"], profil.get("egaliseur"))      # appliqué aussi à la diffusion en cours
     return {"profil": profil}
 
@@ -417,13 +418,25 @@ def diffusion_lancer(corps: dict = Body(...), p: dict = Depends(joueur)):
         return JSONResponse({"detail": f"L'appareil n'a pas accepté la musique ({e})."}, status_code=502)
 
 
+def _reprendre_diffusion(p: dict) -> None:
+    """Après un redémarrage du serveur : retrouve la diffusion de ce profil vers une appli SonoWalk encore ouverte."""
+    try:
+        if p["id"] not in df._sessions:
+            flux, pochette = _urls(p["id"], format_mp3=False)
+            df.reprendre(p["id"], flux, pochette, p.get("skin") or "", p.get("egaliseur"))
+    except Exception:  # noqa: BLE001
+        log.exception("reprise de diffusion")
+
+
 @app.get("/api/diffusion/etat")
 def diffusion_etat(p: dict = Depends(joueur)):
+    _reprendre_diffusion(p)
     return {"en_cours": df.etat(p["id"])}
 
 
 @app.post("/api/diffusion/commande")
 def diffusion_commande(corps: dict = Body(...), p: dict = Depends(joueur)):
+    _reprendre_diffusion(p)
     try:
         return {"en_cours": df.commande(p["id"], str(corps.get("action")), corps.get("valeur"))}
     except df.ErreurDiffusion as e:

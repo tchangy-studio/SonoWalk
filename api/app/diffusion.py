@@ -22,6 +22,7 @@ import urllib.request
 import xml.etree.ElementTree as ET
 from xml.sax.saxutils import escape
 
+from . import profils as pf
 from . import egalise as eg
 log = logging.getLogger("sonowalk.diffusion")
 URL_LAN = os.environ.get("SONOWALK_URL_LAN", "").rstrip("/")   # ex. http://10.0.0.86:8090
@@ -327,6 +328,8 @@ def recepteur_attente(id_: str, nom: str, delai: float = 20.0) -> list:
 def recepteur_etat(id_: str, etat: dict) -> None:
     r = _recepteur(id_)
     r["vu"] = time.time()
+    if r["n"] == 0 and int(etat.get("n") or 0) > 0:
+        r["n"] = int(etat["n"])               # serveur redémarré pendant que l'appli jouait : on se recale sur elle
     if int(etat.get("n") or 0) == r["n"]:      # un compte rendu du titre précédent ne compte plus
         r["etat"] = etat
     touche = etat.get("touche")
@@ -473,6 +476,7 @@ class Session:
             self.pilote.contexte = (self.file, self.index)
         self.pilote.charger(self.url_flux(t), t, self.url_pochette(t))
         self.a_joue, self.lancement = False, time.time()
+        _garder_sessions()
         if position > 1:
             time.sleep(1.5)
             try:
@@ -519,6 +523,41 @@ class Session:
 
 
 _sessions: dict[str, Session] = {}
+# Les diffusions vers une appli SonoWalk sont notées sur le disque : l'appli continue de jouer si le serveur redémarre,
+# et le téléphone doit pouvoir la piloter aussitôt, sans repasser par « Diffuser ».
+FICHIER_SESSIONS = pf.DATA / "diffusions.json"
+
+
+def _garder_sessions() -> None:
+    try:
+        d = {pid: {"cible": s.cible, "file": s.file, "index": s.index, "le": time.time()}
+             for pid, s in _sessions.items() if s.actif and s.cible.get("type") == "recepteur"}
+        FICHIER_SESSIONS.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
+    except Exception:  # noqa: BLE001 — confort seulement
+        pass
+
+
+def reprendre(profil_id: str, url_flux, url_pochette, skin: str = "", egaliseur=None) -> bool:
+    """Retrouve la diffusion de ce profil notée avant un redémarrage, si l'appli de l'appareil est toujours ouverte."""
+    if profil_id in _sessions:
+        return True
+    try:
+        d = json.loads(FICHIER_SESSIONS.read_text(encoding="utf-8")).get(profil_id)
+    except Exception:  # noqa: BLE001
+        return False
+    if not d or not d.get("file") or time.time() - d.get("le", 0) > 12 * 3600 or not _ouvert(d["cible"].get("id", "")):
+        return False
+    pilote = PiloteRecepteur(d["cible"]["id"])
+    index = max(0, min(int(d["index"]), len(d["file"]) - 1))
+    t = d["file"][index]
+    pilote.skin, pilote.eq = skin or d["cible"].get("skin") or "", egaliseur
+    pilote.contexte = (d["file"], index)
+    pilote.url, pilote.titre, pilote.pochette = url_flux(t), t, url_pochette(t)
+    s = Session(profil_id, d["cible"], pilote, d["file"], index, url_flux, url_pochette)
+    s.a_joue, s.lancement = True, time.time()
+    _sessions[profil_id] = s
+    log.info("diffusion de %s reprise après redémarrage (titre %d)", profil_id, index + 1)
+    return True
 
 
 def lancer(profil_id: str, cible: dict, file: list, index: int, position: float, reglages_ha: dict,
@@ -598,6 +637,7 @@ def commande(profil_id: str, action: str, valeur=None) -> dict | None:
     elif action == "arreter":
         s.fermer()
         _sessions.pop(profil_id, None)
+        _garder_sessions()
         return None
     else:
         raise ErreurDiffusion("Commande inconnue.")
