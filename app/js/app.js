@@ -3,7 +3,7 @@ import { Subsonic } from './subsonic.js';
 import { api, demanderCode, demanderImages, installation, codeOublie, gerer } from './profils.js';
 import { initDiffusion } from './diffusion.js';
 import { initRadios } from './radios.js';
-import { regrouper, premierArtiste, cleArtiste, estGenerique } from './regroupe.js';
+import { regrouper, premierArtiste, cleArtiste, estGenerique, plat } from './regroupe.js';
 import { HorsLigne, QUALITES, garderSession, sessionsGardees, profilsGardes, profilsEnCache } from './hors-ligne.js';
 import { Egaliseur, BANDES, NOMS_BANDES, PREREGLAGES, REGLAGE_DEFAUT, normaliser } from './egaliseur.js';
 
@@ -413,9 +413,35 @@ function rechercher(texte) {
   minuterieRecherche = setTimeout(async () => {
     if (etat.horsLigne) return chargerHorsLigne(texte);
     if (!texte.trim()) return chargerAlbums();
-    const r = await etat.api.recherche(texte).catch(() => ({}));
-    $('#grille-albums').replaceChildren(...regrouper(r.album || []).map(carteAlbum));
-    $('#etat-biblio').textContent = (r.album || []).length ? '' : 'Rien trouvé.';
+    // La recherche de Navidrome fouille aussi les auteurs et compositeurs : « jackson » ramenait 50 Cent (Curtis Jackson)
+    // ou une reprise de Michael Jackson. Ici on ne garde que ce qui porte les mots cherchés dans son artiste, son album ou son titre :
+    // d'abord les albums de l'artiste, puis les albums au nom qui correspond, puis les titres.
+    const mots = plat(texte).split(' ').filter(Boolean);
+    const contient = (s) => { const p = plat(s); return mots.every((m) => p.includes(m)); };
+    const [tous, r] = await Promise.all([tousLesAlbums('alphabeticalByName').catch(() => []), etat.api.recherche(texte).catch(() => ({}))]);
+    if ($('#recherche').value !== texte) return;                 // une autre recherche a été tapée entre-temps
+    const deLArtiste = tous.filter((a) => !a.sansAlbum && contient(a.artist || ''));
+    const parNom = tous.filter((a) => !a.sansAlbum && !deLArtiste.includes(a) && contient(a.name || ''));
+    const titres = (r.song || []).filter((t) => contient(`${t.artist || ''} ${t.title || ''}`))
+      .sort((x, y) => Number(contient(y.title || '')) - Number(contient(x.title || ''))).slice(0, 60);
+    const elements = [...deLArtiste, ...parNom].slice(0, 80).map(carteAlbum);
+    if (titres.length) {
+      const tete = document.createElement('div');
+      tete.className = 'tete-artiste';
+      tete.innerHTML = '<b>Titres</b>';
+      elements.push(tete, ...titres.map((t, i) => {
+        const b = document.createElement('button');
+        b.className = 'ligne-artiste';
+        b.innerHTML = '<i class="pastille"><img alt="" loading="lazy"></i><span><b></b><small></small></span>';
+        poserPochette(b.querySelector('img'), t.coverArt, 100, t.album || t.title, t.artist, { titre: t.title });
+        b.querySelector('b').textContent = t.title;
+        b.querySelector('small').textContent = [t.artist, /unknown album/i.test(t.album || '') ? '' : t.album].filter(Boolean).join(' · ');
+        b.onclick = () => lireFile(titres, i);
+        return b;
+      }));
+    }
+    $('#grille-albums').replaceChildren(...elements);
+    $('#etat-biblio').textContent = elements.length ? '' : 'Rien trouvé.';
   }, 300);
 }
 async function ouvrirAlbum(id, pret = null) {

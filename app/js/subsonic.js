@@ -79,7 +79,7 @@ export class Subsonic {
   }
 
   async recherche(texte) {
-    const r = await this.appel('search3', { query: texte, albumCount: 30, songCount: 30, artistCount: 10 });
+    const r = await this.appel('search3', { query: texte, albumCount: 30, songCount: 150, artistCount: 10 });
     const s = r.searchResult3 || {};
     if (s.song) s.song = soignerTous(s.song);
     return s;

@@ -9,7 +9,7 @@
 //   - un titre sans étiquette posé dans un dossier d'album (liste donnée par le serveur) rejoint l'album de ce dossier ;
 //   - deux vrais artistes différents restent séparés (les « Greatest Hits » de Madonna et de The Cure).
 
-const plat = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+export const plat = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const SANS_NOM = new Set(['', 'unknown album', 'unknown', 'title', 'no title', 'untitled', 'kein titel', 'titre inconnu', 'tous', 'non specifie',
   'single', 'singles', 'unreleased', 'varios', 'sans titre', 'inconnu']);
 const GENERIQUES = new Set(['', 'unknown artist', 'unknown', 'inconnu', 'artiste inconnu', 'no artist', 'various artists', 'various', 'varios',
