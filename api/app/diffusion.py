@@ -72,7 +72,7 @@ def _ssdp_renderers(delai: float = 2.5) -> list[dict]:
         for srv in dev.iter("{urn:schemas-upnp-org:device-1-0}service"):
             if "RenderingControl" in (srv.findtext("d:serviceType", "", ns) or ""):
                 rendu = urllib.parse.urljoin(lieu, srv.findtext("d:controlURL", "", ns))
-        if ctrl:
+        if ctrl and "freebox" not in nom.lower():      # lecteur réseau du Freebox Player : écran noir, voir IGNORES_HA
             res.append({"type": "dlna", "id": ctrl, "nom": nom, "detail": "DLNA / UPnP", "rendu": rendu})
     return res
 
@@ -128,7 +128,9 @@ def _ha(reglages: dict, methode: str, chemin: str, corps=None):
         raise ErreurDiffusion("Home Assistant ne répond pas.") from e
 
 
-IGNORES_HA = re.compile(r"^media_player\.(aarlo_|.*camera|.*cam_)", re.I)
+# Le lecteur réseau du Freebox Player accepte la musique puis reste sur un écran noir : on ne le propose pas
+# (sur le Player, c'est l'appli SonoWalk qui joue, voir les récepteurs plus bas).
+IGNORES_HA = re.compile(r"^media_player\.(aarlo_|.*camera|.*cam_|freebox_player)", re.I)
 
 
 def lecteurs_ha(reglages: dict) -> list[dict]:
@@ -289,6 +291,95 @@ class PiloteDLNA(Pilote):
         return {"etat": etat, "position": hms(rel.group(1)) if rel else None, "duree": hms(dur.group(1)) if dur else None}
 
 
+# ---------------------------------------------------------------- récepteurs SonoWalk
+# Un récepteur est une appli SonoWalk ouverte sur un appareil qui n'a ni Chromecast ni DLNA utilisable (le Freebox
+# Player Devialet). Elle vient chercher ses ordres ici par une attente longue, et rend compte de ce qu'elle joue.
+_recepteurs: dict[str, dict] = {}
+_verrou_r = threading.Lock()
+
+
+def _recepteur(id_: str, nom: str = "") -> dict:
+    with _verrou_r:
+        r = _recepteurs.setdefault(id_, {"nom": nom or id_, "commandes": [], "etat": {}, "evt": threading.Event(), "vu": 0.0, "n": 0})
+        if nom:
+            r["nom"] = nom
+        return r
+
+
+def recepteur_attente(id_: str, nom: str, delai: float = 20.0) -> list:
+    """Rend les ordres en attente pour ce récepteur ; s'il n'y en a pas, patiente jusqu'à `delai` secondes."""
+    r = _recepteur(id_, nom)
+    fin = time.time() + delai
+    while True:
+        r["vu"] = time.time()
+        with _verrou_r:
+            if r["commandes"]:
+                c, r["commandes"] = r["commandes"], []
+                r["evt"].clear()
+                return c
+        reste = fin - time.time()
+        if reste <= 0:
+            return []
+        r["evt"].wait(min(reste, 5.0))
+
+
+def recepteur_etat(id_: str, etat: dict) -> None:
+    r = _recepteur(id_)
+    r["vu"] = time.time()
+    if int(etat.get("n") or 0) == r["n"]:      # un compte rendu du titre précédent ne compte plus
+        r["etat"] = etat
+    touche = etat.get("touche")
+    if touche in ("suivant", "precedent"):     # télécommande de l'appareil : même effet que les boutons du téléphone
+        for pid, s in list(_sessions.items()):
+            if s.cible.get("type") == "recepteur" and s.cible.get("id") == id_:
+                threading.Thread(target=commande, args=(pid, touche), daemon=True).start()
+
+
+def recepteurs() -> list[dict]:
+    maintenant = time.time()
+    return [{"type": "recepteur", "id": i, "nom": r["nom"], "detail": "Appli SonoWalk"}
+            for i, r in _recepteurs.items() if maintenant - r["vu"] < 30]
+
+
+class PiloteRecepteur(Pilote):
+    def __init__(self, id_):
+        r = _recepteurs.get(id_)
+        if not r or time.time() - r["vu"] > 30:
+            raise ErreurDiffusion("L'appli SonoWalk n'est pas ouverte sur cet appareil.")
+        self.r, self.url, self.repli = r, "", False
+
+    def _envoyer(self, **c):
+        with _verrou_r:
+            self.r["commandes"].append(c)
+        self.r["evt"].set()
+
+    def charger(self, url, t, pochette, repli=False):
+        self.url, self.repli, self.titre, self.pochette = url, repli, t, pochette
+        self.r["n"] += 1
+        self.r["etat"] = {"etat": "lecture", "n": self.r["n"]}
+        self._envoyer(action="lire", n=self.r["n"], url=url + ("&format=mp3&maxBitRate=320" if repli else ""),
+                      titre=t.get("title") or "", artiste=t.get("artist") or "", album=t.get("album") or "",
+                      pochette=pochette or "", duree=t.get("duration") or 0)
+
+    def lecture(self): self._envoyer(action="lecture")
+    def pause(self): self._envoyer(action="pause")
+    def stop(self): self._envoyer(action="stop")
+    def volume(self, v): self._envoyer(action="volume", valeur=max(0.0, min(1.0, v)))
+    def aller(self, s): self._envoyer(action="aller", valeur=s)
+
+    def etat(self):
+        if time.time() - self.r["vu"] > 45:
+            raise ErreurDiffusion("L'appli SonoWalk ne répond plus sur l'appareil.")
+        e = self.r["etat"]
+        if e.get("erreur") and not self.repli and self.url:
+            # format que l'appareil ne sait pas lire tel quel : on redemande le même titre, converti en MP3
+            log.info("récepteur : %s, nouvel essai en MP3", e.get("erreur"))
+            self.charger(self.url, self.titre, self.pochette, repli=True)
+            e = self.r["etat"]
+        return {"etat": e.get("etat") or "arret", "position": e.get("position"), "duree": e.get("duree"),
+                "volume": e.get("volume"), "fini": bool(e.get("fini"))}
+
+
 # ---------------------------------------------------------------- sessions de diffusion (une par profil)
 class Session:
     def __init__(self, profil_id, cible, pilote, file, index, url_flux, url_pochette):
@@ -367,6 +458,8 @@ def lancer(profil_id: str, cible: dict, file: list, index: int, position: float,
         pilote = PiloteCast(_trouver_autour(cible["id"]))
     elif cible.get("type") == "dlna":
         pilote = PiloteDLNA(_trouver_autour(cible["id"]))
+    elif cible.get("type") == "recepteur":
+        pilote = PiloteRecepteur(cible["id"])
     else:
         raise ErreurDiffusion("Type d'appareil inconnu.")
     ancienne = _sessions.pop(profil_id, None)

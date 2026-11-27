@@ -307,7 +307,7 @@ def diffusion_appareils(forcer: bool = False, p: dict = Depends(joueur)):
         except df.ErreurDiffusion as e:
             erreur_ha = str(e)
     return {"home_assistant": ha, "ha_configure": bool(_reglages_ha().get("jeton")), "erreur_ha": erreur_ha,
-            "autour": df.autour(forcer), "en_cours": df.etat(p["id"])}
+            "autour": df.recepteurs() + df.autour(forcer), "en_cours": df.etat(p["id"])}
 
 
 @app.post("/api/diffusion/lancer")
@@ -339,6 +339,20 @@ def diffusion_commande(corps: dict = Body(...), p: dict = Depends(joueur)):
     except Exception as e:
         log.exception("commande")
         return JSONResponse({"detail": f"L'appareil ne répond pas ({e})."}, status_code=502)
+
+
+# Récepteurs : l'appli SonoWalk d'un appareil (Freebox Player) vient chercher ses ordres et rend compte.
+# Pas de session : l'appareil n'a pas de profil, et ces deux adresses ne donnent accès à aucune musique par elles-mêmes
+# (les adresses des titres ne sont envoyées qu'au récepteur qu'un profil a choisi dans « Diffuser »).
+@app.get("/api/recepteur/attente")
+def recepteur_attente(id: str, nom: str = "Récepteur SonoWalk"):
+    return {"commandes": df.recepteur_attente(id[:40], nom[:60])}
+
+
+@app.post("/api/recepteur/etat")
+def recepteur_etat(corps: dict = Body(...)):
+    df.recepteur_etat(str(corps.get("id") or "")[:40], corps)
+    return {"ok": True}
 
 
 @app.get("/api/gerer/diffusion")
