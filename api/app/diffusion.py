@@ -581,7 +581,10 @@ def reprendre(profil_id: str, url_flux, url_pochette, skin: str = "", egaliseur=
     s.a_joue, s.lancement = True, time.time()
     _sessions[profil_id] = s
     if pilote.r["etat"].get("etat") not in ("lecture", "pause"):
-        s.jouer(index)      # l'appli a été relancée entre-temps : elle ne joue plus rien, on lui redonne le titre
+        # l'appareil ne joue plus (flux coupé par le redémarrage, ou appli relancée) : on lui redonne le titre où il en était
+        ici = float(pilote.r["etat"].get("position") or 0)
+        log.info("l'appareil ne joue plus (%s) : titre redonné à %.0f s", pilote.r["etat"].get("erreur") or "appli relancée", ici)
+        s.jouer(index, ici)
     log.info("diffusion de %s reprise après redémarrage (titre %d)", profil_id, index + 1)
     return True
 
