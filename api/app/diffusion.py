@@ -418,9 +418,9 @@ class PiloteRecepteur(Pilote):
         self.r["n"] += 1
         self.r["etat"] = {"etat": "lecture", "n": self.r["n"]}
         file, index = self.contexte
-        debut = max(0, min(index - 2, len(file) - 11))
-        extrait = [{"t": x.get("title") or "", "a": x.get("artist") or "", "r": debut + i + 1}
-                   for i, x in enumerate(file[debut:debut + 11])]
+        premier = max(0, min(index - 2, len(file) - 11))      # extrait de la file d'attente montré à l'écran
+        extrait = [{"t": x.get("title") or "", "a": x.get("artist") or "", "r": premier + i + 1}
+                   for i, x in enumerate(file[premier:premier + 11])]
         self._envoyer(action="lire", n=self.r["n"], url=adresse, debut=debut,
                       eq=(self.eq.get("nom") or "perso") if egalise else "",
                       titre=t.get("title") or "", artiste=t.get("artist") or "", album=t.get("album") or "",

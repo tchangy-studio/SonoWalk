@@ -44,10 +44,19 @@ export function initDiffusion({ etat, audio, toast, apresChangement }) {
 
   function suivre() {
     clearInterval(suivi);
+    let sansSession = 0;      // réponses d'affilée « aucune diffusion » : il en faut plusieurs avant de lâcher (serveur qui redémarre)
     suivi = setInterval(async () => {
       const r = await api('/api/diffusion/etat');
-      if (!r.ok || !r.data.en_cours) { if (etat.diffusion) { etat.diffusion = null; clearInterval(suivi); apresChangement(); } return; }
-      etat.diffusion = { ...etat.diffusion, ...r.data.en_cours };
+      if (!r.ok) return;                                   // serveur injoignable un instant : on garde la main, on réessaie
+      if (!r.data.en_cours) {
+        sansSession += 1;
+        if (sansSession === 5 && etat.diffusion) { etat.diffusion = null; apresChangement(); }
+        return;                                            // on continue d'écouter : si la diffusion revient, on la reprend
+      }
+      sansSession = 0;
+      const retrouvee = !etat.diffusion;
+      etat.diffusion = { ...(etat.diffusion || {}), ...r.data.en_cours };
+      if (retrouvee) audio.pause();
       apresChangement();
     }, 2000);
   }
