@@ -337,6 +337,7 @@ def recepteur_etat(id_: str, etat: dict) -> None:
         r["n"] = int(etat["n"])               # serveur redémarré pendant que l'appli jouait : on se recale sur elle
     if int(etat.get("n") or 0) == r["n"]:      # un compte rendu du titre précédent ne compte plus
         r["etat"] = etat
+        r["etat_le"] = time.time()            # pour estimer la position entre deux comptes rendus (toutes les 2 s)
     touche = etat.get("touche")
     if touche in ("suivant", "precedent"):     # télécommande de l'appareil : même effet que les boutons du téléphone
         for pid, s in list(_sessions.items()):
@@ -456,18 +457,20 @@ class PiloteRecepteur(Pilote):
             self._envoyer(action="aller", valeur=s)
 
     def changer_egaliseur(self, eq):
-        """Réglage changé sur le téléphone pendant la diffusion : le titre reprend au même endroit avec le nouveau son."""
+        """Réglage changé sur le téléphone pendant la diffusion : le titre est redemandé là où il en est, avec le nouveau son.
+        Le réglage à chaud dans ffmpeg (eg.regler) ne s'entendait qu'après la réserve que le Player garde d'avance, 15 à
+        20 s (remarque de Jérémy le 28/11/2026). En redemandant le titre, on a 1 à 2 s de blanc mais le nouveau son aussitôt."""
         avant = eg.chaine(self.eq) if eg.utile(self.eq) else ""
         self.eq = eq
         apres = eg.chaine(eq) if eg.utile(eq) else ""
-        if self.url and avant != apres and eg.regler(self.jeton, eq):
-            # le titre passe déjà par l'égaliseur du serveur : on change ses réglages à chaud, sans couper le son
-            self._envoyer(action="eq", nom=(eq.get("nom") or "perso") if eg.utile(eq) else "")
-            log.info("égaliseur changé à chaud pendant la diffusion")
-        elif self.url and avant != apres:
-            ici = float(self.r["etat"].get("position") or 0) or self.derniere
-            log.info("égaliseur changé pendant la diffusion : reprise à %.0f s (compte rendu de l'appli : %s, dernière position %.0f)", ici, self.r["etat"], self.derniere)
-            self.charger(self.url, self.titre, self.pochette, self.repli, debut=ici)
+        if not self.url or avant == apres:
+            return
+        e = self.r.get("etat") or {}
+        ici = float(e.get("position") or 0) or self.derniere
+        if e.get("etat") == "lecture" and e.get("position"):
+            ici += max(0.0, min(5.0, time.time() - self.r.get("etat_le", time.time())))      # temps écoulé depuis le compte rendu
+        log.info("égaliseur changé pendant la diffusion : titre redemandé à %.1f s", ici)
+        self.charger(self.url, self.titre, self.pochette, self.repli, debut=ici)
 
     def etat(self):
         if time.time() - self.r["vu"] > 45:

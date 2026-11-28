@@ -75,8 +75,9 @@ def ouvrir(jeton: str):
         f = _flux.get(jeton)
     if not f:
         return None
-    # -readrate 1 : au rythme de la lecture, avec quelques secondes d'avance au départ pour que le son parte vite
-    cmd = ["ffmpeg", "-loglevel", "error", "-readrate", "1", "-readrate_initial_burst", "6"]
+    # -readrate 1 : au rythme de la lecture, avec 20 s d'avance au départ : le Player veut une réserve d'une quinzaine de
+    # secondes avant de jouer ; elle arrive d'un coup, le son part donc tout de suite (titre, saut, égaliseur changé)
+    cmd = ["ffmpeg", "-loglevel", "error", "-readrate", "1", "-readrate_initial_burst", "20"]
     if f["debut"] > 0.5:
         cmd += ["-ss", f"{f['debut']:.2f}"]
     cmd += ["-i", f["source"]]
