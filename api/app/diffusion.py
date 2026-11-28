@@ -413,6 +413,7 @@ class PiloteRecepteur(Pilote):
         self.jeton = ""             # flux égalisé en cours (vide si la musique part telle quelle)
         self.skin = ""              # skin du profil qui diffuse : l'appli s'habille pareil
         self.contexte = ([], 0)     # (file d'attente, rang du titre en cours), donné par la session
+        self.profil = None          # profil qui diffuse, avec une session pour l'appli de la télé : elle peut alors parcourir
 
     def _envoyer(self, **c):
         with _verrou_r:
@@ -434,7 +435,8 @@ class PiloteRecepteur(Pilote):
         file, index = self.contexte
         extrait = self._extrait()
         self._envoyer(action="lire", n=self.r["n"], url=adresse, debut=debut,
-                      spectre=sp.demander(t.get("id"), url),      # vrai spectre, analysé par le serveur (spectre.py)
+                      spectre="" if t.get("radio") else sp.demander(t.get("id"), url),      # vrai spectre (spectre.py) ; pas pour une radio
+                      profil=self.profil, radio=bool(t.get("radio")),
                       eq=(self.eq.get("nom") or "perso") if egalise else "",
                       titre=t.get("title") or "", artiste=t.get("artist") or "", album=t.get("album") or "",
                       pochette=pochette or "", duree=t.get("duration") or 0,
@@ -553,15 +555,16 @@ class Session:
     def jouer(self, index: int, position: float = 0):
         self.index = max(0, min(index, len(self.file) - 1))
         t = self.file[self.index]
+        url = t["url"] if t.get("radio") else self.url_flux(t)       # une radio : son adresse, telle quelle
         if hasattr(self.pilote, "contexte"):
             self.pilote.contexte = (self.file, self.index)
         # passage du téléphone à l'appareil en cours de titre : un flux égalisé peut démarrer directement au bon endroit,
         # sans jouer quelques secondes du début avant de sauter
         direct = position > 1 and isinstance(self.pilote, PiloteRecepteur) and eg.utile(self.pilote.eq)
         if direct:
-            self.pilote.charger(self.url_flux(t), t, self.url_pochette(t), debut=position)
+            self.pilote.charger(url, t, self.url_pochette(t), debut=position)
         else:
-            self.pilote.charger(self.url_flux(t), t, self.url_pochette(t))
+            self.pilote.charger(url, t, self.url_pochette(t))
         self.a_joue, self.lancement = False, time.time()
         _garder_sessions()
         if position > 1 and not direct:
@@ -704,6 +707,7 @@ def lancer(profil_id: str, cible: dict, file: list, index: int, position: float,
         pilote = PiloteRecepteur(cible["id"])
         pilote.skin = str(cible.get("skin") or "")
         pilote.eq = cible.get("egaliseur")
+        pilote.profil = cible.get("profil")
     else:
         raise ErreurDiffusion("Type d'appareil inconnu.")
     ancienne = _sessions.pop(profil_id, None)

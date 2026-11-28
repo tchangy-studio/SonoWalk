@@ -20,7 +20,8 @@ import threading
 import time
 
 BANDES = [60, 170, 310, 600, 1000, 3000, 6000, 12000, 14000, 16000]
-AVANCE = 3          # secondes de musique envoyées d'avance au départ d'un flux (voir ouvrir)
+AVANCE = 5          # secondes de musique envoyées d'avance au départ d'un flux (voir ouvrir). 3 s : le flux se coupait
+                    # au moindre ralentissement (deux coupures le 28/11 entre 10 h 33 et 10 h 43) ; 5 s : compromis
 _flux: dict[str, dict] = {}
 _verrou = threading.Lock()
 

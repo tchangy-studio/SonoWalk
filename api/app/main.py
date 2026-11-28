@@ -237,6 +237,8 @@ def _urls(pid: str, format_mp3: bool):
     base = f"{df.URL_LAN}/rest/%s?u={urllib.parse.quote(sub['utilisateur'])}&t={sub['t']}&s={sub['s']}&v=1.16.1&c=sonowalk-diffusion"
     flux = lambda t: (base % "stream") + f"&id={t['id']}" + ("&format=mp3&maxBitRate=320" if format_mp3 else "")
     def pochette(t):
+        if t.get("radio"):
+            return f"{df.URL_LAN}/api/recepteur/radio-logo/{t.get('station') or ''}"
         sans_nom = str(t.get("album") or "").strip().lower().strip("[]") == "unknown album"
         if t.get("coverArt") and not (sans_nom and not str(t["coverArt"]).startswith("mf-")):
             return (base % "getCoverArt") + f"&id={t['coverArt']}&size=600"
@@ -418,6 +420,7 @@ def diffusion_lancer(corps: dict = Body(...), p: dict = Depends(joueur)):
         if cible.get("type") == "recepteur":
             cible["skin"] = p.get("skin") or "retro-99"
             cible["egaliseur"] = p.get("egaliseur")
+            cible["profil"] = _profil_tele(p)
         return df.lancer(p["id"], cible, file, int(corps.get("index") or 0), float(corps.get("position") or 0),
                          _reglages_ha(), flux, pochette)
     except (df.ErreurDiffusion, nd.ErreurNavidrome) as e:
@@ -510,6 +513,188 @@ def recepteur_etat(corps: dict = Body(...)):
         if profil:
             _reprendre_diffusion(profil)
     return {"ok": True}
+
+
+# ---------------------------------------------------------------- appli de la télé : parcourir et choisir (28/11/2026)
+# Tout passe sous /api/recepteur/ (le relais de la Freebox ne laisse rien passer d'autre). Pas de cookie dans l'appli :
+# la session du profil voyage dans le paramètre « s ». Elle est donnée par le serveur quand un profil diffuse vers la
+# télé, ou après le code saisi à la télécommande (écran « qui écoute ? »).
+_sessions_tele: dict[str, str] = {}
+
+
+def _profil_tele(p: dict) -> dict:
+    s = _sessions_tele.get(p["id"])
+    if not s or not pf.session(s):
+        s = _sessions_tele[p["id"]] = pf.session_tele(p["id"])
+    return {"id": p["id"], "nom": p["nom"], "couleur": p.get("couleur") or "", "s": s}
+
+
+def _tele(s: str) -> dict:
+    p = pf.session(s)
+    if not p:
+        raise HTTPException(401, "Choisis d'abord ton profil.")
+    return p
+
+
+def _sub(pid: str, methode: str, **params) -> dict:
+    sub = _subsonic(pid)
+    q = urllib.parse.urlencode({"u": sub["utilisateur"], "t": sub["t"], "s": sub["s"], "v": "1.16.1", "c": "sonowalk-tele", "f": "json", **params})
+    with urllib.request.urlopen(f"{nd.ND}/rest/{methode}?{q}", timeout=20) as r:
+        d = json.loads(r.read())["subsonic-response"]
+    if d.get("status") != "ok":
+        raise nd.ErreurNavidrome((d.get("error") or {}).get("message") or "Navidrome a refusé.")
+    return d
+
+
+def _image(pid: str, cover: str | None, taille: int = 160) -> str:
+    if not cover:
+        return ""
+    sub = _subsonic(pid)
+    return (f"{df.URL_LAN}/rest/getCoverArt?u={urllib.parse.quote(sub['utilisateur'])}&t={sub['t']}&s={sub['s']}"
+            f"&v=1.16.1&c=sonowalk-tele&id={urllib.parse.quote(str(cover))}&size={taille}")
+
+
+def _album_tele(pid: str, a: dict) -> dict:
+    return {"id": a.get("id"), "nom": a.get("name") or a.get("album") or "", "artiste": a.get("artist") or "",
+            "annee": a.get("year") or "", "n": a.get("songCount") or 0, "image": _image(pid, a.get("coverArt"))}
+
+
+_CHAMPS_TITRE = ("id", "title", "artist", "album", "albumId", "duration", "coverArt", "track", "discNumber", "suffix")
+
+
+def _titre_tele(t: dict) -> dict:
+    return {k: t.get(k) for k in _CHAMPS_TITRE if t.get(k) is not None}
+
+
+@app.get("/api/recepteur/profils")
+def tele_profils():
+    return {"profils": [{"id": x["id"], "nom": x["nom"], "couleur": x.get("couleur") or "", "type": x["type"],
+                         "code": "chiffres" if x["type"] == "parent" else ("images" if x.get("a_code_image") else "aucun")}
+                        for x in pf.liste() if x.get("actif")]}
+
+
+@app.post("/api/recepteur/connexion")
+def tele_connexion(corps: dict = Body(...)):
+    try:
+        profil, _ = pf.connecter(str(corps.get("profil")), corps.get("pin"), corps.get("code_image"))
+        _subsonic(profil["id"])
+    except (pf.ErreurCode, ValueError, nd.ErreurNavidrome) as e:
+        return _erreur(e)
+    log.info("télé : profil %s choisi à la télécommande", profil["nom"])
+    return {"profil": _profil_tele(profil), "skin": profil.get("skin") or "retro-99"}
+
+
+@app.get("/api/recepteur/biblio/artistes")
+def tele_artistes(s: str):
+    p = _tele(s)
+    d = _sub(p["id"], "getArtists")
+    res = []
+    for index in (d.get("artists") or {}).get("index") or []:
+        for a in index.get("artist") or []:
+            res.append({"id": a.get("id"), "nom": a.get("name") or "", "n": a.get("albumCount") or 0})
+    return {"artistes": res}
+
+
+@app.get("/api/recepteur/biblio/artiste")
+def tele_artiste(s: str, id: str):
+    p = _tele(s)
+    a = _sub(p["id"], "getArtist", id=id).get("artist") or {}
+    return {"nom": a.get("name") or "", "albums": [_album_tele(p["id"], x) for x in a.get("album") or []]}
+
+
+@app.get("/api/recepteur/biblio/albums")
+def tele_albums(s: str, debut: int = 0, n: int = 500):
+    p = _tele(s)
+    d = _sub(p["id"], "getAlbumList2", type="alphabeticalByName", size=max(1, min(500, n)), offset=max(0, debut))
+    return {"albums": [_album_tele(p["id"], x) for x in (d.get("albumList2") or {}).get("album") or []]}
+
+
+@app.get("/api/recepteur/biblio/album")
+def tele_album(s: str, id: str):
+    p = _tele(s)
+    a = _sub(p["id"], "getAlbum", id=id).get("album") or {}
+    return {**_album_tele(p["id"], a), "titres": [_titre_tele(t) for t in a.get("song") or []]}
+
+
+@app.get("/api/recepteur/recherche")
+def tele_recherche(s: str, q: str):
+    p = _tele(s)
+    q = q.strip()[:60]
+    if len(q) < 2:
+        return {"artistes": [], "albums": [], "titres": [], "radios": []}
+    r = _sub(p["id"], "search3", query=q, artistCount=8, albumCount=12, songCount=30).get("searchResult3") or {}
+    mots = q.lower().split()
+    radios_ = [x for x in ra.catalogue()["stations"] if all(m in x["nom"].lower() for m in mots)][:10]
+    return {"artistes": [{"id": a.get("id"), "nom": a.get("name") or "", "n": a.get("albumCount") or 0} for a in r.get("artist") or []],
+            "albums": [_album_tele(p["id"], a) for a in r.get("album") or []],
+            "titres": [_titre_tele(t) | {"image": _image(p["id"], t.get("coverArt"), 120)} for t in r.get("song") or []],
+            "radios": [{"id": x["id"], "nom": x["nom"], "genre": x.get("genre") or ""} for x in radios_]}
+
+
+@app.get("/api/recepteur/radios")
+def tele_radios(s: str):
+    p = _tele(s)
+    cat = ra.catalogue()["stations"]
+    fav = set(ra.favoris(p["id"]))
+    ligne = lambda x: {"id": x["id"], "nom": x["nom"], "genre": x.get("genre") or "", "logo": bool(x.get("logo"))}
+    return {"favoris": [ligne(x) for x in cat if x["id"] in fav], "stations": [ligne(x) for x in cat]}
+
+
+@app.get("/api/recepteur/radio-logo/{sid}")
+def tele_radio_logo(sid: str):
+    trouve = ra.logo(sid)
+    if not trouve or trouve[1] == "image/svg+xml":       # le Player ne sait pas forcément afficher un SVG
+        raise HTTPException(404, "Pas de logo.")
+    return FileResponse(trouve[0], media_type=trouve[1], headers={"Cache-Control": "max-age=604800"})
+
+
+def _cible_tele(rid: str, p: dict) -> dict:
+    r = df._recepteurs.get(rid) or {}
+    return {"type": "recepteur", "id": rid, "nom": r.get("nom") or rid, "skin": p.get("skin") or "retro-99",
+            "egaliseur": p.get("egaliseur"), "profil": _profil_tele(p)}
+
+
+@app.post("/api/recepteur/jouer")
+def tele_jouer(corps: dict = Body(...)):
+    """Choisi sur la télé : une file de titres (un album, un résultat de recherche) à partir du rang donné."""
+    p = _tele(str(corps.get("s") or ""))
+    rid = str(corps.get("id") or "")[:40]
+    file = [_titre_tele(t) for t in (corps.get("file") or []) if isinstance(t, dict) and t.get("id")][:500]
+    try:
+        flux, pochette = _urls(p["id"], format_mp3=False)
+        r = df.lancer(p["id"], _cible_tele(rid, p), file, int(corps.get("index") or 0), 0, _reglages_ha(), flux, pochette)
+    except (df.ErreurDiffusion, nd.ErreurNavidrome) as e:
+        return JSONResponse({"detail": str(e)}, status_code=502)
+    log.info("télé : %s lance %d titre(s)", p["nom"], len(file))
+    return {"en_cours": r}
+
+
+@app.post("/api/recepteur/radio")
+def tele_radio(corps: dict = Body(...)):
+    p = _tele(str(corps.get("s") or ""))
+    rid = str(corps.get("id") or "")[:40]
+    st = ra.station(str(corps.get("station") or ""))
+    if not st:
+        raise HTTPException(404, "Radio inconnue.")
+    t = {"id": f"radio:{st['id']}", "radio": True, "station": st["id"], "url": st["url"], "title": st["nom"],
+         "artist": "Radio en direct", "album": st.get("genre") or "Radio", "duration": 0}
+    try:
+        flux, pochette = _urls(p["id"], format_mp3=False)
+        r = df.lancer(p["id"], _cible_tele(rid, p), [t], 0, 0, _reglages_ha(), flux, pochette)
+    except (df.ErreurDiffusion, nd.ErreurNavidrome) as e:
+        return JSONResponse({"detail": str(e)}, status_code=502)
+    log.info("télé : %s écoute la radio %s", p["nom"], st["nom"])
+    return {"en_cours": r}
+
+
+@app.post("/api/recepteur/commande")
+def tele_commande(corps: dict = Body(...)):
+    """Titre de la file choisi sur la télé (action « index ») : même effet que sur le téléphone."""
+    p = _tele(str(corps.get("s") or ""))
+    try:
+        return {"en_cours": df.commande(p["id"], str(corps.get("action")), corps.get("valeur"))}
+    except df.ErreurDiffusion as e:
+        return JSONResponse({"detail": str(e)}, status_code=409)
 
 
 @app.get("/api/gerer/diffusion")

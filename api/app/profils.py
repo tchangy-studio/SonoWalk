@@ -178,6 +178,13 @@ def session(jeton: str | None, gerer: bool = False) -> dict | None:
         return _publique(p)
 
 
+def session_tele(pid: str) -> str:
+    """Session de profil pour l'appli de la télé (Freebox Player) : ouverte par le serveur quand ce profil diffuse vers
+    elle, ou après le code saisi à la télécommande. Même durée qu'une session du téléphone."""
+    with _verrou, _cx() as c:
+        return _nouvelle_session(c, pid, gerer=False)
+
+
 def fermer_session(jeton: str | None) -> None:
     if jeton:
         with _cx() as c:
