@@ -52,6 +52,16 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .mixes { display: flex; gap: 12px; overflow-x: auto; padding-bottom: 4px; }
 .mix { flex: 0 0 140px; height: 150px; border-radius: 20px; border: none; background: var(--c); color: #17161A; padding: 14px; display: flex; flex-direction: column; justify-content: space-between; text-align: left; font: 700 20px/1.05 'Space Grotesk', sans-serif; }
 .mix small { font: 600 11px Inter, sans-serif; letter-spacing: .08em; text-transform: uppercase; }
+/* mixes du jour : 4 pochettes de ce qu'il y a dedans, voile de la couleur du mix pour garder le texte lisible */
+.mix { position: relative; overflow: hidden; }
+.mix.avec-images { flex-basis: 170px; justify-content: flex-end; gap: 2px; color: #FFFFFF; text-shadow: 0 1px 3px #000000AA; }
+.mix > small, .mix > .mix-artistes { position: relative; z-index: 1; }
+.mix.avec-images { isolation: isolate; }
+.mix-collage { position: absolute; inset: 0; z-index: -1; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
+.mix-collage img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.mix-collage::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 15%, var(--c) 100%); opacity: .92; }
+.mix.avec-images small { position: absolute; top: 10px; left: 12px; background: var(--c); color: #17161A; text-shadow: none; padding: 3px 7px; border-radius: 8px; }
+.mix-artistes { font: 500 11px/1.2 Inter, sans-serif; opacity: .95; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .filtres { display: flex; gap: 8px; flex-wrap: wrap; }
 
 .grille-albums { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 16px 14px; }

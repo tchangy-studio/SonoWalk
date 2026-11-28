@@ -259,6 +259,7 @@ async function ouvrirProfil({ profil: p, subsonic }) {
   etat.historique = [];
   afficher('biblio', { pousser: false });      // l'écran des profils n'est pas un « retour » possible
   chargerAlbums();
+  preparerMixes();
   restaurerReprise();
   if (!etat.horsLigne) diffusion = initDiffusion({ etat, audio, toast, apresChangement: majDiffusion });
   $('#mini-lecteur').hidden = etat.index < 0;
@@ -689,15 +690,48 @@ function espacer(liste) {
   return res;
 }
 
-async function lancerMix(type) {
-  let titres = [];
-  if (etat.horsLigne) titres = (await hl.tousLesTitres()).sort(() => Math.random() - 0.5).slice(0, 40);
-  else if (type === 'aleatoire') titres = await etat.api.aleatoire(40);
-  else {
-    const albums = await etat.api.albums(type === 'frequent' ? 'frequent' : 'newest', 8);
-    const detail = await Promise.all(albums.map((a) => etat.api.album(a.id)));
-    titres = detail.flatMap((a) => a.song || []).sort(() => Math.random() - 0.5).slice(0, 40);
+async function composerMix(type) {
+  if (etat.horsLigne) return (await hl.tousLesTitres()).sort(() => Math.random() - 0.5).slice(0, 40);
+  if (type === 'aleatoire') return etat.api.aleatoire(40);
+  const albums = await etat.api.albums(type === 'frequent' ? 'frequent' : 'newest', 8);
+  const detail = await Promise.all(albums.map((a) => etat.api.album(a.id)));
+  return detail.flatMap((a) => a.song || []).sort(() => Math.random() - 0.5).slice(0, 40);
+}
+// Mixes préparés à l'ouverture et montrés sur leur tuile (4 pochettes + quelques artistes, demande de Jérémy le 28/11) :
+// on voit ce qu'on va écouter, et c'est bien cette file-là qui part au toucher.
+const mixesPrets = {};
+async function preparerMixes() {
+  if (etat.horsLigne) return;
+  for (const b of document.querySelectorAll('.mix[data-mix]')) {
+    const type = b.dataset.mix;
+    let titres;
+    try { titres = await composerMix(type); } catch { continue; }
+    if (!titres?.length) continue;
+    mixesPrets[type] = titres;
+    const vus = new Set(), images = [];
+    for (const t of titres) {
+      const cle = t.albumId || t.coverArt || t.album;
+      if (!cle || vus.has(cle)) continue;
+      vus.add(cle); images.push(t);
+      if (images.length === 4) break;
+    }
+    const artistes = [...new Set(titres.map((t) => t.artist).filter(Boolean))].slice(0, 3);
+    b.querySelector('.mix-collage')?.remove();
+    b.querySelector('.mix-artistes')?.remove();
+    const collage = document.createElement('span');
+    collage.className = 'mix-collage';
+    images.forEach((t) => { const img = document.createElement('img'); img.alt = ''; img.loading = 'lazy';
+      poserPochette(img, t.coverArt, 160, t.album || t.title, t.artist, { titre: t.title, image: t.image }); collage.append(img); });
+    const noms = document.createElement('span');
+    noms.className = 'mix-artistes';
+    noms.textContent = artistes.join(', ') + (titres.length > 3 ? '…' : '');
+    b.prepend(collage);
+    b.append(noms);
+    b.classList.add('avec-images');
   }
+}
+async function lancerMix(type) {
+  const titres = mixesPrets[type] || await composerMix(type);
   if (titres.length) lireFile(titres, 0);
 }
 
