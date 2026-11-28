@@ -175,6 +175,56 @@ def preferences(corps: dict = Body(...), p: dict = Depends(joueur)):
     return {"profil": profil}
 
 
+# ---------------------------------------------------------------- skin perso (« Créer mon skin », 28/11)
+_DEFAUT_PERSO = {"nom": "Mon skin", "fond1": "#3A3F8C", "fond2": "#1E2150", "ecran": "#0B0E24", "texte": "#7CF2FF",
+                 "boutons": "#D9DCF5", "texteBoutons": "#1E2150", "accent": "#FF5FA2", "rayon": 14, "ronds": True,
+                 "lueur": True, "police": "orbitron"}
+_POLICES_PERSO = ("vt323", "orbitron", "sharetech", "exo2")
+
+
+def _skin_perso(pid: str) -> dict:
+    try:
+        d = json.loads(pf.reglage(f"skin_perso:{pid}") or "{}")
+    except ValueError:
+        d = {}
+    return {**_DEFAUT_PERSO, **d}
+
+
+def _skin_perso_valide(c: dict) -> dict:
+    d = dict(_DEFAUT_PERSO)
+    for k in ("fond1", "fond2", "ecran", "texte", "boutons", "texteBoutons", "accent"):
+        v = str(c.get(k) or "")
+        if re.fullmatch(r"#[0-9A-Fa-f]{6}", v):
+            d[k] = v.upper()
+    d["nom"] = str(c.get("nom") or d["nom"]).strip()[:30] or "Mon skin"
+    try:
+        d["rayon"] = max(0, min(30, int(c.get("rayon", d["rayon"]))))
+    except (TypeError, ValueError):
+        pass
+    d["ronds"], d["lueur"] = bool(c.get("ronds", d["ronds"])), bool(c.get("lueur", d["lueur"]))
+    if c.get("police") in _POLICES_PERSO:
+        d["police"] = c["police"]
+    return d
+
+
+@app.get("/api/moi/skin-perso")
+def skin_perso(p: dict = Depends(joueur)):
+    return {"skin": _skin_perso(p["id"]), "enregistre": pf.reglage(f"skin_perso:{p['id']}") is not None}
+
+
+@app.put("/api/moi/skin-perso")
+def skin_perso_enregistrer(corps: dict = Body(...), p: dict = Depends(joueur)):
+    d = _skin_perso_valide(corps)
+    pf.definir_reglage(f"skin_perso:{p['id']}", json.dumps(d))
+    s = df._sessions.get(p["id"])            # la télé suit tout de suite si ce skin est déjà le sien
+    if s and hasattr(s.pilote, "changer_skin") and (p.get("skin") == "perso" or corps.get("appliquer")):
+        try:
+            s.pilote.changer_skin("perso")
+        except Exception:  # noqa: BLE001
+            log.exception("skin perso vers l'appareil")
+    return {"skin": d}
+
+
 @app.post("/api/pin/changer")
 def changer_pin(corps: dict = Body(...)):
     try:

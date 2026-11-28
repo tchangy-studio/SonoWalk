@@ -166,9 +166,108 @@ function habillerMini() {
   VARIABLES_SKIN.forEach((v) => mini.style.setProperty(v, st.getPropertyValue(v)));
 }
 $('#css-skin').addEventListener('load', habillerMini);
+// ---------- Skin perso (« Créer mon skin ») : couleurs, forme et police choisies par le profil, CSS fabriqué ici ----------
+const POLICES_PERSO = {
+  vt323: { nom: 'Pixel', css: "'VT323', monospace", url: 'https://fonts.googleapis.com/css2?family=VT323&display=swap' },
+  orbitron: { nom: 'Futuriste', css: "'Orbitron', sans-serif", url: 'https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&display=swap' },
+  sharetech: { nom: 'Machine', css: "'Share Tech Mono', monospace", url: 'https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap' },
+  exo2: { nom: 'Moderne', css: "'Exo 2', sans-serif", url: 'https://fonts.googleapis.com/css2?family=Exo+2:wght@600;800&display=swap' },
+};
+function cssPerso(d, cible = 'perso') {
+  const pol = POLICES_PERSO[d.police] || POLICES_PERSO.orbitron;
+  if (!document.querySelector(`link[href="${pol.url}"]`)) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = pol.url; document.head.append(l); }
+  const sel = `[data-skin="${cible}"]`;
+  return `${sel} {
+  --l-fond: linear-gradient(180deg, ${d.fond1} 0%, ${d.fond2} 100%); --l-bord-clair: ${d.fond1}; --l-bord-sombre: ${d.fond2}; --l-rayon: ${d.rayon}px;
+  --l-titre: ${d.accent}; --l-police-titre: ${pol.css};
+  --lcd-fond: ${d.ecran}; --lcd-texte: ${d.texte}; --lcd-police: ${pol.css}; --lcd-lueur: ${d.lueur ? `0 0 7px ${d.texte}99` : 'none'}; --lcd-rayon: ${Math.min(d.rayon, 16)}px;
+  --spectre-bas: ${d.texte}; --spectre-milieu: ${d.texte}; --spectre-haut: ${d.accent};
+  --b-fond: ${d.boutons}; --b-texte: ${d.texteBoutons}; --b-rayon: ${d.ronds ? '50%' : `${Math.round(d.rayon / 2)}px`}; --b-bord: 1px solid ${d.fond2};
+  --b-principal: ${d.accent};
+  --file-fond: ${d.ecran}; --file-texte: ${d.texte}; --file-actif-fond: ${d.accent}; --file-actif-texte: ${d.ecran};
+}
+.lecteur${sel} { box-shadow: 0 10px 28px #00000055; }
+.lecteur${sel} .lcd { border: 2px solid ${d.fond2}; }
+.lecteur${sel} .lecteur-titre { letter-spacing: .25em; font-weight: 700; }
+.lecteur${sel} .lcd-pochette:not([hidden]) { display: block; flex: none; width: 46px; height: 46px; border-radius: ${d.ronds ? '50%' : `${Math.min(d.rayon, 10)}px`}; object-fit: cover; }
+.lecteur${sel} .file-pochette { display: block; flex: none; width: 30px; height: 30px; border-radius: ${d.ronds ? '50%' : '4px'}; object-fit: cover; }
+.lecteur${sel} .file li button { align-items: center; gap: 8px; }
+.lecteur${sel} .commandes .principal svg { fill: ${d.ecran}; }
+.lecteur${sel} .progression, .lecteur${sel} .volume input, .lecteur${sel} .eq-bande input { accent-color: ${d.accent}; }`;
+}
+let skinPerso = null;
+function poserSkinPerso(d) {
+  skinPerso = d;
+  let st = document.getElementById('css-perso');
+  if (!st) { st = document.createElement('style'); st.id = 'css-perso'; document.head.append(st); }
+  st.textContent = cssPerso(d) + '\n' + cssPerso(d, 'perso-apercu');
+  const pol = POLICES_PERSO[d.police] || POLICES_PERSO.orbitron;
+  const entree = { id: 'perso', nom: d.nom, description: 'Ton skin à toi', auteur: etat.profil?.nom || '', polices: [pol.url], css: null, perso: true };
+  etat.skins = etat.skins.filter((s) => s.id !== 'perso').concat(entree);
+}
+async function chargerSkinPerso() {
+  if (etat.horsLigne) return;
+  const r = await api('/api/moi/skin-perso');
+  if (r.ok && r.data.enregistre) poserSkinPerso(r.data.skin);
+  if (etat.profil?.skin === 'perso') appliquerSkin('perso');
+}
+async function editerSkinPerso() {
+  const r = await api('/api/moi/skin-perso');
+  const d = { ...(r.ok ? r.data.skin : {}) };
+  const zone = document.createElement('div');
+  zone.className = 'editeur-skin';
+  const couleurs = [['fond1', 'Boîtier (haut)'], ['fond2', 'Boîtier (bas)'], ['ecran', 'Écran'], ['texte', 'Texte de l’écran'],
+    ['boutons', 'Boutons'], ['texteBoutons', 'Symboles des boutons'], ['accent', 'Couleur vive (titre, lecture)']];
+  zone.innerHTML = `<div class="lecteur" data-skin="perso-apercu" style="max-width:100%;margin-bottom:12px">
+      <div class="lecteur-titre"><span>SONOWALK</span><i class="voyant"></i></div>
+      <div class="lcd"><div class="lcd-haut"><span class="lcd-temps">02:47</span><span class="lcd-infos">MP3</span></div>
+        <div class="lcd-ligne"><div class="lcd-defile"><span>Daft Punk – One More Time</span></div></div></div>
+      <div class="commandes"><button type="button"><svg viewBox="0 0 24 24"><path d="M6 5h3v14H6zM20 5v14L9 12z"/></svg></button>
+        <button type="button" class="principal"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l13-7.5z"/></svg></button>
+        <button type="button"><svg viewBox="0 0 24 24"><path d="M4 5v14l11-7zM15 5h3v14h-3z"/></svg></button></div></div>
+    <label style="display:block;margin:6px 0">Nom <input data-k="nom" maxlength="30" style="width:100%"></label>
+    <div style="display:grid;grid-template-columns:1fr auto;gap:6px 10px;align-items:center">
+      ${couleurs.map(([k, n]) => `<span>${n}</span><input type="color" data-k="${k}">`).join('')}
+    </div>
+    <label style="display:block;margin:10px 0 4px">Arrondi <input type="range" min="0" max="30" data-k="rayon" style="width:100%"></label>
+    <label style="display:block;margin:4px 0"><input type="checkbox" data-k="ronds"> Boutons ronds</label>
+    <label style="display:block;margin:4px 0"><input type="checkbox" data-k="lueur"> Écran lumineux</label>
+    <label style="display:block;margin:8px 0">Police <select data-k="police">${Object.entries(POLICES_PERSO).map(([k, p]) => `<option value="${k}">${p.nom}</option>`).join('')}</select></label>
+    <div class="rangee" style="display:flex;gap:8px;margin-top:12px"><button type="button" class="bouton" data-ok>Enregistrer et utiliser</button>
+      <button type="button" class="bouton secondaire" data-non>Annuler</button></div>`;
+  const champs = zone.querySelectorAll('[data-k]');
+  champs.forEach((c) => {
+    const k = c.dataset.k;
+    if (c.type === 'checkbox') c.checked = !!d[k]; else c.value = d[k] ?? '';
+    c.addEventListener('input', () => {
+      d[k] = c.type === 'checkbox' ? c.checked : (c.type === 'range' ? Number(c.value) : c.value);
+      apercu();
+    });
+  });
+  let st = document.getElementById('css-perso-apercu');
+  if (!st) { st = document.createElement('style'); st.id = 'css-perso-apercu'; document.head.append(st); }
+  const apercu = () => { st.textContent = cssPerso(d, 'perso-apercu'); };
+  apercu();
+  const f = fenetre('Créer mon skin', zone);
+  zone.querySelector('[data-non]').onclick = () => f.close();
+  zone.querySelector('[data-ok]').onclick = async () => {
+    const rep = await api('/api/moi/skin-perso', { methode: 'PUT', json: { ...d, appliquer: true } });
+    if (!rep.ok) { toast(rep.data.detail || 'Enregistrement impossible.'); return; }
+    poserSkinPerso(rep.data.skin);
+    await majProfil({ skin: 'perso' });
+    appliquerSkin('perso');
+    f.close();
+    afficherSkins();
+    toast(`Skin « ${rep.data.skin.nom} » appliqué`);
+  };
+}
 function afficherSkins() {
   const grille = $('#grille-skins');
-  grille.replaceChildren(...etat.skins.map((s) => {
+  const creer = document.createElement('button');
+  creer.className = 'carte-skin';
+  creer.innerHTML = `<b>${skinPerso ? '✎ Modifier mon skin' : '＋ Créer mon skin'}</b><small>Tes couleurs, ta forme de boutons, ta police</small>`;
+  creer.onclick = () => (etat.horsLigne ? toast('Il faut le réseau de la maison.') : editerSkinPerso());
+  grille.replaceChildren(creer, ...etat.skins.map((s) => {
     const b = document.createElement('button');
     b.className = 'carte-skin';
     b.setAttribute('aria-pressed', String(s.id === (etat.profil.skin || 'retro-99')));
@@ -252,6 +351,8 @@ async function ouvrirProfil({ profil: p, subsonic }) {
   if (!etat.horsLigne) hl.envoyerAttente().then((n) => { if (n) toast(`${n} écoute(s) et playlist(s) envoyée(s) au serveur`); });
   appliquerTheme(p.theme || 'clair');
   appliquerSkin(p.skin || 'retro-99');
+  skinPerso = null; etat.skins = etat.skins.filter((s) => s.id !== 'perso');
+  chargerSkinPerso();
   chargerEq(p.egaliseur);
   const av = $('#avatar');
   av.textContent = initiale(p.nom);
