@@ -20,7 +20,7 @@ export function initDiffusion({ etat, audio, toast, apresChangement }) {
     const r = await api('/api/diffusion/file');
     if (!r.ok || !Array.isArray(r.data.file)) return;
     etat.file = r.data.file;
-    etat.index = r.data.index;
+    etat.index = -1;            // l'écran sera redessiné au prochain apresChangement (titre, pochette, file)
     fileV = r.data.file_v;
   }
 
@@ -92,10 +92,11 @@ export function initDiffusion({ etat, audio, toast, apresChangement }) {
         return;                                            // on continue d'écouter : si la diffusion revient, on la reprend
       }
       sansSession = 0;
-      const v = r.data.en_cours.file_v;
-      if (typeof v === 'number' && v !== fileV) {
-        if (fileV !== null || etat.diffusion) await reprendreFile(); else fileV = v;
-      }
+      const d = r.data.en_cours, v = d.file_v;
+      // le téléphone et l'appareil ne jouent plus la même file (modifiée depuis la télé, appli rouverte…) : on se recale
+      const decale = typeof d.total === 'number' && (etat.file.length !== d.total || (d.titre?.id && etat.file[d.index]?.id !== d.titre.id));
+      if ((typeof v === 'number' && v !== fileV && (fileV !== null || etat.diffusion)) || decale) await reprendreFile();
+      else if (typeof v === 'number') fileV = v;
       const retrouvee = !etat.diffusion;
       etat.diffusion = { ...(etat.diffusion || {}), ...r.data.en_cours };
       if (retrouvee) audio.pause();
