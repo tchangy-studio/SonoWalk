@@ -1,0 +1,12 @@
+{
+  "id": "autoradio",
+  "nom": "Autoradio 2002",
+  "description": "Façade d'autoradio du début des années 2000 : noir et anthracite, chiffres verts lumineux, touches rectangulaires, VU-mètre rouge.",
+  "auteur": "Tchangy Studio",
+  "version": "1.0.0",
+  "polices": [
+    "https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Share+Tech+Mono&display=swap"
+  ],
+  "css": "skin.css",
+  "apercu": null
+}

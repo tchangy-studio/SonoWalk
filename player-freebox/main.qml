@@ -71,7 +71,11 @@ Application {
             lcd1: "#E3E8D6", lcd2: "#D3DAC2", lcdTexte: "#26303A", lcdRayon: 8,
             bas: "#3A4F66", milieu: "#3A4F66", haut: "#1E6FD9",
             bFond: "#E3E6EB", bTexte: "#2B3440", bRond: true, bBord: "#8A9099", bPrincipal: "#E3E6EB",
-            fileFond: "#FFFFFF", fileTexte: "#26303A", actif: "#4F8FE0", actifTexte: "#FFFFFF" }
+            fileFond: "#FFFFFF", fileTexte: "#26303A", actif: "#4F8FE0", actifTexte: "#FFFFFF" },
+        "poche-lcd": { nom: "LCD de poche", page1: "#4A4954", page2: "#2E2D33", fond1: "#D9D6CF", fond2: "#C4C0B7", clair: "#F2F0EA", sombre: "#8F8B82", rayon: 12, titre: "#2E3A8C", lcd1: "#9BBC0F", lcd2: "#8BAC0F", lcdTexte: "#0F380F", lcdRayon: 4, bas: "#306230", milieu: "#306230", haut: "#0F380F", bFond: "#A8305A", bTexte: "#F3E9EE", bRond: true, bBord: "#5E1430", bPrincipal: "#A8305A", fileFond: "#9BBC0F", fileTexte: "#0F380F", actif: "#306230", actifTexte: "#9BBC0F" },
+        "autoradio": { nom: "Autoradio 2002", page1: "#1B1C1F", page2: "#050506", fond1: "#3E4146", fond2: "#1B1C1F", clair: "#6E7278", sombre: "#0A0A0B", rayon: 4, titre: "#E6E8EB", lcd1: "#030603", lcd2: "#020402", lcdTexte: "#39FF4A", lcdRayon: 3, bas: "#39FF4A", milieu: "#39FF4A", haut: "#FF2E2E", bFond: "#44474C", bTexte: "#D8DADD", bRond: false, bBord: "#0A0A0B", bPrincipal: "#44474C", fileFond: "#020402", fileTexte: "#39FF4A", actif: "#145A1B", actifTexte: "#B8FFBE" },
+        "minidisc": { nom: "MiniDisc bleu", page1: "#1E4F88", page2: "#0B2341", fond1: "#3F7FC0", fond2: "#1E4F88", clair: "#7FB2E6", sombre: "#133A66", rayon: 16, titre: "#E8F1FB", lcd1: "#C9CDB8", lcd2: "#B5BAA3", lcdTexte: "#2D3324", lcdRayon: 10, bas: "#4A5340", milieu: "#4A5340", haut: "#1E4F88", bFond: "#D6D9DD", bTexte: "#2A3340", bRond: true, bBord: "#6F7781", bPrincipal: "#D6D9DD", fileFond: "#C9CDB8", fileTexte: "#2D3324", actif: "#2A64A6", actifTexte: "#FFFFFF" },
+        "champagne": { nom: "Hi-fi champagne", page1: "#5A4A28", page2: "#2A2112", fond1: "#F3E7C9", fond2: "#CDB987", clair: "#FFF8E6", sombre: "#9C8656", rayon: 6, titre: "#4A3A1C", lcd1: "#F7DFA0", lcd2: "#EBC873", lcdTexte: "#3B2A0A", lcdRayon: 4, bas: "#6B4E14", milieu: "#6B4E14", haut: "#C0392B", bFond: "#2E2E2E", bTexte: "#F3E7C9", bRond: true, bBord: "#CDB987", bPrincipal: "#2E2E2E", fileFond: "#F7EBD0", fileTexte: "#3B2A0A", actif: "#6B4E14", actifTexte: "#F7DFA0" }
     })
     property string skinId: "retro-99"
     property var sk: skins[skinId] || skins["retro-99"]
@@ -81,9 +85,11 @@ Application {
     FontLoader { id: pChrome; source: "polices/orbitron.ttf" }
     FontLoader { id: pMono; source: "polices/sharetech.ttf" }
     FontLoader { id: pExo; source: "polices/exo2.ttf" }
-    property string pTitre: skinId === "chrome-liquide" ? pChrome.name : (skinId === "platine" ? pExo.name : pRetro.name)
-    property string pLcd: skinId === "retro-99" ? pRetro.name : pMono.name
-    property real kp: skinId === "retro-99" ? 1.25 : 1.0      // la police pixel du Rétro 99 est petite à corps égal
+    property bool pixel: skinId === "retro-99" || skinId === "poche-lcd"
+    property string pTitre: (skinId === "chrome-liquide" || skinId === "autoradio") ? pChrome.name
+                          : ((skinId === "platine" || skinId === "minidisc" || skinId === "champagne") ? pExo.name : pRetro.name)
+    property string pLcd: pixel ? pRetro.name : pMono.name
+    property real kp: pixel ? 1.25 : 1.0      // la police pixel (VT323) est petite à corps égal
 
     function deuxChiffres(v) { return (v < 10 ? "0" : "") + v; }
     function chiffres(ms) {              // "mmss" du temps écoulé

@@ -1,0 +1,30 @@
+/* Skin « LCD de poche » — Tchangy Studio. Boîtier gris clair, LCD vert 4 nuances, boutons bordeaux. Création originale. */
+.lecteur[data-skin="poche-lcd"] {
+  --l-fond: linear-gradient(180deg, #D9D6CF 0%, #C9C5BC 100%);
+  --l-bord-clair: #F2F0EA; --l-bord-sombre: #8F8B82; --l-rayon: 12px;
+  --l-titre: #2E3A8C; --l-police-titre: 'VT323', monospace;
+  --lcd-fond: #8BAC0F; --lcd-texte: #0F380F; --lcd-police: 'VT323', monospace; --lcd-lueur: none; --lcd-rayon: 4px;
+  --spectre-bas: #306230; --spectre-milieu: #306230; --spectre-haut: #0F380F;
+  --b-fond: radial-gradient(circle at 40% 35%, #C2416B, #8E1F44 70%); --b-texte: #F3E9EE; --b-rayon: 50%; --b-bord: 2px solid #5E1430;
+  --b-principal: radial-gradient(circle at 40% 35%, #C2416B, #8E1F44 70%);
+  --file-fond: #9BBC0F; --file-texte: #0F380F; --file-actif-fond: #306230; --file-actif-texte: #9BBC0F;
+  padding: 12px 14px 18px; border-bottom-right-radius: 42px;
+  box-shadow: inset 0 1px 0 #FFFFFF, 0 10px 24px #00000040;
+}
+.lecteur[data-skin="poche-lcd"] .lecteur-titre { font-size: 20px; font-style: italic; letter-spacing: .2em; }
+.lecteur[data-skin="poche-lcd"] .voyant { background: #5A1020; }
+.lecteur[data-skin="poche-lcd"].en-lecture .voyant { background: #FF2A3A; box-shadow: 0 0 6px #FF2A3A; }
+.lecteur[data-skin="poche-lcd"] .lcd { border: 10px solid #5D5F6E; border-radius: 8px 8px 26px 8px; box-shadow: inset 0 0 12px #0F380F55; }
+.lecteur[data-skin="poche-lcd"] .lcd-temps { font-size: 48px; }
+.lecteur[data-skin="poche-lcd"] .lcd-pochette:not([hidden]) { display: block; flex: none; width: 44px; height: 44px; filter: grayscale(1) sepia(1) hue-rotate(40deg) saturate(2.2) brightness(.75); image-rendering: pixelated; }
+.lecteur[data-skin="poche-lcd"] .progression, .lecteur[data-skin="poche-lcd"] .volume input, .lecteur[data-skin="poche-lcd"] .eq-bande input { accent-color: #8E1F44; }
+.lecteur[data-skin="poche-lcd"] .commandes { justify-content: center; gap: 10px; }
+.lecteur[data-skin="poche-lcd"] .commandes button { box-shadow: 0 3px 0 #5E1430, 0 4px 8px #00000040; }
+.lecteur[data-skin="poche-lcd"] .commandes .bascule { border-radius: 12px; width: 52px; height: 22px; font-size: 13px; background: #8C8A94; color: #2E2D33; border: none; transform: rotate(-20deg); }
+.lecteur[data-skin="poche-lcd"] .commandes .bascule[aria-pressed="true"] { background: #4A4954; color: #F2F0EA; }
+.lecteur[data-skin="poche-lcd"] .volume { color: #2E3A8C; }
+.lecteur[data-skin="poche-lcd"] .egaliseur { background: #8BAC0F; color: #0F380F; border-radius: 6px; }
+.lecteur[data-skin="poche-lcd"] .eq-bouton[aria-pressed="true"] { background: #306230; color: #9BBC0F; }
+.lecteur[data-skin="poche-lcd"] .file { background: #C9C5BC; border-radius: 8px; padding: 8px; }
+.lecteur[data-skin="poche-lcd"] .file ol { border: 6px solid #5D5F6E; border-radius: 6px; font: 17px/1.25 'VT323', monospace; }
+.lecteur[data-skin="poche-lcd"] .file-actions button { border-radius: 12px; font: 15px 'VT323', monospace; background: #8C8A94; color: #2E2D33; border: none; }

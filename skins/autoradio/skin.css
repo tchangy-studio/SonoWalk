@@ -1,0 +1,30 @@
+/* Skin « Autoradio 2002 » — Tchangy Studio. Façade noire, afficheur vert, touches rectangulaires. Création originale. */
+.lecteur[data-skin="autoradio"] {
+  --l-fond: linear-gradient(180deg, #4A4D52 0%, #2C2E32 45%, #1B1C1F 100%);
+  --l-bord-clair: #6E7278; --l-bord-sombre: #0A0A0B; --l-rayon: 4px;
+  --l-titre: #E6E8EB; --l-police-titre: 'Orbitron', sans-serif;
+  --lcd-fond: #020402; --lcd-texte: #39FF4A; --lcd-police: 'Share Tech Mono', monospace; --lcd-lueur: 0 0 8px #39FF4A99; --lcd-rayon: 3px;
+  --spectre-bas: #39FF4A; --spectre-milieu: #39FF4A; --spectre-haut: #FF2E2E;
+  --b-fond: linear-gradient(180deg, #5A5D63, #2E3034); --b-texte: #D8DADD; --b-rayon: 3px; --b-bord: 1px solid #0A0A0B;
+  --b-principal: linear-gradient(180deg, #5A5D63, #2E3034);
+  --file-fond: #020402; --file-texte: #39FF4A; --file-actif-fond: #145A1B; --file-actif-texte: #B8FFBE;
+  padding: 12px 14px 16px; box-shadow: inset 0 1px 0 #7A7E84, 0 12px 30px #000000AA;
+}
+.lecteur[data-skin="autoradio"] .lecteur-titre { font-weight: 900; font-size: 16px; letter-spacing: .35em; justify-content: center; text-shadow: 0 1px 0 #000; }
+.lecteur[data-skin="autoradio"] .lecteur-titre span { text-align: center; }
+.lecteur[data-skin="autoradio"] .voyant { background: #3A0A0A; border-radius: 2px; }
+.lecteur[data-skin="autoradio"].en-lecture .voyant { background: #FF2E2E; box-shadow: 0 0 8px #FF2E2E; }
+.lecteur[data-skin="autoradio"] .lcd { border: 2px solid #0A0A0B; box-shadow: inset 0 0 18px #000, 0 1px 0 #6E7278; }
+.lecteur[data-skin="autoradio"] .lcd-temps { font: 700 46px 'Orbitron', sans-serif; letter-spacing: .05em; }
+.lecteur[data-skin="autoradio"] .lcd-defile { text-transform: uppercase; letter-spacing: .08em; }
+.lecteur[data-skin="autoradio"] .progression, .lecteur[data-skin="autoradio"] .volume input, .lecteur[data-skin="autoradio"] .eq-bande input { accent-color: #39FF4A; }
+.lecteur[data-skin="autoradio"] .commandes { gap: 3px; }
+.lecteur[data-skin="autoradio"] .commandes button { width: 52px; height: 34px; box-shadow: inset 0 1px 0 #7A7E84, 0 2px 0 #000; }
+.lecteur[data-skin="autoradio"] .commandes .bascule { font: 700 11px 'Orbitron', sans-serif; }
+.lecteur[data-skin="autoradio"] .commandes .bascule[aria-pressed="true"] { color: #39FF4A; text-shadow: 0 0 6px #39FF4A; }
+.lecteur[data-skin="autoradio"] .volume { font: 700 11px 'Orbitron', sans-serif; letter-spacing: .2em; color: #D8DADD; }
+.lecteur[data-skin="autoradio"] .egaliseur { background: #020402; border: 2px solid #0A0A0B; }
+.lecteur[data-skin="autoradio"] .eq-bouton[aria-pressed="true"] { background: #145A1B; color: #B8FFBE; }
+.lecteur[data-skin="autoradio"] .file { background: linear-gradient(180deg, #3A3D42, #1B1C1F); border: 1px solid #0A0A0B; border-radius: 4px; padding: 8px; }
+.lecteur[data-skin="autoradio"] .file ol { border: 2px solid #0A0A0B; font: 14px/1.35 'Share Tech Mono', monospace; text-shadow: 0 0 5px #39FF4A66; }
+.lecteur[data-skin="autoradio"] .file-actions button { border-radius: 3px; font: 700 10px 'Orbitron', sans-serif; letter-spacing: .1em; }

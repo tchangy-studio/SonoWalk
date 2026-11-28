@@ -1,0 +1,31 @@
+/* Skin « Hi-fi champagne » — Tchangy Studio. Façade dorée crème, écran ambre, molettes. Création originale. */
+.lecteur[data-skin="champagne"] {
+  --l-fond: repeating-linear-gradient(90deg, #ffffff10 0 1px, #00000008 1px 3px), linear-gradient(180deg, #F3E7C9 0%, #E0CFA4 50%, #CDB987 100%);
+  --l-bord-clair: #FFF8E6; --l-bord-sombre: #9C8656; --l-rayon: 6px;
+  --l-titre: #4A3A1C; --l-police-titre: 'Exo 2', sans-serif;
+  --lcd-fond: linear-gradient(180deg, #F7DFA0 0%, #EBC873 100%); --lcd-texte: #3B2A0A; --lcd-police: 'Share Tech Mono', monospace; --lcd-lueur: 0 0 3px #FFE9A880; --lcd-rayon: 4px;
+  --spectre-bas: #6B4E14; --spectre-milieu: #6B4E14; --spectre-haut: #C0392B;
+  --b-fond: radial-gradient(circle at 45% 35%, #6A6A6A, #1E1E1E 70%); --b-texte: #F3E7C9; --b-rayon: 50%; --b-bord: 3px solid #CDB987;
+  --b-principal: radial-gradient(circle at 45% 35%, #6A6A6A, #1E1E1E 70%);
+  --file-fond: #F7EBD0; --file-texte: #3B2A0A; --file-actif-fond: #6B4E14; --file-actif-texte: #F7DFA0;
+  padding: 12px 14px 16px; box-shadow: inset 0 1px 0 #FFFFFF, inset 0 -2px 0 #9C8656, 0 10px 28px #3A2A0A55;
+}
+.lecteur[data-skin="champagne"] .lecteur-titre { font-weight: 600; font-size: 13px; letter-spacing: .4em; text-transform: uppercase; }
+.lecteur[data-skin="champagne"] .voyant { background: #9C8656; }
+.lecteur[data-skin="champagne"].en-lecture .voyant { background: #FF9A1E; box-shadow: 0 0 8px #FF9A1E; }
+.lecteur[data-skin="champagne"] .lcd { border: 3px solid #2A2A2A; box-shadow: inset 0 0 10px #8A6A1A66, 0 1px 0 #FFF8E6; }
+.lecteur[data-skin="champagne"] .lcd-temps { font-size: 40px; letter-spacing: .1em; }
+.lecteur[data-skin="champagne"] .lcd-pochette:not([hidden]) { display: block; flex: none; width: 46px; height: 46px; border-radius: 3px; object-fit: cover; filter: sepia(.35); }
+.lecteur[data-skin="champagne"] .progression, .lecteur[data-skin="champagne"] .volume input, .lecteur[data-skin="champagne"] .eq-bande input { accent-color: #6B4E14; }
+.lecteur[data-skin="champagne"] .commandes { justify-content: center; gap: 10px; }
+.lecteur[data-skin="champagne"] .commandes button { width: 42px; height: 42px; box-shadow: 0 2px 4px #3A2A0A80, inset 0 1px 0 #8A8A8A; }
+.lecteur[data-skin="champagne"] .commandes .principal { width: 58px; height: 58px; }
+.lecteur[data-skin="champagne"] .commandes .bascule { width: 46px; height: 24px; border-radius: 4px; font: 800 10px 'Exo 2', sans-serif; letter-spacing: .1em; }
+.lecteur[data-skin="champagne"] .commandes .bascule[aria-pressed="true"] { color: #FF9A1E; }
+.lecteur[data-skin="champagne"] .volume { font: 800 11px 'Exo 2', sans-serif; letter-spacing: .2em; color: #4A3A1C; }
+.lecteur[data-skin="champagne"] .egaliseur { background: #F7DFA0; color: #3B2A0A; border: 3px solid #2A2A2A; }
+.lecteur[data-skin="champagne"] .eq-bouton[aria-pressed="true"] { background: #6B4E14; color: #F7DFA0; }
+.lecteur[data-skin="champagne"] .file { background: linear-gradient(180deg, #EADBB5, #D8C493); border: 1px solid #9C8656; border-radius: 6px; padding: 8px 10px 10px; }
+.lecteur[data-skin="champagne"] .file ol { border: 2px solid #2A2A2A; border-radius: 4px; font: 13px/1.35 'Share Tech Mono', monospace; }
+.lecteur[data-skin="champagne"] .file li:nth-child(even) button { background: #F1E2BE; }
+.lecteur[data-skin="champagne"] .file-actions button { border-radius: 14px; font: 800 10px 'Exo 2', sans-serif; letter-spacing: .1em; background: #1E1E1E; color: #F3E7C9; }
