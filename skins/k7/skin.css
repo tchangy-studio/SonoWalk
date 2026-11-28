@@ -1,0 +1,78 @@
+/* Skin « K7 » — Tchangy Studio. Cassette animée : se sert des valeurs du son posées par l'appli
+   (--basses, --mediums, --aigus, --battement, --avance de 0 à 1) et de la classe .en-lecture. Création originale. */
+.lecteur[data-skin="k7"] {
+  --l-fond: linear-gradient(180deg, #3C3C42 0%, #26262A 100%);
+  --l-bord-clair: #5A5A62; --l-bord-sombre: #101012; --l-rayon: 10px;
+  --l-titre: #F1E3C3; --l-police-titre: 'Exo 2', sans-serif;
+  --lcd-fond: transparent; --lcd-texte: #2A1E10; --lcd-police: 'Share Tech Mono', monospace; --lcd-lueur: none; --lcd-rayon: 8px;
+  --spectre-bas: #E8742A; --spectre-milieu: #D23B2A; --spectre-haut: #2A1E10;
+  --b-fond: linear-gradient(180deg, #EEEFF1, #B5B8BF); --b-texte: #2B2B2E; --b-rayon: 4px; --b-bord: 1px solid #6D7078;
+  --b-principal: linear-gradient(180deg, #FF8A3D, #D9561B);
+  --file-fond: #F1E3C3; --file-texte: #2A1E10; --file-actif-fond: #D9561B; --file-actif-texte: #FFFFFF;
+  --basses: 0; --aigus: 0; --battement: 0; --avance: 0;
+  padding: 12px 14px 16px; box-shadow: inset 0 1px 0 #6A6A72, 0 12px 30px #00000088;
+}
+.lecteur[data-skin="k7"] .lecteur-titre { font-weight: 800; font-size: 15px; letter-spacing: .4em; justify-content: center; }
+.lecteur[data-skin="k7"] .voyant { background: #5A2A10; box-shadow: none; }
+.lecteur[data-skin="k7"].en-lecture .voyant { background: #FF8A3D; box-shadow: 0 0 calc(4px + 16px * var(--basses)) #FF8A3D; }
+
+/* la cassette : étiquette crème à bandes orange et rouge, fenêtre sombre en bas avec deux bobines */
+.lecteur[data-skin="k7"] .lcd {
+  position: relative; padding: 10px 14px 88px; border: 3px solid #17171A; border-radius: 10px;
+  background:
+    linear-gradient(#1D1D20, #1D1D20) center bottom 14px / 64% 58px no-repeat,
+    linear-gradient(180deg, #F1E3C3 0 46%, #E8742A 46% 51%, #D23B2A 51% 56%, #F1E3C3 56% 100%);
+  box-shadow: inset 0 0 0 6px #2B2B2E, 0 2px 0 #5A5A62;
+  --t1: calc(26px + 26px * (1 - var(--avance)));
+  --t2: calc(26px + 26px * var(--avance));
+}
+.lecteur[data-skin="k7"] .lcd > * { position: relative; z-index: 1; }
+.lecteur[data-skin="k7"] .lcd::before, .lecteur[data-skin="k7"] .lcd::after {
+  content: ''; position: absolute; z-index: 0; border-radius: 50%; aspect-ratio: 1;
+  background:
+    radial-gradient(circle, #F1E3C3 0 9%, #1D1D20 10% 13%, transparent 14%),
+    conic-gradient(#D8D8DC 0 14deg, transparent 14deg 120deg, #D8D8DC 120deg 134deg, transparent 134deg 240deg, #D8D8DC 240deg 254deg, transparent 254deg),
+    radial-gradient(circle, #CFCFD4 0 26%, #4A3624 27% 100%);
+  box-shadow: 0 0 0 1px #000;
+  animation: k7-tourne 1.8s linear infinite; animation-play-state: paused;
+}
+.lecteur[data-skin="k7"] .lcd::before { width: var(--t1); left: calc(34% - var(--t1) / 2); bottom: calc(43px - var(--t1) / 2); }
+.lecteur[data-skin="k7"] .lcd::after { width: var(--t2); left: calc(66% - var(--t2) / 2); bottom: calc(43px - var(--t2) / 2); }
+.lecteur[data-skin="k7"].en-lecture .lcd::before, .lecteur[data-skin="k7"].en-lecture .lcd::after { animation-play-state: running; }
+@keyframes k7-tourne { to { transform: rotate(-360deg); } }
+.lecteur[data-skin="k7"] .lcd-temps { font: 800 34px 'Exo 2', sans-serif; letter-spacing: .05em; }
+.lecteur[data-skin="k7"] .lcd-infos { font-size: 12px; opacity: .75; }
+.lecteur[data-skin="k7"] .lcd-defile { font-size: 15px; }
+.lecteur[data-skin="k7"] .lcd-pochette:not([hidden]) { display: block; flex: none; width: 42px; height: 42px; border-radius: 3px; object-fit: cover; box-shadow: 0 1px 3px #00000066; }
+.lecteur[data-skin="k7"] .spectre { display: none; }
+
+/* VU-mètres à aiguille de part et d'autre des touches : basses à gauche, aigus à droite */
+.lecteur[data-skin="k7"] .commandes { gap: 4px; align-items: center; }
+.lecteur[data-skin="k7"] .commandes::before, .lecteur[data-skin="k7"] .commandes::after {
+  content: 'VU'; flex: none; width: 50px; height: 34px; border: 2px solid #111; border-radius: 6px 6px 2px 2px;
+  display: grid; place-items: end center; padding-bottom: 1px; font: 800 8px 'Exo 2', sans-serif; color: #6B5A3A;
+  background:
+    conic-gradient(from calc(-58deg + 116deg * min(1, var(--basses) * 1.6)) at 50% 100%, #C0392B 0 1.6deg, transparent 1.6deg),
+    radial-gradient(ellipse at 50% 100%, #FFF5D8 0 66%, #E3D19C 67% 100%);
+}
+.lecteur[data-skin="k7"] .commandes::after {
+  background:
+    conic-gradient(from calc(-58deg + 116deg * min(1, var(--aigus) * 2.4)) at 50% 100%, #C0392B 0 1.6deg, transparent 1.6deg),
+    radial-gradient(ellipse at 50% 100%, #FFF5D8 0 66%, #E3D19C 67% 100%);
+}
+.lecteur[data-skin="k7"] .commandes button { width: 40px; height: 40px; box-shadow: inset 0 1px 0 #FFFFFF, 0 3px 0 #4A4A50; }
+.lecteur[data-skin="k7"] .commandes .principal { transform: scale(calc(1 + var(--battement) * .12)); transition: transform .05s; }
+.lecteur[data-skin="k7"] .commandes .principal svg { fill: #FFFFFF; }
+.lecteur[data-skin="k7"] .commandes .bascule { width: 36px; font-size: 10px; }
+.lecteur[data-skin="k7"] .commandes .bascule[aria-pressed="true"] { background: linear-gradient(180deg, #FF8A3D, #D9561B); color: #FFFFFF; }
+.lecteur[data-skin="k7"] .progression, .lecteur[data-skin="k7"] .volume input, .lecteur[data-skin="k7"] .eq-bande input { accent-color: #E8742A; }
+.lecteur[data-skin="k7"] .volume { font: 800 11px 'Exo 2', sans-serif; letter-spacing: .2em; color: #F1E3C3; }
+.lecteur[data-skin="k7"] .egaliseur { background: #F1E3C3; color: #2A1E10; border: 3px solid #17171A; }
+.lecteur[data-skin="k7"] .eq-bouton[aria-pressed="true"] { background: #D9561B; color: #FFFFFF; }
+.lecteur[data-skin="k7"] .file { background: linear-gradient(180deg, #3C3C42, #26262A); border-radius: 8px; padding: 8px; }
+.lecteur[data-skin="k7"] .file ol { border: 3px solid #17171A; border-radius: 6px; font: 13px/1.35 'Share Tech Mono', monospace; }
+.lecteur[data-skin="k7"] .file-pochette { display: block; flex: none; width: 30px; height: 30px; border-radius: 3px; object-fit: cover; }
+.lecteur[data-skin="k7"] .file li button { align-items: center; gap: 8px; }
+.lecteur[data-skin="k7"] .file li button span:first-of-type { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lecteur[data-skin="k7"] .file-actions button { border-radius: 4px; font: 800 10px 'Exo 2', sans-serif; letter-spacing: .1em; }
+@media (prefers-reduced-motion: reduce) { .lecteur[data-skin="k7"] .lcd::before, .lecteur[data-skin="k7"] .lcd::after { animation: none; } }

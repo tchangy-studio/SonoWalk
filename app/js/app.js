@@ -1208,7 +1208,34 @@ function demarrerSpectre() {
     egaliseur.sortie.connect(analyseur).connect(ctx.destination);
     audio.addEventListener('play', () => ctx.resume());
   } catch { analyseur = null; }
-  requestAnimationFrame(dessinerSpectre);
+  lancerBoucleSon();
+}
+let boucleSon = false;
+function lancerBoucleSon() { if (!boucleSon) { boucleSon = true; requestAnimationFrame(dessinerSpectre); } }
+// Valeurs du son pour les skins animés (28/11) : --basses, --mediums, --aigus (0 à 1, lissées), --battement (saute à 1 sur un
+// coup de grosse caisse puis retombe), --avance (position dans le titre, 0 à 1). Posées sur le lecteur et le mini-lecteur.
+const son = { basses: 0, mediums: 0, aigus: 0, battement: 0, fond: 0, avance: 0, pose: 0 };
+function majVariablesSon(v) {
+  const moy = (a, b) => { let s = 0; for (let i = a; i < b; i++) s += v[i]; return s / (b - a) / 255; };
+  const lisse = (x, y) => x * 0.65 + y * 0.35;
+  const b = moy(0, 4), m = moy(4, 13), a = moy(13, 28);
+  son.basses = lisse(son.basses, b); son.mediums = lisse(son.mediums, m); son.aigus = lisse(son.aigus, a);
+  son.fond = son.fond * 0.95 + b * 0.05;
+  son.battement = b > 0.35 && b - son.fond > 0.12 && son.battement < 0.5 ? 1 : son.battement * 0.86;
+  const d = etat.diffusion;
+  son.avance = d ? (d.duree ? Math.min(1, (d.position || 0) / d.duree) : 0)
+    : (audio.duration && isFinite(audio.duration) ? audio.currentTime / audio.duration : 0);
+  const maintenant = performance.now();
+  if (maintenant - son.pose < 33) return;                  // 30 fois par seconde suffisent
+  son.pose = maintenant;
+  for (const el of [$('#lecteur'), $('#mini-lecteur')]) {
+    if (!el) continue;
+    el.style.setProperty('--basses', son.basses.toFixed(3));
+    el.style.setProperty('--mediums', son.mediums.toFixed(3));
+    el.style.setProperty('--aigus', son.aigus.toFixed(3));
+    el.style.setProperty('--battement', son.battement.toFixed(3));
+    el.style.setProperty('--avance', son.avance.toFixed(4));
+  }
 }
 function dessinerSpectre() {
   const canvas = $('#spectre');
@@ -1216,8 +1243,14 @@ function dessinerSpectre() {
   const style = getComputedStyle($('#lecteur'));
   const w = canvas.width, h = canvas.height, nb = 20;
   const valeurs = new Uint8Array(32);
+  const diffuse = etat.diffusion && etat.diffusion.etat === 'lecture';
   if (analyseur && !audio.paused) analyseur.getByteFrequencyData(valeurs);
-  else if (!audio.paused) for (let i = 0; i < 32; i++) valeurs[i] = 120 + 120 * Math.abs(Math.sin(Date.now() / 300 + i));
+  else if (!audio.paused || diffuse) {
+    // pas de son sur le téléphone (musique sur la télé, ou navigateur sans Web Audio) : rythme simulé à ~120 battements/min
+    const t = Date.now() / 1000, coup = Math.pow(Math.max(0, Math.sin(t * Math.PI * 2)), 6);
+    for (let i = 0; i < 32; i++) valeurs[i] = Math.min(255, (i < 4 ? 90 + 160 * coup : 70 + 90 * Math.abs(Math.sin(t * (1.3 + i / 9) + i))) * (1 - i / 60));
+  }
+  majVariablesSon(valeurs);
   c.clearRect(0, 0, w, h);
   const grad = c.createLinearGradient(0, h, 0, 0);
   grad.addColorStop(0, style.getPropertyValue('--spectre-bas').trim() || '#3BFF6B');
@@ -1526,6 +1559,7 @@ appliquerTheme('clair');
 construireEq(); afficherEq();
 await chargerSkins();
 appliquerSkin('retro-99');
+lancerBoucleSon();
 const infos = await chargerProfils();
 etat.horsLigne = !!infos?.horsLigne;
 majBandeauHorsLigne();
