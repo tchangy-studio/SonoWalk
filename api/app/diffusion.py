@@ -338,7 +338,8 @@ def recepteur_etat(id_: str, etat: dict) -> None:
     if int(etat.get("n") or 0) == r["n"]:      # un compte rendu du titre précédent ne compte plus
         r["etat"] = etat
         r["etat_le"] = time.time()            # pour estimer la position entre deux comptes rendus (toutes les 2 s)
-        if r.get("depart_attendu") and etat.get("etat") == "lecture" and float(etat.get("position") or 0) > float(r.get("depart_debut") or 0):
+        position, debut = float(etat.get("position") or 0), float(r.get("depart_debut") or 0)
+        if r.get("depart_attendu") and etat.get("etat") == "lecture" and debut < position < debut + 30:
             # mesure : combien de temps le Player attend avant de jouer (sa réserve), à ±2 s (comptes rendus toutes les 2 s)
             log.info("Player : son parti %.1f s après l'ordre (position %.1f s)", time.time() - r["depart_attendu"], float(etat.get("position") or 0))
             r["depart_attendu"] = 0
@@ -473,7 +474,16 @@ class PiloteRecepteur(Pilote):
         if eg.regler(self.jeton, eq):
             # pas de coupure (exigence de Jérémy, 28/11) : ffmpeg change de réglage en cours de route ; on l'entend après
             # l'avance de musique déjà envoyée au Player (3 s depuis le 28/11, voir egalise.py)
-            self._envoyer(action="eq", nom=(eq.get("nom") or "perso") if eg.utile(eq) else "")
+            # l'écran de la télé ne change qu'au moment où le nouveau son arrive (demande de Jérémy, 28/11) : ce qu'on lit
+            # est toujours ce qu'on entend. Délai = avance de musique du Player + le temps qu'ffmpeg prenne les réglages.
+            nom = (eq.get("nom") or "perso") if eg.utile(eq) else ""
+            jeton = self.jeton
+            def afficher():
+                if self.jeton == jeton:      # même titre : sinon l'ordre « lire » suivant a déjà donné le bon nom
+                    self._envoyer(action="eq", nom=nom)
+            minuterie = threading.Timer(eg.AVANCE + 1.5, afficher)
+            minuterie.daemon = True
+            minuterie.start()
             log.info("égaliseur changé à chaud pendant la diffusion")
             return
         e = self.r.get("etat") or {}

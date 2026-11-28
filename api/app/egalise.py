@@ -20,6 +20,7 @@ import threading
 import time
 
 BANDES = [60, 170, 310, 600, 1000, 3000, 6000, 12000, 14000, 16000]
+AVANCE = 3          # secondes de musique envoyées d'avance au départ d'un flux (voir ouvrir)
 _flux: dict[str, dict] = {}
 _verrou = threading.Lock()
 
@@ -78,7 +79,7 @@ def ouvrir(jeton: str):
     # -readrate 1 : au rythme de la lecture, avec 3 s d'avance au départ. Cette avance est aussi le délai avant d'entendre
     # un réglage d'égaliseur changé à chaud (mesuré le 28/11 : le serveur n'a rien d'autre en réserve, vidéo ou pas).
     # Le temps de démarrage réel du Player est noté au journal (« Player : son parti … ») pour régler ce chiffre.
-    cmd = ["ffmpeg", "-loglevel", "error", "-readrate", "1", "-readrate_initial_burst", "3"]
+    cmd = ["ffmpeg", "-loglevel", "error", "-readrate", "1", "-readrate_initial_burst", str(AVANCE)]
     if f["debut"] > 0.5:
         cmd += ["-ss", f"{f['debut']:.2f}"]
     cmd += ["-i", f["source"]]
