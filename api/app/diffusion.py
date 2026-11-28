@@ -454,6 +454,11 @@ class PiloteRecepteur(Pilote):
         file, index = self.contexte
         self._envoyer(action="file", file=self._extrait(), rang=index + 1, total=len(file))
 
+    def changer_skin(self, skin: str):
+        """Skin changé sur le téléphone pendant la diffusion : l'appareil change d'habit, le son continue."""
+        self.skin = skin
+        self._envoyer(action="skin", skin=skin)
+
     def lecture(self): self._envoyer(action="lecture")
     def pause(self): self._envoyer(action="pause")
     def stop(self): self._envoyer(action="stop")

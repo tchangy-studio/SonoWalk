@@ -416,7 +416,8 @@ Application {
         else if (c.action === "stop") { lecteur.stop(); titre = ""; artiste = ""; album = ""; pochette = ""; file = []; rang = 0; total = 0; }
         else if (c.action === "volume") { vol = Math.max(0, Math.min(1, c.valeur)); }
         else if (c.action === "file") { file = c.file || []; rang = c.rang || 0; total = c.total || 0; }   // titre ajouté : le son continue
-        else if (c.action === "eq") { eqNom = c.nom || ""; }      // réglage changé à chaud par le serveur : seul l'affichage suit
+        else if (c.action === "eq") { eqNom = c.nom || ""; }
+        else if (c.action === "skin") { if (c.skin && skins[c.skin]) skinId = c.skin; }   // skin changé sur le téléphone      // réglage changé à chaud par le serveur : seul l'affichage suit
         else if (c.action === "aller") lecteur.seek(Math.max(0, c.valeur - debut) * 1000);
         rendreCompte("");
     }

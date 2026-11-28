@@ -159,6 +159,14 @@ def preferences(corps: dict = Body(...), p: dict = Depends(joueur)):
     if corps.get("egaliseur") is not None:
         _reprendre_diffusion(profil)
         df.egaliseur_change(p["id"], profil.get("egaliseur"))      # appliqué aussi à la diffusion en cours
+    if corps.get("skin"):
+        s = df._sessions.get(p["id"])
+        if s and hasattr(s.pilote, "changer_skin"):
+            try:
+                s.pilote.changer_skin(profil.get("skin") or "retro-99")     # la télé suit le skin du téléphone
+                s.cible["skin"] = profil.get("skin") or "retro-99"
+            except Exception:  # noqa: BLE001
+                log.exception("skin vers l'appareil")
     return {"profil": profil}
 
 
