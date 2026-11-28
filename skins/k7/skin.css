@@ -33,9 +33,9 @@
   --r: var(--r1);
   background:
     radial-gradient(circle, #F1E3C3 0 4px, #1D1D20 4px 6px, transparent 6.5px),
-    radial-gradient(circle, transparent 0 13px, #3A2818 13px 14px, #5A4230 14px calc(var(--r) - 1px), #2A1C10 calc(var(--r) - 1px) var(--r), transparent var(--r)),
+    radial-gradient(circle, transparent 0 13px, #3A2818 13px 14px, #5A4230 14px calc(var(--r) - 1px), #2A1C10 calc(var(--r) - 1px) var(--r), #D1C9B5 var(--r) 29px, transparent 30px),
     conic-gradient(#ECECEF 0 18deg, transparent 18deg 120deg, #ECECEF 120deg 138deg, transparent 138deg 240deg, #ECECEF 240deg 258deg, transparent 258deg),
-    radial-gradient(circle, #9A9AA2 0 13px, transparent 13px);
+    radial-gradient(circle, #9A9AA2 0 13px, #D1C9B5 13px 29px, transparent 30px);
 }
 .lecteur[data-skin="k7"] .lcd::before { left: calc(34% - 30px); }
 .lecteur[data-skin="k7"] .lcd::after { left: calc(66% - 30px); --r: var(--r2); }
