@@ -45,6 +45,16 @@ export function initDiffusion({ etat, audio, toast, apresChangement }) {
     apresChangement();
   }
 
+  // Titre ajouté (ou file modifiée) pendant une diffusion, sans changer de morceau : l'appareil continue de jouer,
+  // seule sa file est mise à jour. Le rang du titre en cours est celui du téléphone, que le serveur vérifie par l'identifiant.
+  async function majFile() {
+    if (!etat.diffusion) return;
+    const r = await api('/api/diffusion/commande', { methode: 'POST', json: { action: 'file',
+      valeur: { file: titresPourServeur(), index: Math.max(0, etat.index) } } });
+    if (!r.ok) { toast(r.data.detail || 'L’appareil n’a pas pris la file.'); return; }
+    if (r.data.en_cours) { etat.diffusion = { ...etat.diffusion, ...r.data.en_cours }; apresChangement(); }
+  }
+
   async function revenir() {
     // on ne reprend à la position de l'appareil que si c'est bien le même titre qui est dans la file du téléphone
     const index = etat.diffusion?.index ?? etat.index;
@@ -119,5 +129,5 @@ export function initDiffusion({ etat, audio, toast, apresChangement }) {
   // reprise d'une diffusion déjà en cours (rechargement de la page, autre appareil du même profil)
   api('/api/diffusion/etat').then((r) => { if (r.ok && r.data.en_cours) { etat.diffusion = r.data.en_cours; suivre(); apresChangement(); } });
 
-  return { ouvrir, commande, revenir, nouvelleFile };
+  return { ouvrir, commande, revenir, nouvelleFile, majFile };
 }

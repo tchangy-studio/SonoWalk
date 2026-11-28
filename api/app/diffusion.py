@@ -427,15 +427,25 @@ class PiloteRecepteur(Pilote):
         self.r["charge_le"] = time.time()      # un compte rendu « au repos » parti juste avant ne doit pas faire croire à une relance
         self.r["etat"] = {"etat": "lecture", "n": self.r["n"]}
         file, index = self.contexte
-        premier = max(0, min(index - 2, len(file) - 11))      # extrait de la file d'attente montré à l'écran
-        extrait = [{"t": x.get("title") or "", "a": x.get("artist") or "", "r": premier + i + 1}
-                   for i, x in enumerate(file[premier:premier + 11])]
+        extrait = self._extrait()
         self._envoyer(action="lire", n=self.r["n"], url=adresse, debut=debut,
                       spectre=sp.demander(t.get("id"), url),      # vrai spectre, analysé par le serveur (spectre.py)
                       eq=(self.eq.get("nom") or "perso") if egalise else "",
                       titre=t.get("title") or "", artiste=t.get("artist") or "", album=t.get("album") or "",
                       pochette=pochette or "", duree=t.get("duration") or 0,
                       skin=self.skin, file=extrait, rang=index + 1, total=len(file))
+
+    def _extrait(self) -> list:
+        """Extrait de la file d'attente montré à l'écran : 11 titres autour de celui qui joue."""
+        file, index = self.contexte
+        premier = max(0, min(index - 2, len(file) - 11))
+        return [{"t": x.get("title") or "", "a": x.get("artist") or "", "r": premier + i + 1}
+                for i, x in enumerate(file[premier:premier + 11])]
+
+    def maj_file(self):
+        """La file a changé (titre ajouté) sans changer de titre : seul l'affichage de l'appareil suit, le son continue."""
+        file, index = self.contexte
+        self._envoyer(action="file", file=self._extrait(), rang=index + 1, total=len(file))
 
     def lecture(self): self._envoyer(action="lecture")
     def pause(self): self._envoyer(action="pause")
@@ -569,9 +579,25 @@ class Session:
                 else:
                     self.a_joue = False
 
+    def changer_file(self, file: list, index: int) -> None:
+        """Le téléphone a modifié la file (titre ajouté…) sans changer de morceau : on la reprend telle quelle,
+        sans toucher au son. Le titre en cours est retrouvé par son identifiant, au cas où le rang aurait bougé."""
+        file = [t for t in file if isinstance(t, dict) and t.get("id")][:500]
+        if not file:
+            return
+        actuel = (self.file[self.index] if 0 <= self.index < len(self.file) else {}).get("id")
+        if not (0 <= index < len(file) and file[index].get("id") == actuel):
+            rangs = [i for i, t in enumerate(file) if t.get("id") == actuel]
+            index = min(rangs, key=lambda i: abs(i - self.index)) if rangs else max(0, min(self.index, len(file) - 1))
+        self.file, self.index = file, index
+        if hasattr(self.pilote, "contexte"):
+            self.pilote.contexte = (self.file, self.index)
+            self.pilote.maj_file()
+        _garder_sessions()
+
     def resume(self) -> dict:
         t = self.file[self.index] if self.file else {}
-        return {"cible": self.cible, "index": self.index, "titre": t, "erreur": self.erreur,
+        return {"cible": self.cible, "index": self.index, "titre": t, "erreur": self.erreur, "total": len(self.file),
                 **{k: self.dernier.get(k) for k in ("etat", "position", "duree", "volume")}}
 
     def fermer(self, arreter: bool = True):
@@ -711,6 +737,9 @@ def commande(profil_id: str, action: str, valeur=None) -> dict | None:
         s.jouer(max(s.index - 1, 0))
     elif action == "index":
         s.jouer(int(valeur))
+    elif action == "file":       # valeur = {"file": [...], "index": rang du titre en cours dans cette file}
+        v = valeur if isinstance(valeur, dict) else {}
+        s.changer_file(v.get("file") or [], int(v.get("index") or 0))
     elif action == "volume":
         s.pilote.volume(float(valeur))
     elif action == "aller":

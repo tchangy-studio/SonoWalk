@@ -737,6 +737,7 @@ function ajouterFile(t) {
   if (!etat.file.length) { etat.file = [t]; lireIndex(0); afficherFile(); toast(`Lecture de « ${t.title} »`); return; }   // on reste sur l'album
   etat.file.push(t);
   afficherFile();
+  if (etat.diffusion && diffusion) diffusion.majFile();      // l'appareil doit connaître le titre ajouté
   toast(`« ${t.title} » ajouté à la file`);
 }
 function afficherFile() {
@@ -748,7 +749,11 @@ function afficherFile() {
     const [a, b] = li.querySelectorAll('span');
     a.textContent = `${i + 1}. ${t.artist} – ${t.title}`;
     b.textContent = duree(t.duration);
-    li.querySelector('button').onclick = () => (etat.diffusion ? diffusion.commande('index', i) : lireIndex(i));
+    li.querySelector('button').onclick = async () => {
+      if (!etat.diffusion) return lireIndex(i);
+      if (typeof etat.diffusion.total === 'number' && etat.diffusion.total !== etat.file.length) await diffusion.majFile();
+      diffusion.commande('index', i);
+    };
     return li;
   }));
 }
