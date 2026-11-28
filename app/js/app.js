@@ -1,6 +1,6 @@
 // SonoWalk — appli principale
 import { Subsonic } from './subsonic.js';
-import { api, demanderCode, demanderImages, installation, codeOublie, gerer, quandFenetre } from './profils.js';
+import { api, demanderCode, demanderImages, installation, codeOublie, gerer, quandFenetre, fenetre } from './profils.js';
 import { initDiffusion } from './diffusion.js';
 import { initRadios } from './radios.js';
 import { regrouper, premierArtiste, cleArtiste, estGenerique, plat } from './regroupe.js';
@@ -549,7 +549,7 @@ function rechercher(texte) {
         b.querySelector('b').textContent = t.title;
         b.querySelector('small').textContent = [t.artist, /unknown album/i.test(t.album || '') ? '' : t.album].filter(Boolean).join(' · ');
         b.querySelector('.ajout-file').onclick = (ev) => { ev.stopPropagation(); ajouterFile(t); };
-        b.onclick = () => lireMaintenant(t);
+        b.onclick = () => menuTitre(t);
         return b;
       }));
     }
@@ -606,7 +606,7 @@ async function ouvrirAlbum(id, pret = null) {
     li.querySelector('span').textContent = a.melange ? `${t.artist || ''} – ${t.title}` : `${t.track ? `${t.track}. ` : ''}${t.title}`;
     li.querySelector('small').textContent = duree(t.duration);
     // un titre touché passe tout de suite sans effacer la file (« Tout lire » lance l'album) ; « + » l'ajoute en fin de file
-    li.querySelector('.piste').onclick = () => lireMaintenant(t);
+    li.querySelector('.piste').onclick = () => menuTitre(t);
     li.querySelector('.ajout-file').onclick = () => ajouterFile(t);
     li.querySelector('.radio-titre').onclick = () => lancerRadio(t);
     return li;
@@ -829,6 +829,30 @@ function lireMaintenant(t) {
     diffusion.majFile().then(() => diffusion.commande('index', i));      // l'appareil apprend la file, puis saute au titre
   } else lireIndex(i);
   afficher('lecteur');
+}
+// Titre touché : on propose, comme sur la télé (28/11) — lire maintenant, lire ensuite, ou ajouter à la fin.
+function menuTitre(t) {
+  const boutons = [['Lire maintenant', 'bouton', () => lireMaintenant(t)],
+    ['Lire ensuite', 'bouton secondaire', () => lireEnsuite(t)],
+    ['Ajouter à la fin de la file', 'bouton secondaire', () => ajouterFile(t)],
+    ['Annuler', 'bouton secondaire', null]];
+  const zone = document.createElement('div');
+  zone.className = 'menu-titre';
+  const d = fenetre(t.artist ? `${t.title} — ${t.artist}` : t.title, zone);
+  for (const [nom, classe, action] of boutons) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = classe; b.textContent = nom;
+    b.style.cssText = 'display:block;width:100%;margin:.4em 0';
+    b.onclick = () => { d.close(); action?.(); };
+    zone.append(b);
+  }
+}
+function lireEnsuite(t) {
+  if (!etat.file.length || etat.index < 0) { ajouterFile(t); return; }
+  etat.file.splice(etat.index + 1, 0, t);
+  afficherFile();
+  if (etat.diffusion && diffusion) diffusion.majFile();
+  toast(`« ${t.title} » passera après le titre en cours`);
 }
 function ajouterFile(t) {
   if (!etat.file.length) { etat.file = [t]; lireIndex(0); afficherFile(); toast(`Lecture de « ${t.title} »`); return; }   // on reste sur l'album
