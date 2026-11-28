@@ -329,6 +329,14 @@ def recepteur_attente(id_: str, nom: str, delai: float = 20.0) -> list:
 def recepteur_etat(id_: str, etat: dict) -> None:
     r = _recepteur(id_)
     r["vu"] = time.time()
+    n_appli, d = int(etat.get("n") or 0), r.get("dernier_lire")
+    if 0 < n_appli < r["n"] and d and d.get("n") == r["n"] and time.time() - r.get("dernier_lire_le", 0) > 8:
+        # l'appli joue encore un ancien titre 8 s après l'ordre : l'ordre s'est perdu (attente coupée en route, vu le 28/11)
+        log.info("récepteur : ordre « lire » n°%d non reçu par l'appli, renvoyé", r["n"])
+        r["dernier_lire_le"] = time.time()
+        with _verrou_r:
+            r["commandes"].append(d)
+        r["evt"].set()
     if int(etat.get("n") or 0) == 0 and r["n"] > 0 and r["etat"].get("etat") in ("lecture", "pause") and time.time() - r.get("charge_le", 0) > 12:
         # l'appli vient d'être relancée sur l'appareil (elle repart de zéro) alors qu'on la croyait en train de jouer
         r["etat"] = {"etat": "arret", "n": r["n"], "appli_relancee": True}
@@ -434,13 +442,18 @@ class PiloteRecepteur(Pilote):
         self.r["etat"] = {"etat": "lecture", "n": self.r["n"]}
         file, index = self.contexte
         extrait = self._extrait()
-        self._envoyer(action="lire", n=self.r["n"], url=adresse, debut=debut,
+        self.r["dernier_lire_le"] = time.time()
+        self._envoyer_lire(action="lire", n=self.r["n"], url=adresse, debut=debut,
                       spectre="" if t.get("radio") else sp.demander(t.get("id"), url),      # vrai spectre (spectre.py) ; pas pour une radio
                       profil=self.profil, radio=bool(t.get("radio")),
                       eq=(self.eq.get("nom") or "perso") if egalise else "",
                       titre=t.get("title") or "", artiste=t.get("artist") or "", album=t.get("album") or "",
                       pochette=pochette or "", duree=t.get("duration") or 0,
                       skin=self.skin, file=extrait, rang=index + 1, total=len(file))
+
+    def _envoyer_lire(self, **c):
+        self.r["dernier_lire"] = c      # gardé : renvoyé si l'appli ne l'a pas reçu (voir recepteur_etat)
+        self._envoyer(**c)
 
     def _extrait(self) -> list:
         """Extrait de la file d'attente montré à l'écran : 11 titres autour de celui qui joue."""

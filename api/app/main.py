@@ -29,10 +29,15 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s : %(message
 app = FastAPI(title="SonoWalk", docs_url=None, redoc_url=None, openapi_url=None)
 COOKIE, COOKIE_GERER = "sw_session", "sw_gerer"
 _verrou_comptes = threading.Lock()
+_recherches_photos = threading.BoundedSemaphore(6)
 
 
 @app.on_event("startup")
-def _demarrage():
+async def _demarrage():
+    # 28/11 : avec 40 fils (réglage par défaut), la liste des artistes du téléphone (une photo cherchée sur Internet par
+    # artiste) prenait tous les fils ; le flux du Player, servi lui aussi par des fils, s'est arrêté net (« Media error »).
+    import anyio
+    anyio.to_thread.current_default_thread_limiter().total_tokens = 200
     pf.initialiser()
     ra.initialiser()
 
@@ -271,7 +276,8 @@ def pochette(artiste: str = "", album: str = "", titre: str = "", id: str = "", 
 
 @app.get("/api/artiste/image")
 def artiste_image(nom: str = "", p: dict = Depends(joueur)):
-    chemin = po.artiste(nom)
+    with _recherches_photos:          # pas plus de 6 recherches de photo à la fois : le reste attend son tour
+        chemin = po.artiste(nom)
     if not chemin:
         return Response(status_code=404, headers={"Cache-Control": "max-age=86400"})
     return FileResponse(chemin, media_type="image/jpeg", headers={"Cache-Control": "max-age=2592000"})
