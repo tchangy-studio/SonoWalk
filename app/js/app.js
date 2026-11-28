@@ -396,6 +396,22 @@ function ligneArtiste(g, nom, action) {
   return b;
 }
 let defilementArtistes = 0;      // où l'on était dans la liste des artistes, pour y revenir
+// Titres de l'artiste rangés dans des compilations (« Top 50 », bandes originales…) : la page de l'artiste, construite
+// à partir de ses albums, ne les montrait jamais. Recherche sur le mot le plus long de son nom (« Hammer » trouve aussi
+// « M.C. Hammer »), puis on ne garde que les titres de cet artiste hors de ses propres albums.
+async function compilationsArtiste(g, cle, gen) {
+  const nom = nomDe(g);
+  const mot = nom.split(/\s+/).filter((m) => m.replace(/\W/g, '').length >= 3).sort((x, y) => y.length - x.length)[0] || nom;
+  let r;
+  try { r = await etat.api.recherche(mot); } catch { return; }
+  if (gen !== pageAlbums.generation) return;                 // on a quitté la page entre-temps
+  const siens = new Set(g.albums.map((a) => a.id));
+  const titres = (r.song || []).filter((t) => cleArtiste(t.artist) === cle && !siens.has(t.albumId));
+  if (!titres.length) return;
+  const carte = carteAlbum({ id: `g:compil:${cle}`, name: 'Sur des compilations', artist: `${titres.length} titre${titres.length > 1 ? 's' : ''}`,
+    coverArt: titres[0].coverArt, ids: [], extra: titres });
+  $('#grille-albums .tete-artiste')?.after(carte);
+}
 async function chargerArtistes(cle = null, { revenir = false } = {}) {
   const grille = $('#grille-albums');
   pageAlbums = { decalage: 0, fini: true, enCours: false, generation: pageAlbums.generation + 1 };
@@ -420,6 +436,7 @@ async function chargerArtistes(cle = null, { revenir = false } = {}) {
     grille.replaceChildren(tete, ...regrouper(g.albums, sesDossiers, { alpha: true }).map(carteAlbum));
     $('#etat-biblio').textContent = `${g.titres} titre${g.titres > 1 ? 's' : ''}`;
     window.scrollTo(0, 0);
+    if (!etat.horsLigne) compilationsArtiste(g, cle, gen);
     return;
   }
   const liste = [...groupes.values()].map((g) => ({ g, nom: nomDe(g) })).sort((x, y) => fr(x.nom, y.nom));
