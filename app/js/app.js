@@ -668,8 +668,24 @@ async function ouvrirPlaylist(p) {
   let d;
   try { d = await etat.api.playlist(p.id); } catch { toast('Playlist indisponible.'); return; }
   const n = (d.entry || []).length;
-  ouvrirAlbum(p.id, { id: p.id, name: d.name || p.name, artist: `Playlist · ${n} titre${n > 1 ? 's' : ''}`, coverArt: d.coverArt || p.coverArt,
+  await ouvrirAlbum(p.id, { id: p.id, name: d.name || p.name, artist: `Playlist · ${n} titre${n > 1 ? 's' : ''}`, coverArt: d.coverArt || p.coverArt,
     song: d.entry || [], melange: true });
+  // supprimer : seulement ses propres playlists (celles des autres profils restent à eux)
+  if (p.owner && p.owner !== etat.api.auth?.u) return;
+  const rangee = $('#detail-album .rangee-boutons');
+  if (!rangee) return;
+  const b = document.createElement('button');
+  b.className = 'bouton secondaire'; b.type = 'button'; b.textContent = 'Supprimer';
+  b.onclick = async () => {
+    if (!confirm(`Supprimer la playlist « ${d.name || p.name} » ? Les titres restent dans la bibliothèque.`)) return;
+    try { await etat.api.appel('deletePlaylist', { id: p.id }); } catch (e) { toast(`Suppression impossible : ${e.message}`); return; }
+    toast('Playlist supprimée');
+    etat.tri = 'playlists';
+    document.querySelectorAll('[data-tri]').forEach((x) => x.classList.toggle('actif', x.dataset.tri === 'playlists'));
+    afficher('biblio');
+    chargerAlbums();
+  };
+  rangee.append(b);
 }
 async function chargerAlbums() {
   const grille = $('#grille-albums');
