@@ -40,8 +40,8 @@
 .lecteur[data-skin="k7"] .lcd::before { left: calc(34% - 30px); }
 .lecteur[data-skin="k7"] .lcd::after { left: calc(66% - 30px); --r: var(--r2); }
 .lecteur[data-skin="k7"].en-lecture .lcd::before, .lecteur[data-skin="k7"].en-lecture .lcd::after { animation-play-state: running; }
-/* lecture : la bande va de gauche à droite, les deux bobines tournent dans le sens des aiguilles d'une montre */
-@keyframes k7-tourne { to { transform: rotate(360deg); } }
+/* lecture : la bande sort par le bas de la bobine de gauche et file vers la droite : les deux bobines tournent dans le sens inverse des aiguilles d une montre */
+@keyframes k7-tourne { to { transform: rotate(-360deg); } }
 .lecteur[data-skin="k7"] .lcd-temps { font: 800 34px 'Exo 2', sans-serif; letter-spacing: .05em; }
 .lecteur[data-skin="k7"] .lcd-infos { font-size: 12px; opacity: .75; }
 .lecteur[data-skin="k7"] .lcd-defile { font-size: 15px; }
