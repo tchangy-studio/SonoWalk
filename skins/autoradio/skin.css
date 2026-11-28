@@ -28,3 +28,7 @@
 .lecteur[data-skin="autoradio"] .file { background: linear-gradient(180deg, #3A3D42, #1B1C1F); border: 1px solid #0A0A0B; border-radius: 4px; padding: 8px; }
 .lecteur[data-skin="autoradio"] .file ol { border: 2px solid #0A0A0B; font: 14px/1.35 'Share Tech Mono', monospace; text-shadow: 0 0 5px #39FF4A66; }
 .lecteur[data-skin="autoradio"] .file-actions button { border-radius: 3px; font: 700 10px 'Orbitron', sans-serif; letter-spacing: .1em; }
+.lecteur[data-skin="autoradio"] .file-pochette { display: block; flex: none; width: 30px; height: 30px; border-radius: 2px; object-fit: cover; opacity: .9; box-shadow: 0 0 0 1px #145A1B; }
+.lecteur[data-skin="autoradio"] .file li button { align-items: center; gap: 8px; }
+.lecteur[data-skin="autoradio"] .file li button span:first-of-type { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lecteur[data-skin="autoradio"] .lcd-pochette:not([hidden]) { display: block; flex: none; width: 46px; height: 46px; border-radius: 2px; object-fit: cover; box-shadow: 0 0 0 2px #145A1B, 0 0 10px #39FF4A44; }

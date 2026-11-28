@@ -28,3 +28,6 @@
 .lecteur[data-skin="minidisc"] .file { background: linear-gradient(180deg, #2A64A6, #1E4F88); border-radius: 12px; padding: 8px 10px 10px; }
 .lecteur[data-skin="minidisc"] .file ol { border: 2px solid #133A66; border-radius: 8px; font: 13px/1.35 'Share Tech Mono', monospace; }
 .lecteur[data-skin="minidisc"] .file-actions button { border-radius: 14px; font: 800 11px 'Exo 2', sans-serif; }
+.lecteur[data-skin="minidisc"] .file-pochette { display: block; flex: none; width: 30px; height: 30px; border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 2px #9EA4AC; }
+.lecteur[data-skin="minidisc"] .file li button { align-items: center; gap: 8px; }
+.lecteur[data-skin="minidisc"] .file li button span:first-of-type { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

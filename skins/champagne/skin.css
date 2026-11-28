@@ -29,3 +29,6 @@
 .lecteur[data-skin="champagne"] .file ol { border: 2px solid #2A2A2A; border-radius: 4px; font: 13px/1.35 'Share Tech Mono', monospace; }
 .lecteur[data-skin="champagne"] .file li:nth-child(even) button { background: #F1E2BE; }
 .lecteur[data-skin="champagne"] .file-actions button { border-radius: 14px; font: 800 10px 'Exo 2', sans-serif; letter-spacing: .1em; background: #1E1E1E; color: #F3E7C9; }
+.lecteur[data-skin="champagne"] .file-pochette { display: block; flex: none; width: 30px; height: 30px; border-radius: 3px; object-fit: cover; filter: sepia(.35); box-shadow: 0 0 0 1px #2A2A2A; }
+.lecteur[data-skin="champagne"] .file li button { align-items: center; gap: 8px; }
+.lecteur[data-skin="champagne"] .file li button span:first-of-type { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

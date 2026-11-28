@@ -28,3 +28,6 @@
 .lecteur[data-skin="poche-lcd"] .file { background: #C9C5BC; border-radius: 8px; padding: 8px; }
 .lecteur[data-skin="poche-lcd"] .file ol { border: 6px solid #5D5F6E; border-radius: 6px; font: 17px/1.25 'VT323', monospace; }
 .lecteur[data-skin="poche-lcd"] .file-actions button { border-radius: 12px; font: 15px 'VT323', monospace; background: #8C8A94; color: #2E2D33; border: none; }
+.lecteur[data-skin="poche-lcd"] .file-pochette { display: block; flex: none; width: 30px; height: 30px; border-radius: 2px; object-fit: cover; filter: grayscale(1) sepia(1) hue-rotate(40deg) saturate(2.2) brightness(.75); image-rendering: pixelated; }
+.lecteur[data-skin="poche-lcd"] .file li button { align-items: center; gap: 8px; }
+.lecteur[data-skin="poche-lcd"] .file li button span:first-of-type { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
