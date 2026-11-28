@@ -412,6 +412,38 @@ async function compilationsArtiste(g, cle, gen) {
     coverArt: titres[0].coverArt, ids: [], extra: titres });
   $('#grille-albums .tete-artiste')?.after(carte);
 }
+// Tous les titres de l'artiste sous ses albums (demande de Jérémy, 28/11) : même ligne que dans un album (menu au toucher,
+// « + » pour la file, radio à partir du titre), précédée de « Tout lire ».
+async function titresArtiste(g, gen) {
+  const albums = g.albums.slice(0, 40);
+  const lots = await Promise.all(albums.map((a) => etat.api.album(a.id).catch(() => null)));
+  if (gen !== pageAlbums.generation) return;                 // on a quitté la page entre-temps
+  const cle = g.cle;
+  const titres = [];
+  lots.filter(Boolean).forEach((x) => titres.push(...(x.song || []).filter((t) => !cle || !t.artist || cleArtiste(t.artist) === cle
+    || (x.artist && cleArtiste(x.artist) === cle))));
+  if (!titres.length) return;
+  const bloc = document.createElement('section');
+  bloc.className = 'titres-artiste';
+  bloc.style.cssText = 'grid-column: 1 / -1; margin-top: 8px';
+  bloc.innerHTML = '<div class="rangee" style="display:flex;align-items:center;justify-content:space-between;gap:8px"><h2 style="margin:8px 0"></h2>'
+    + '<button class="bouton" type="button">Tout lire</button></div><ol class="pistes"></ol>';
+  bloc.querySelector('h2').textContent = `${titres.length} titre${titres.length > 1 ? 's' : ''}`;
+  bloc.querySelector('.bouton').onclick = () => lireFile(titres, 0);
+  bloc.querySelector('.pistes').replaceChildren(...titres.map((t) => {
+    const li = document.createElement('li');
+    li.innerHTML = '<button class="piste"><span></span><small></small></button><button class="radio-titre" aria-label="Radio à partir de ce titre" title="Radio à partir de ce titre">'
+      + '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2"/><path d="M8.5 15.5a5 5 0 0 1 0-7M15.5 8.5a5 5 0 0 1 0 7M5.6 18.4a9 9 0 0 1 0-12.8M18.4 5.6a9 9 0 0 1 0 12.8"/></svg></button>'
+      + '<button class="ajout-file" aria-label="Ajouter à la file d’attente">+</button>';
+    li.querySelector('span').textContent = t.title;
+    li.querySelector('small').textContent = [t.album, duree(t.duration)].filter(Boolean).join(' · ');
+    li.querySelector('.piste').onclick = () => menuTitre(t);
+    li.querySelector('.ajout-file').onclick = () => ajouterFile(t);
+    li.querySelector('.radio-titre').onclick = () => lancerRadio(t);
+    return li;
+  }));
+  $('#grille-albums').append(bloc);
+}
 async function chargerArtistes(cle = null, { revenir = false } = {}) {
   const grille = $('#grille-albums');
   pageAlbums = { decalage: 0, fini: true, enCours: false, generation: pageAlbums.generation + 1 };
@@ -436,7 +468,7 @@ async function chargerArtistes(cle = null, { revenir = false } = {}) {
     grille.replaceChildren(tete, ...regrouper(g.albums, sesDossiers, { alpha: true }).map(carteAlbum));
     $('#etat-biblio').textContent = `${g.titres} titre${g.titres > 1 ? 's' : ''}`;
     window.scrollTo(0, 0);
-    if (!etat.horsLigne) compilationsArtiste(g, cle, gen);
+    if (!etat.horsLigne) { compilationsArtiste(g, cle, gen); titresArtiste(g, gen); }
     return;
   }
   const liste = [...groupes.values()].map((g) => ({ g, nom: nomDe(g) })).sort((x, y) => fr(x.nom, y.nom));
