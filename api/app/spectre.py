@@ -47,15 +47,18 @@ def analyser(source: str) -> str:
     centres = (bords[:-1] * bords[1:]) ** 0.5
     pente = 3.0 * np.clip(np.log2(centres / 100.0), 0, None)             # +3 dB par octave : les aigus se voient comme sur un vrai afficheur
     fenetre = np.hanning(TAILLE).astype(np.float32)
-    lignes = []
+    blocs = []
     for debut in range(0, n, 400):                                       # par paquets, pour ne pas tout garder en mémoire
         i = np.arange(TAILLE)[None, :] + pas * np.arange(debut, min(n, debut + 400))[:, None]
         spec = np.abs(np.fft.rfft(x[i] * fenetre, axis=1))
         niveaux = np.stack([spec[:, m].max(axis=1) for m in masques], axis=1)
-        db = 20 * np.log10(niveaux / (TAILLE / 4) + 1e-9) + pente[None, :]
-        chiffres = np.clip(np.rint((db + 42.0) / 42.0 * 9), 0, 9).astype(np.uint8) + 48
-        lignes.append(chiffres.tobytes().decode("ascii"))
-    return "".join(lignes)
+        blocs.append(20 * np.log10(niveaux / (TAILLE / 4) + 1e-9) + pente[None, :])
+    db = np.concatenate(blocs)
+    # échelle propre au titre : les passages forts (98e centile) montent en haut de l'afficheur, 30 dB plus bas il est vide.
+    # Un morceau calme occupe ainsi toute la hauteur, comme un morceau fort.
+    haut = float(np.percentile(db, 98))
+    chiffres = np.clip(np.rint((db - (haut - 30.0)) / 30.0 * 9), 0, 9).astype(np.uint8) + 48
+    return chiffres.tobytes().decode("ascii")
 
 
 def demander(titre_id: str, source: str) -> str:
@@ -63,7 +66,7 @@ def demander(titre_id: str, source: str) -> str:
     if not titre_id or not source:
         return ""
     DOSSIER.mkdir(parents=True, exist_ok=True)
-    fichier = DOSSIER / (hashlib.sha1(str(titre_id).encode()).hexdigest() + ".txt")
+    fichier = DOSSIER / (hashlib.sha1(str(titre_id).encode()).hexdigest() + ".v2.txt")      # v2 : échelle propre au titre
     cle = secrets.token_urlsafe(12)
     with _verrou:
         vieux = time.time() - 6 * 3600

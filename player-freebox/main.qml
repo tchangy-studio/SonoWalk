@@ -29,6 +29,9 @@ Application {
     property string partition: ""         // vrai spectre du titre, analysé par le serveur : chiffres 0-9, 24 par image
     property int imagesParSeconde: 10
     property string cleSpectre: ""
+    property real posVue: 0                // dernière position annoncée par le lecteur (ms)…
+    property real posVueA: 0               // … et l'heure à laquelle on l'a vue
+    onPosChanged: { posVue = pos; posVueA = Date.now(); }
     property real vol: 0.7                 // volume de l'appli : l'affichage suit cette valeur, pas celle que le lecteur veut bien annoncer
     property real debut: 0                 // secondes déjà passées quand le flux a commencé (flux égalisé repris en cours de titre)
     property real dureeConnue: 0           // durée du titre donnée par le serveur (un flux égalisé n'annonce pas la sienne)
@@ -174,7 +177,8 @@ Application {
         onTriggered: {
             var v = [], ancien = appli.niveaux, t = Date.now() / 1000;
             // vrai spectre : l'image de la partition qui correspond à la position de lecture
-            var image = appli.partition !== "" ? Math.floor(appli.pos / 1000 * appli.imagesParSeconde) * 24 : -1;
+            var ici = appli.posVue + Math.min(1500, Date.now() - appli.posVueA);      // position fine, à la dizaine de millisecondes
+            var image = appli.partition !== "" ? Math.floor(ici / 1000 * appli.imagesParSeconde) * 24 : -1;
             var vrai = image >= 0 && image + 24 <= appli.partition.length;
             for (var i = 0; i < 24; i++) {
                 var cible = 0;
