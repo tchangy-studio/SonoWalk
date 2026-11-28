@@ -245,7 +245,7 @@ Application {
                 if (titres.length) {
                     lignes.push({ texte: "Tous les titres", sous: titres.length + (titres.length > 1 ? " titres" : " titre"), type: "ajout", titres: titres });
                     for (i = 0; i < titres.length; i++)
-                        lignes.push({ texte: titres[i].title, sous: titres[i].album || "", type: "ajout", titres: [titres[i]], image: adr(titres[i].image || ""),
+                        lignes.push({ texte: titres[i].title, sous: titres[i].album || "", type: "ajout", titres: [titres[i]], file: titres, index: i, image: adr(titres[i].image || ""),
                                       duree: titres[i].duration ? duree(titres[i].duration * 1000) : "" });
                 }
                 return lignes;
@@ -255,7 +255,7 @@ Application {
                 var lignes = [{ texte: "Tout l'album", sous: d.titres.length + " titres", type: "ajout", titres: d.titres, image: adr(d.image) }];
                 for (var i = 0; i < d.titres.length; i++) {
                     var t = d.titres[i];
-                    lignes.push({ texte: (t.track ? t.track + ". " : "") + t.title, sous: t.artist || "", type: "ajout", titres: [t],
+                    lignes.push({ texte: (t.track ? t.track + ". " : "") + t.title, sous: t.artist || "", type: "ajout", titres: [t], file: d.titres, index: i,
                                   duree: t.duration ? duree(t.duration * 1000) : "" });
                 }
                 return lignes;
@@ -279,6 +279,14 @@ Application {
         zone = zoneAvantChoix;
         if (!l || i === 3) return;
         message = "…";
+        if (i === 0) {
+            // lire maintenant : la file est remplacée (l'album ou la liste d'où vient le titre, à partir de lui)
+            requete("POST", "/api/recepteur/jouer", { s: session, id: ident, file: l.file || l.titres, index: l.file ? l.index : 0 }, function (statut, d) {
+                message = statut === 200 ? "Lecture : " + (l.titres.length > 1 ? l.titres.length + " titres" : "« " + l.titres[0].title + " »")
+                                         : (d.detail || "Lancement impossible.");
+            });
+            return;
+        }
         requete("POST", "/api/recepteur/ajouter", { s: session, id: ident, titres: l.titres, ensuite: i === 1, jouer: i === 0 }, function (statut, d) {
             if (statut !== 200) { message = d.detail || "Impossible pour l'instant."; return; }
             var quoi = l.titres.length > 1 ? l.titres.length + " titres" : "« " + l.titres[0].title + " »";

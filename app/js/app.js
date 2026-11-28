@@ -431,14 +431,14 @@ async function titresArtiste(g, gen) {
     + '<button class="bouton" type="button">Tout lire</button></div><ol class="pistes"></ol>';
   bloc.querySelector('h2').textContent = `${titres.length} titre${titres.length > 1 ? 's' : ''}`;
   bloc.querySelector('.bouton').onclick = () => lireFile(titres, 0);
-  bloc.querySelector('.pistes').replaceChildren(...titres.map((t) => {
+  bloc.querySelector('.pistes').replaceChildren(...titres.map((t, i) => {
     const li = document.createElement('li');
     li.innerHTML = '<button class="piste"><span></span><small></small></button><button class="radio-titre" aria-label="Radio à partir de ce titre" title="Radio à partir de ce titre">'
       + '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2"/><path d="M8.5 15.5a5 5 0 0 1 0-7M15.5 8.5a5 5 0 0 1 0 7M5.6 18.4a9 9 0 0 1 0-12.8M18.4 5.6a9 9 0 0 1 0 12.8"/></svg></button>'
       + '<button class="ajout-file" aria-label="Ajouter à la file d’attente">+</button>';
     li.querySelector('span').textContent = t.title;
     li.querySelector('small').textContent = [t.album, duree(t.duration)].filter(Boolean).join(' · ');
-    li.querySelector('.piste').onclick = () => menuTitre(t);
+    li.querySelector('.piste').onclick = () => menuTitre(t, titres, i);
     li.querySelector('.ajout-file').onclick = () => ajouterFile(t);
     li.querySelector('.radio-titre').onclick = () => lancerRadio(t);
     return li;
@@ -638,8 +638,8 @@ async function ouvrirAlbum(id, pret = null) {
       + '<button class="ajout-file" aria-label="Ajouter à la file d’attente">+</button>';
     li.querySelector('span').textContent = a.melange ? `${t.artist || ''} – ${t.title}` : `${t.track ? `${t.track}. ` : ''}${t.title}`;
     li.querySelector('small').textContent = duree(t.duration);
-    // un titre touché passe tout de suite sans effacer la file (« Tout lire » lance l'album) ; « + » l'ajoute en fin de file
-    li.querySelector('.piste').onclick = () => menuTitre(t);
+    // un titre touché : menu (lire maintenant = l'album à partir de ce titre) ; « + » l'ajoute en fin de file
+    li.querySelector('.piste').onclick = () => menuTitre(t, titres, i);
     li.querySelector('.ajout-file').onclick = () => ajouterFile(t);
     li.querySelector('.radio-titre').onclick = () => lancerRadio(t);
     return li;
@@ -897,8 +897,10 @@ function lireMaintenant(t) {
   afficher('lecteur');
 }
 // Titre touché : on propose, comme sur la télé (28/11) — lire maintenant, lire ensuite, ou ajouter à la fin.
-function menuTitre(t) {
-  const boutons = [['Lire maintenant', 'bouton', () => lireMaintenant(t)],
+// « Lire maintenant » remplace la file (demande de Jérémy, 28/11) : par l'album ou la liste d'où vient le titre, à partir
+// de lui, sinon par ce seul titre. « Lire ensuite » et « Ajouter » gardent la file.
+function menuTitre(t, liste = null, rang = 0) {
+  const boutons = [['Lire maintenant', 'bouton', () => (liste ? lireFile(liste, rang) : lireFile([t], 0))],
     ['Lire ensuite', 'bouton secondaire', () => lireEnsuite(t)],
     ['Ajouter à la fin de la file', 'bouton secondaire', () => ajouterFile(t)],
     ['Annuler', 'bouton secondaire', null]];
