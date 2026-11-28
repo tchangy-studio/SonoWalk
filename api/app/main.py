@@ -435,7 +435,7 @@ def _reprendre_diffusion(p: dict) -> None:
     try:
         if p["id"] not in df._sessions:
             flux, pochette = _urls(p["id"], format_mp3=False)
-            df.reprendre(p["id"], flux, pochette, p.get("skin") or "", p.get("egaliseur"), _reglages_ha())
+            df.reprendre(p["id"], flux, pochette, p.get("skin") or "", p.get("egaliseur"), _reglages_ha(), _profil_tele(p))
     except Exception:  # noqa: BLE001
         log.exception("reprise de diffusion")
 
@@ -444,6 +444,15 @@ def _reprendre_diffusion(p: dict) -> None:
 def diffusion_etat(p: dict = Depends(joueur)):
     _reprendre_diffusion(p)
     return {"en_cours": df.etat(p["id"])}
+
+
+@app.get("/api/diffusion/file")
+def diffusion_file(p: dict = Depends(joueur)):
+    """La file telle que le serveur la joue (modifiée depuis la télé, par exemple) : le téléphone la reprend."""
+    s = df._sessions.get(p["id"])
+    if not s:
+        raise HTTPException(404, "Aucune diffusion en cours.")
+    return {"file": s.file, "index": s.index, "file_v": s.file_v}
 
 
 @app.post("/api/diffusion/commande")
@@ -685,6 +694,37 @@ def tele_radio(corps: dict = Body(...)):
         return JSONResponse({"detail": str(e)}, status_code=502)
     log.info("télé : %s écoute la radio %s", p["nom"], st["nom"])
     return {"en_cours": r}
+
+
+@app.get("/api/recepteur/qui")
+def tele_qui(id: str = ""):
+    """Qui diffuse vers cette télé ? Pour qu'elle se mette sur ce profil sans le demander."""
+    for pid, s in list(df._sessions.items()):
+        if s.actif and (s.cible or {}).get("id") == id:
+            p = next((x for x in pf.liste() if x["id"] == pid), None)
+            if p:
+                return {"profil": _profil_tele(p)}
+    return {"profil": None}
+
+
+@app.post("/api/recepteur/ajouter")
+def tele_ajouter(corps: dict = Body(...)):
+    """Titres ajoutés à la file depuis la télé, sans couper ce qui joue. Rien ne joue pour ce profil : on lance."""
+    p = _tele(str(corps.get("s") or ""))
+    rid = str(corps.get("id") or "")[:40]
+    titres = [_titre_tele(t) for t in (corps.get("titres") or []) if isinstance(t, dict) and t.get("id")][:500]
+    if not titres:
+        raise HTTPException(400, "Rien à ajouter.")
+    try:
+        if p["id"] in df._sessions:
+            r = df.commande(p["id"], "ajouter", {"titres": titres, "ensuite": bool(corps.get("ensuite"))})
+            log.info("télé : %s ajoute %d titre(s) à la file", p["nom"], len(titres))
+            return {"en_cours": r, "ajoute": True}
+        flux, pochette = _urls(p["id"], format_mp3=False)
+        r = df.lancer(p["id"], _cible_tele(rid, p), titres, 0, 0, _reglages_ha(), flux, pochette)
+    except (df.ErreurDiffusion, nd.ErreurNavidrome) as e:
+        return JSONResponse({"detail": str(e)}, status_code=502)
+    return {"en_cours": r, "ajoute": False}
 
 
 @app.post("/api/recepteur/commande")

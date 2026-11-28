@@ -13,6 +13,16 @@ const ICONES = {
 // L'appli fournit : etat (file, index), audio, toast, et des fonctions pour se resynchroniser.
 export function initDiffusion({ etat, audio, toast, apresChangement }) {
   let suivi = null;
+  let fileV = null;      // version de la file côté serveur : si elle change sans nous (titre ajouté depuis la télé), on la reprend
+  const noterV = (d) => { const v = d?.file_v ?? d?.en_cours?.file_v; if (typeof v === 'number') fileV = v; };
+
+  async function reprendreFile() {
+    const r = await api('/api/diffusion/file');
+    if (!r.ok || !Array.isArray(r.data.file)) return;
+    etat.file = r.data.file;
+    etat.index = r.data.index;
+    fileV = r.data.file_v;
+  }
 
   const titresPourServeur = () => etat.file.map((t) => ({
     id: t.id, title: t.title, artist: t.artist, album: t.album, coverArt: t.coverArt, duration: t.duration,
@@ -28,6 +38,7 @@ export function initDiffusion({ etat, audio, toast, apresChangement }) {
     if (!r.ok) { toast(r.data.detail || 'Diffusion impossible.'); return; }
     audio.pause();
     etat.diffusion = { ...r.data, cible };
+    noterV(r.data);
     suivre();
     apresChangement();
     toast(`Musique sur ${cible.nom}`);
@@ -42,6 +53,7 @@ export function initDiffusion({ etat, audio, toast, apresChangement }) {
       cible: { type: cible.type, id: cible.id, nom: cible.nom }, file: titresPourServeur(), index: Math.max(0, index), position: 0 } });
     if (!r.ok) { toast(r.data.detail || 'Diffusion impossible.'); return; }
     etat.diffusion = { ...r.data, cible };
+    noterV(r.data);
     apresChangement();
   }
 
@@ -52,6 +64,7 @@ export function initDiffusion({ etat, audio, toast, apresChangement }) {
     const r = await api('/api/diffusion/commande', { methode: 'POST', json: { action: 'file',
       valeur: { file: titresPourServeur(), index: Math.max(0, etat.index) } } });
     if (!r.ok) { toast(r.data.detail || 'L’appareil n’a pas pris la file.'); return; }
+    noterV(r.data);
     if (r.data.en_cours) { etat.diffusion = { ...etat.diffusion, ...r.data.en_cours }; apresChangement(); }
   }
 
@@ -79,6 +92,10 @@ export function initDiffusion({ etat, audio, toast, apresChangement }) {
         return;                                            // on continue d'écouter : si la diffusion revient, on la reprend
       }
       sansSession = 0;
+      const v = r.data.en_cours.file_v;
+      if (typeof v === 'number' && v !== fileV) {
+        if (fileV !== null || etat.diffusion) await reprendreFile(); else fileV = v;
+      }
       const retrouvee = !etat.diffusion;
       etat.diffusion = { ...(etat.diffusion || {}), ...r.data.en_cours };
       if (retrouvee) audio.pause();
@@ -127,7 +144,9 @@ export function initDiffusion({ etat, audio, toast, apresChangement }) {
   }
 
   // reprise d'une diffusion déjà en cours (rechargement de la page, autre appareil du même profil)
-  api('/api/diffusion/etat').then((r) => { if (r.ok && r.data.en_cours) { etat.diffusion = r.data.en_cours; suivre(); apresChangement(); } });
+  api('/api/diffusion/etat').then(async (r) => {
+    if (r.ok && r.data.en_cours) { await reprendreFile(); etat.diffusion = r.data.en_cours; suivre(); apresChangement(); }
+  });
 
   return { ouvrir, commande, revenir, nouvelleFile, majFile };
 }

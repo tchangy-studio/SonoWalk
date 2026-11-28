@@ -544,6 +544,7 @@ class Session:
     def __init__(self, profil_id, cible, pilote, file, index, url_flux, url_pochette):
         self.profil_id, self.cible, self.pilote = profil_id, cible, pilote
         self.file, self.index = file, index
+        self.file_v = 0             # change à chaque modification de la file : le téléphone reprend alors celle du serveur
         self.url_flux, self.url_pochette = url_flux, url_pochette
         self.dernier = {"etat": "arret"}
         self.a_joue = False
@@ -614,15 +615,26 @@ class Session:
         if not (0 <= index < len(file) and file[index].get("id") == actuel):
             rangs = [i for i, t in enumerate(file) if t.get("id") == actuel]
             index = min(rangs, key=lambda i: abs(i - self.index)) if rangs else max(0, min(self.index, len(file) - 1))
+        if [t.get("id") for t in file] != [t.get("id") for t in self.file]:
+            self.file_v += 1
         self.file, self.index = file, index
         if hasattr(self.pilote, "contexte"):
             self.pilote.contexte = (self.file, self.index)
             self.pilote.maj_file()
         _garder_sessions()
 
+    def ajouter(self, titres: list, ensuite: bool = False) -> None:
+        """Titres ajoutés depuis la télé : à la fin de la file, ou juste après le titre en cours. Le son ne bouge pas."""
+        titres = [t for t in titres if isinstance(t, dict) and t.get("id")]
+        if not titres:
+            return
+        rang = self.index + 1 if ensuite else len(self.file)
+        self.changer_file(self.file[:rang] + titres + self.file[rang:], self.index)
+
     def resume(self) -> dict:
         t = self.file[self.index] if self.file else {}
         return {"cible": self.cible, "index": self.index, "titre": t, "erreur": self.erreur, "total": len(self.file),
+                "file_v": self.file_v,
                 **{k: self.dernier.get(k) for k in ("etat", "position", "duree", "volume")}}
 
     def fermer(self, arreter: bool = True):
@@ -662,7 +674,7 @@ def orpheline(recepteur_id: str) -> str | None:
     return None
 
 
-def reprendre(profil_id: str, url_flux, url_pochette, skin: str = "", egaliseur=None, reglages_ha=None) -> bool:
+def reprendre(profil_id: str, url_flux, url_pochette, skin: str = "", egaliseur=None, reglages_ha=None, profil=None) -> bool:
     """Retrouve la diffusion de ce profil notée avant un redémarrage, si l'appli de l'appareil est toujours ouverte."""
     if profil_id in _sessions:
         return True
@@ -676,6 +688,7 @@ def reprendre(profil_id: str, url_flux, url_pochette, skin: str = "", egaliseur=
     index = max(0, min(int(d["index"]), len(d["file"]) - 1))
     t = d["file"][index]
     pilote.skin, pilote.eq = skin or d["cible"].get("skin") or "", egaliseur
+    pilote.profil = profil          # la télé sait qui écoute, même après un redémarrage
     pilote.contexte = (d["file"], index)
     pilote.url, pilote.titre, pilote.pochette = url_flux(t), t, url_pochette(t)
     s = Session(profil_id, d["cible"], pilote, d["file"], index, url_flux, url_pochette)
@@ -766,6 +779,9 @@ def commande(profil_id: str, action: str, valeur=None) -> dict | None:
     elif action == "file":       # valeur = {"file": [...], "index": rang du titre en cours dans cette file}
         v = valeur if isinstance(valeur, dict) else {}
         s.changer_file(v.get("file") or [], int(v.get("index") or 0))
+    elif action == "ajouter":    # valeur = {"titres": [...], "ensuite": bool}
+        v = valeur if isinstance(valeur, dict) else {}
+        s.ajouter(v.get("titres") or [], bool(v.get("ensuite")))
     elif action == "volume":
         s.pilote.volume(float(valeur))
     elif action == "aller":

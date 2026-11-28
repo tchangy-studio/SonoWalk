@@ -186,7 +186,7 @@ Application {
     }
     function entrer() {
         if (onglet === 4) { ouvrirProfils(); return; }
-        if (session === "" && onglet !== 0) { ouvrirProfils(); return; }
+        if (session === "" && onglet !== 0) { demanderQui(ouvrirProfils); return; }
         if (onglet === 3) { zone = "clavier"; return; }
         if (onglet === 2 && !piles[2].length) { chargerRadios(); return; }
         if (lignesVues.length) zone = "liste";
@@ -237,10 +237,11 @@ Application {
             chargerPage(l.texte, "/api/recepteur/biblio/artiste?id=" + encodeURIComponent(l.id), function (d) { return d.albums.map(ligneAlbum); });
         } else if (l.type === "album") {
             chargerPage(l.texte, "/api/recepteur/biblio/album?id=" + encodeURIComponent(l.id), function (d) {
-                var lignes = [{ texte: "▶  Tout lire", sous: d.titres.length + " titres", type: "titre", file: d.titres, index: 0, image: adr(d.image) }];
+                var lignes = [{ texte: "▶  Tout lire maintenant", sous: d.titres.length + " titres, à la place de la file", type: "titre", file: d.titres, index: 0, image: adr(d.image) },
+                              { texte: "+  Ajouter l'album à la file", sous: d.titres.length + " titres, à la suite", type: "ajout", titres: d.titres }];
                 for (var i = 0; i < d.titres.length; i++) {
                     var t = d.titres[i];
-                    lignes.push({ texte: (t.track ? t.track + ". " : "") + t.title, sous: t.artist || "", type: "titre", file: d.titres, index: i,
+                    lignes.push({ texte: (t.track ? t.track + ". " : "") + t.title, sous: t.artist || "", type: "ajout", titres: [t],
                                   duree: t.duration ? duree(t.duration * 1000) : "" });
                 }
                 return lignes;
@@ -248,14 +249,19 @@ Application {
         } else if (l.type === "titre") {
             message = "Lancement…";
             requete("POST", "/api/recepteur/jouer", { s: session, id: ident, file: l.file, index: l.index }, function (statut, d) {
-                message = statut === 200 ? "" : (d.detail || "Lancement impossible.");
-                if (statut === 200) zone = "lecteur";
+                message = statut === 200 ? "Lecture lancée" : (d.detail || "Lancement impossible.");
+            });
+        } else if (l.type === "ajout") {
+            message = "Ajout…";
+            requete("POST", "/api/recepteur/ajouter", { s: session, id: ident, titres: l.titres }, function (statut, d) {
+                if (statut !== 200) { message = d.detail || "Ajout impossible."; return; }
+                message = d.ajoute ? (l.titres.length > 1 ? l.titres.length + " titres ajoutés à la file" : "Ajouté à la file : " + l.titres[0].title)
+                                   : "Lecture lancée";
             });
         } else if (l.type === "radio") {
             message = "Lancement de la radio…";
             requete("POST", "/api/recepteur/radio", { s: session, id: ident, station: l.id }, function (statut, d) {
-                message = statut === 200 ? "" : (d.detail || "Cette radio ne répond pas.");
-                if (statut === 200) zone = "lecteur";
+                message = statut === 200 ? "Radio lancée" : (d.detail || "Cette radio ne répond pas.");
             });
         } else if (l.type === "fileTitre") {
             requete("POST", "/api/recepteur/commande", { s: session, action: "index", valeur: l.rang - 1 }, function (statut, d) {
@@ -284,7 +290,7 @@ Application {
             var l = [], i;
             for (i = 0; i < d.artistes.length; i++) l.push({ texte: d.artistes[i].nom, sous: "Artiste", type: "artiste", id: d.artistes[i].id });
             for (i = 0; i < d.albums.length; i++) { var a = ligneAlbum(d.albums[i]); a.sous = "Album · " + a.sous; l.push(a); }
-            for (i = 0; i < d.titres.length; i++) l.push(ligneTitre(d.titres[i], [d.titres[i]], 0));
+            for (i = 0; i < d.titres.length; i++) { var lt = ligneTitre(d.titres[i], [d.titres[i]], 0); lt.type = "ajout"; lt.titres = [d.titres[i]]; l.push(lt); }
             for (i = 0; i < d.radios.length; i++) l.push(ligneRadio(d.radios[i], "Radio"));
             resultats = l;
             message = l.length ? "" : "Rien trouvé.";
@@ -332,6 +338,12 @@ Application {
             }
         });
     }
+    function demanderQui(sinon) {
+        requete("GET", "/api/recepteur/qui?id=" + encodeURIComponent(ident), null, function (statut, d) {
+            if (statut === 200 && d.profil && d.profil.s) appli.prendreProfil(d.profil);
+            else if (sinon) sinon();
+        });
+    }
     function prendreProfil(p) {
         if (!p || !p.s) return;
         if (p.s !== session) { piles = [[], [], [], [], []]; resultats = []; if (onglet !== 0) changerOnglet(onglet); }
@@ -339,7 +351,7 @@ Application {
     }
     Timer { id: reessaiProfils; interval: 3000; onTriggered: if (appli.zone === "profils" && !appli.profils.length) appli.ouvrirProfils() }
     // lancée sans diffusion (ou relancée) : sans profil au bout de 4 s, on demande qui écoute
-    Timer { id: attenteProfil; interval: 4000; onTriggered: if (appli.session === "" && appli.zone === "lecteur" && !appli.charge) appli.ouvrirProfils() }
+    Timer { id: attenteProfil; interval: 4000; onTriggered: if (appli.session === "") appli.demanderQui(function () { if (appli.zone === "lecteur" && !appli.charge) appli.ouvrirProfils(); }) }
 
     // ---- ordres du serveur
     function attendre() {
@@ -370,7 +382,7 @@ Application {
             n = c.n; titre = c.titre || "Sans titre"; artiste = c.artiste || ""; album = c.album || "";
             pochette = (c.pochette || "").replace(/^http:\/\/[^\/]+/, serveur);
             if (c.skin && skins[c.skin]) skinId = c.skin;
-            if (c.profil) prendreProfil(c.profil);
+            if (c.profil) prendreProfil(c.profil); else if (session === "") demanderQui(null);
             if (zone === "profils" || zone === "code") zone = "lecteur";
             file = c.file || []; rang = c.rang || 0; total = c.total || 0;
             debut = c.debut || 0; dureeConnue = c.duree || 0; eqNom = c.eq || "";
@@ -487,31 +499,35 @@ Application {
             var retour = k === Qt.Key_Back || k === Qt.Key_Escape || k === Qt.Key_Backspace;
             var chiffre = (k >= Qt.Key_0 && k <= Qt.Key_9) ? k - Qt.Key_0 : -1;
             var z = appli.zone, n, i;
-            if (k === Qt.Key_MediaTogglePlayPause || k === Qt.Key_MediaPlay || k === Qt.Key_MediaPause) {
-                if (appli.charge) { if (appli.enLecture) lecteur.pause(); else lecteur.play(); }
-            } else if (k === Qt.Key_MediaNext) { if (appli.charge) appli.rendreCompte("suivant"); }
-            else if (k === Qt.Key_MediaPrevious) { if (appli.charge) appli.rendreCompte("precedent"); }
+            // 28/11 : les touches de lecture de la télécommande (<<  ▶‖  >>) pilotent la musique, les flèches ne servent
+            // qu'à naviguer (demande de Jérémy). P+ / P- font défiler les listes de 10 en 10, la loupe ouvre la recherche.
+            var pause = k === Qt.Key_MediaTogglePlayPause || k === Qt.Key_MediaPlay || k === Qt.Key_MediaPause || k === Qt.Key_Play || k === Qt.Key_Pause;
+            var suivant = k === Qt.Key_MediaNext || k === Qt.Key_AudioForward || k === Qt.Key_Forward;
+            var precedent = k === Qt.Key_MediaPrevious || k === Qt.Key_AudioRewind;
+            var pagePlus = k === Qt.Key_PageUp || k === Qt.Key_ChannelUp;
+            var pageMoins = k === Qt.Key_PageDown || k === Qt.Key_ChannelDown;
+            if (k !== Qt.Key_Yellow) console.log("[sonowalk] touche " + k + " (zone " + z + ")");
+            if (pause) { if (appli.charge) { if (appli.enLecture) lecteur.pause(); else lecteur.play(); } }
+            else if (suivant) { if (appli.charge) appli.rendreCompte("suivant"); }
+            else if (precedent) { if (appli.charge) appli.rendreCompte("precedent"); }
             else if (k === Qt.Key_Yellow) { }      // signe de vie envoyé par le serveur contre l'écran de veille, rien à faire
+            else if (k === Qt.Key_Search && (z === "lecteur" || z === "onglets" || z === "liste")) { appli.changerOnglet(3); appli.zone = "clavier"; }
             else if (z === "lecteur") {
-                if (ok) { if (appli.charge) { if (appli.enLecture) lecteur.pause(); else lecteur.play(); } }
-                else if (k === Qt.Key_Right) { if (appli.charge) appli.rendreCompte("suivant"); }
-                else if (k === Qt.Key_Left) { if (appli.charge) appli.rendreCompte("precedent"); }
-                else if (k === Qt.Key_Up) { appli.vol = Math.min(1.0, appli.vol + 0.05); appli.rendreCompte(""); }
-                else if (k === Qt.Key_Down) { appli.vol = Math.max(0.0, appli.vol - 0.05); appli.rendreCompte(""); }
-                else if (retour) { appli.zone = "onglets"; appli.changerOnglet(appli.onglet); }
-                else { console.log("[sonowalk] touche sans effet : " + k); return; }
+                // rien de sélectionné : la première touche de navigation ouvre le panneau
+                if (ok || retour || k === Qt.Key_Up || k === Qt.Key_Down || k === Qt.Key_Left || k === Qt.Key_Right) { appli.zone = "onglets"; appli.changerOnglet(appli.onglet); }
+                else return;
             } else if (z === "onglets") {
                 if (k === Qt.Key_Left) appli.changerOnglet(appli.onglet - 1);
                 else if (k === Qt.Key_Right) appli.changerOnglet(appli.onglet + 1);
                 else if (ok || k === Qt.Key_Down) appli.entrer();
-                else if (retour || k === Qt.Key_Up) appli.zone = "lecteur";
+                else if (retour) appli.zone = "lecteur";
                 else return;
             } else if (z === "liste") {
                 n = appli.lignesVues.length;
                 if (k === Qt.Key_Down) appli.sel = Math.min(n - 1, appli.sel + 1);
                 else if (k === Qt.Key_Up) { if (appli.sel > 0) appli.sel -= 1; else appli.zone = appli.onglet === 3 ? "clavier" : "onglets"; }
-                else if (k === Qt.Key_Right || k === Qt.Key_PageDown) appli.sel = Math.min(n - 1, appli.sel + 10);
-                else if (k === Qt.Key_Left || k === Qt.Key_PageUp) appli.sel = Math.max(0, appli.sel - 10);
+                else if (k === Qt.Key_Right || pageMoins) appli.sel = Math.min(n - 1, appli.sel + 10);
+                else if (k === Qt.Key_Left || pagePlus) appli.sel = Math.max(0, appli.sel - 10);
                 else if (ok) appli.activer(appli.lignesVues[appli.sel]);
                 else if (retour) { if (appli.onglet === 3) appli.zone = "clavier"; else appli.retourPanneau(); }
                 else return;
@@ -735,8 +751,8 @@ Application {
             Text {
                 x: 24 * u; y: 524 * u; width: parent.width - 48 * u; wrapMode: Text.WordWrap
                 text: appli.zone === "lecteur"
-                      ? "OK  pause   ·   gauche / droite  titre précédent / suivant   ·   haut / bas  volume   ·   retour  bibliothèque, radios, recherche"
-                      : "retour  revenir   ·   haut / bas  choisir   ·   gauche / droite  onglet, ou défiler de 10 en 10   ·   OK  écouter"
+                      ? "▶‖  pause   ·   <<  >>  titre précédent / suivant   ·   flèches  bibliothèque, radios, recherche"
+                      : "▶‖  pause   ·   <<  >>  titre   ·   flèches  choisir   ·   OK  ajouter à la file   ·   P+ / P-  défiler   ·   loupe  chercher   ·   retour  revenir"
                 color: appli.sk.titre; opacity: 0.75; font.family: appli.pTitre; font.pixelSize: 17 * u * appli.kp
             }
         }
