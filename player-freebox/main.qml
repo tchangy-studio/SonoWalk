@@ -295,8 +295,8 @@ Application {
     function ouvrirProfils() {
         zone = "profils"; codeErreur = "";
         requete("GET", "/api/recepteur/profils", null, function (statut, d) {
-            if (statut === 200) { profils = d.profils; profilSel = Math.min(profilSel, profils.length - 1); }
-            else codeErreur = "Le serveur ne répond pas.";
+            if (statut === 200) { profils = d.profils; profilSel = Math.max(0, Math.min(profilSel, profils.length - 1)); codeErreur = ""; }
+            else { codeErreur = "Le serveur ne répond pas, nouvel essai…"; reessaiProfils.restart(); }
         });
     }
     function choisirProfil(p) {
@@ -337,8 +337,9 @@ Application {
         if (p.s !== session) { piles = [[], [], [], [], []]; resultats = []; if (onglet !== 0) changerOnglet(onglet); }
         session = p.s; profilNom = p.nom || ""; profilCouleur = p.couleur || "";
     }
+    Timer { id: reessaiProfils; interval: 3000; onTriggered: if (appli.zone === "profils" && !appli.profils.length) appli.ouvrirProfils() }
     // lancée sans diffusion (ou relancée) : sans profil au bout de 4 s, on demande qui écoute
-    Timer { id: attenteProfil; interval: 4000; onTriggered: if (appli.session === "" && appli.zone === "lecteur") appli.ouvrirProfils() }
+    Timer { id: attenteProfil; interval: 4000; onTriggered: if (appli.session === "" && appli.zone === "lecteur" && !appli.charge) appli.ouvrirProfils() }
 
     // ---- ordres du serveur
     function attendre() {
@@ -369,7 +370,8 @@ Application {
             n = c.n; titre = c.titre || "Sans titre"; artiste = c.artiste || ""; album = c.album || "";
             pochette = (c.pochette || "").replace(/^http:\/\/[^\/]+/, serveur);
             if (c.skin && skins[c.skin]) skinId = c.skin;
-            if (c.profil) { prendreProfil(c.profil); if (zone === "profils" || zone === "code") zone = "lecteur"; }
+            if (c.profil) prendreProfil(c.profil);
+            if (zone === "profils" || zone === "code") zone = "lecteur";
             file = c.file || []; rang = c.rang || 0; total = c.total || 0;
             debut = c.debut || 0; dureeConnue = c.duree || 0; eqNom = c.eq || "";
             if ((c.spectre || "") !== cleSpectre) { partition = ""; cleSpectre = c.spectre || ""; essaisSpectre = 0; if (cleSpectre !== "") demanderSpectre(); }
@@ -528,7 +530,7 @@ Application {
                 if (k === Qt.Key_Right) appli.profilSel = Math.min(n - 1, appli.profilSel + 1);
                 else if (k === Qt.Key_Left) appli.profilSel = Math.max(0, appli.profilSel - 1);
                 else if (ok && n) appli.choisirProfil(appli.profils[appli.profilSel]);
-                else if (retour) { if (appli.session !== "") appli.zone = "onglets"; }
+                else if (retour) appli.zone = appli.session !== "" ? "onglets" : "lecteur";
                 else return;
             } else if (z === "code") {
                 // pavé à l'écran : 1 2 3 / 4 5 6 / 7 8 9 / effacer 0 annuler (pour un enfant, 1 à 9 sont ses dessins)
@@ -928,7 +930,7 @@ Application {
                 }
                 Text { x: 40 * u; y: parent.height - 60 * u; width: parent.width - 80 * u; wrapMode: Text.WordWrap
                        text: appli.codeErreur !== "" ? appli.codeErreur
-                             : (appli.zone === "profils" ? "gauche / droite  choisir   ·   OK  valider" + (appli.session !== "" ? "   ·   retour  annuler" : "") : "retour  changer de profil")
+                             : (appli.zone === "profils" ? "gauche / droite  choisir   ·   OK  valider   ·   retour  fermer" : "retour  changer de profil")
                        color: appli.codeErreur !== "" ? "#FF6B5A" : appli.sk.titre; font.family: appli.pTitre; font.pixelSize: 18 * u * appli.kp }
             }
         }
