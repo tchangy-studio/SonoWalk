@@ -24,7 +24,7 @@ from pathlib import Path
 
 DOSSIER = Path(os.environ.get("SONOWALK_DATA", "/data")) / "pochettes"
 ECHEC_JOURS = 7
-VERSION = "2"                 # change quand la recherche s'améliore : les anciens échecs sont alors retentés
+VERSION = "3"                 # change quand la recherche s'améliore : les anciens échecs sont alors retentés
 AGENT = "SonoWalk/1.0 (lecteur de musique maison)"
 _verrou = threading.Lock()
 _dernier_appel = {}
@@ -99,19 +99,35 @@ def _q(t: str) -> str:
 
 
 # ---------------------------------------------------------------- par album
-def _deezer_album(artiste: str, album: str, seuil: float) -> str | None:
+def _contient(titres: list, voulu: str) -> bool:
+    """Le titre voulu figure-t-il dans la liste des morceaux de l'album trouvé ?"""
+    return any(_proche(t, voulu) >= 0.8 for t in titres)
+
+
+def _deezer_album(artiste: str, album: str, seuil: float, verif: str = "") -> str | None:
+    """`verif` : un morceau de notre album, qui doit figurer dans l'album trouvé (compilations, bandes originales :
+    deux albums de même titre, comme les BO de 2000 et de 2019, ne se distinguent que par leurs morceaux)."""
     essais = [f'artist:"{artiste}" album:"{_norm(album)}"', f"{artiste} {_norm(album)}"] if artiste else [f'album:"{_norm(album)}"']
     for q in essais:
         for d in _json(f"https://api.deezer.com/search/album?q={_q(q)}&limit=15", qui="deezer").get("data") or []:
             if _proche(d.get("title", ""), album) >= seuil and _meme_artiste((d.get("artist") or {}).get("name", ""), artiste):
+                if verif:
+                    pistes = _json(f"https://api.deezer.com/album/{d.get('id')}/tracks?limit=100", qui="deezer").get("data") or []
+                    if not _contient([p.get("title", "") for p in pistes], verif):
+                        continue
                 return d.get("cover_xl") or d.get("cover_big")
     return None
 
 
-def _itunes_album(artiste: str, album: str, seuil: float) -> str | None:
+def _itunes_album(artiste: str, album: str, seuil: float, verif: str = "") -> str | None:
     for d in _json(f"https://itunes.apple.com/search?term={_q(f'{artiste} {_norm(album)}'.strip())}&entity=album&limit=15&country=FR",
                    qui="itunes", pause=3.2).get("results") or []:
         if _proche(d.get("collectionName", ""), album) >= seuil and _meme_artiste(d.get("artistName", ""), artiste):
+            if verif:
+                pistes = _json(f"https://itunes.apple.com/lookup?id={d.get('collectionId')}&entity=song&country=FR",
+                               qui="itunes", pause=3.2).get("results") or []
+                if not _contient([p.get("trackName", "") for p in pistes if p.get("wrapperType") == "track"], verif):
+                    continue
             u = d.get("artworkUrl100")
             return u.replace("100x100bb", "600x600bb") if u else None
     return None
@@ -157,8 +173,11 @@ def _trouver(artiste: str, album: str, titre: str) -> str | None:
         if artiste:
             passes += [lambda: _deezer_album(artiste, album, 0.75), lambda: _itunes_album(artiste, album, 0.75),
                        lambda: _musicbrainz_album(artiste, album, 0.75)]
-        if len(_norm(album)) >= 6:        # album seul : compilations et bandes originales, titre presque identique exigé
-            passes += [lambda: _deezer_album("", album, 0.9), lambda: _itunes_album("", album, 0.9)]
+        # album seul : réservé aux compilations et bandes originales (pas d'artiste propre), titre presque identique,
+        # et un de nos morceaux doit figurer dans l'album trouvé. Un album d'artiste n'y passe plus : « The Saga
+        # Continues » de Puff Daddy (rangé « P. Diddy » chez Deezer) tombait sur l'album du Wu-Tang de même titre.
+        if not artiste and titre and len(_norm(album)) >= 6:
+            passes += [lambda: _deezer_album("", album, 0.9, verif=titre), lambda: _itunes_album("", album, 0.9, verif=titre)]
     if artiste and titre and len(_norm(titre)) >= 2:
         passes += [lambda: _deezer_titre(artiste, titre), lambda: _itunes_titre(artiste, titre)]
     for p in passes:
