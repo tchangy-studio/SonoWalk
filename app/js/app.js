@@ -671,7 +671,13 @@ async function lireIndex(i, { lecture = true, position = 0 } = {}) {
   const t = etat.file[i];
   const local = t.radio ? null : await hl.source(t.id).catch(() => null);      // gardé sur le téléphone : pas de réseau utilisé
   if (etat.file[etat.index] !== t) return;                     // un autre titre a été choisi entre-temps
-  if (!local && etat.horsLigne) { toast(`« ${t.title} » n’est pas sur le téléphone`); if (etat.index + 1 < etat.file.length) lireIndex(etat.index + 1, { lecture }); return; }
+  if (!local && etat.horsLigne && await verifierReseau() === false) {      // le réseau est peut-être revenu (wifi retrouvé) : on vérifie d'abord
+    if (etat.file[etat.index] !== t) return;
+    toast(`Hors ligne : « ${t.title} » n’est pas téléchargé sur le téléphone`);
+    if (etat.index + 1 < etat.file.length) lireIndex(etat.index + 1, { lecture });
+    return;
+  }
+  if (etat.file[etat.index] !== t) return;
   const davance = prendrePrecharge(t.id);                      // déjà chargé pendant le titre précédent : départ immédiat
   audio.src = t.radio ? t.url : (local || davance || etat.api.flux(t.id, t.suffix));
   if (position) audio.addEventListener('loadedmetadata', () => { audio.currentTime = position; }, { once: true });
@@ -1170,6 +1176,10 @@ function majBandeauHorsLigne() {
 window.addEventListener('online', verifierReseau);
 window.addEventListener('offline', verifierReseau);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') verifierReseau(); });
+// passer de la 4G au wifi de la maison ne déclenche ni « online » ni « offline » : l'appli restait hors ligne (28/11/2026).
+// On regarde donc aussi les changements de connexion, et toutes les 15 s tant qu'on est hors ligne.
+navigator.connection?.addEventListener?.('change', verifierReseau);
+setInterval(() => { if (etat.horsLigne && document.visibilityState === 'visible') verifierReseau(); }, 15000);
 
 const mo = (o) => (o >= 1e9 ? `${(o / 1e9).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} Go` : `${Math.round(o / 1e6)} Mo`);
 async function afficherHorsLigne() {
