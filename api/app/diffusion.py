@@ -623,13 +623,16 @@ class Session:
             self.pilote.maj_file()
         _garder_sessions()
 
-    def ajouter(self, titres: list, ensuite: bool = False) -> None:
-        """Titres ajoutés depuis la télé : à la fin de la file, ou juste après le titre en cours. Le son ne bouge pas."""
+    def ajouter(self, titres: list, ensuite: bool = False, jouer: bool = False) -> None:
+        """Titres ajoutés depuis la télé : à la fin de la file, ou juste après le titre en cours (le son ne bouge pas),
+        ou juste après et joués tout de suite (la suite de la file est gardée, comme un toucher sur le téléphone)."""
         titres = [t for t in titres if isinstance(t, dict) and t.get("id")]
         if not titres:
             return
-        rang = self.index + 1 if ensuite else len(self.file)
+        rang = self.index + 1 if (ensuite or jouer) else len(self.file)
         self.changer_file(self.file[:rang] + titres + self.file[rang:], self.index)
+        if jouer:
+            self.jouer(rang)
 
     def resume(self) -> dict:
         t = self.file[self.index] if self.file else {}
@@ -781,7 +784,7 @@ def commande(profil_id: str, action: str, valeur=None) -> dict | None:
         s.changer_file(v.get("file") or [], int(v.get("index") or 0))
     elif action == "ajouter":    # valeur = {"titres": [...], "ensuite": bool}
         v = valeur if isinstance(valeur, dict) else {}
-        s.ajouter(v.get("titres") or [], bool(v.get("ensuite")))
+        s.ajouter(v.get("titres") or [], bool(v.get("ensuite")), bool(v.get("jouer")))
     elif action == "volume":
         s.pilote.volume(float(valeur))
     elif action == "aller":

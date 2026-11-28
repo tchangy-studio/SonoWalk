@@ -717,7 +717,8 @@ def tele_ajouter(corps: dict = Body(...)):
         raise HTTPException(400, "Rien à ajouter.")
     try:
         if p["id"] in df._sessions:
-            r = df.commande(p["id"], "ajouter", {"titres": titres, "ensuite": bool(corps.get("ensuite"))})
+            r = df.commande(p["id"], "ajouter", {"titres": titres, "ensuite": bool(corps.get("ensuite")),
+                                                 "jouer": bool(corps.get("jouer"))})
             log.info("télé : %s ajoute %d titre(s) à la file", p["nom"], len(titres))
             return {"en_cours": r, "ajoute": True}
         flux, pochette = _urls(p["id"], format_mp3=False)
