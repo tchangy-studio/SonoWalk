@@ -3,7 +3,10 @@
 // le son sur les enceintes du Player. Elle reprend la fenêtre du lecteur (barre de titre, écran LCD, spectre, boutons,
 // file d'attente) et le skin du profil qui diffuse : Rétro 99, Chrome liquide ou Platine 2005.
 // Ordres : attente longue sur /api/recepteur/attente ; comptes rendus : /api/recepteur/etat.
-// Télécommande : OK = pause / reprise, gauche / droite = titre précédent / suivant, haut / bas = volume.
+// Télécommande, côté lecteur : OK = pause / reprise, gauche / droite = titre précédent / suivant, haut / bas = volume.
+// Panneau de droite (28/11/2026) : File, Biblio, Radios, Chercher, Profil. « Retour » passe du lecteur au panneau et
+// remonte dans les listes ; gauche / droite changent d'onglet, ou font défiler une liste de 10 en 10 ; OK choisit.
+// Au lancement sans diffusion : écran « qui écoute ? » (code des adultes aux chiffres, dessins des enfants = 1 à 9).
 import QtQuick 2.5
 import QtMultimedia 5.0
 import fbx.application 1.0
@@ -36,7 +39,10 @@ Application {
     property real debut: 0                 // secondes déjà passées quand le flux a commencé (flux égalisé repris en cours de titre)
     property real dureeConnue: 0           // durée du titre donnée par le serveur (un flux égalisé n'annonce pas la sienne)
     property string eqNom: ""              // préréglage d'égaliseur appliqué par le serveur, vide si aucun
-    property real pos: debut * 1000 + lecteur.position
+    // Le Player ne remet pas toujours son compteur à zéro quand on lui donne un nouveau flux (vu le 28/11 : 181 s de reprise
+    // + 183 s de l'ancien flux = 364 s affichées pour un titre de 4 min 45). On ne compte que ce qui a passé depuis.
+    property real posZero: 0
+    property real pos: debut * 1000 + Math.max(0, lecteur.position - posZero)
     property real dur: dureeConnue > 0 ? dureeConnue * 1000 : lecteur.duration
     property bool relie: false
     property bool fini: false
@@ -90,6 +96,250 @@ Application {
         return Math.floor(s / 60) + ":" + deuxChiffres(s % 60);
     }
 
+    // ---- navigation à la télécommande : profil, onglets, listes (28/11/2026). JavaScript à l'ancienne (ES5) :
+    // le Qt du Player est ancien (pas de let, de fonctions fléchées ni de gabarits de texte).
+    property string session: ""            // session du profil : paramètre « s » des adresses /api/recepteur/…
+    property string profilNom: ""
+    property string profilCouleur: ""
+    property string zone: "lecteur"        // où agit la télécommande : lecteur, onglets, liste, clavier, profils, code
+    property int onglet: 1                 // 0 file, 1 biblio, 2 radios, 3 chercher, 4 profil
+    property var nomsOnglets: ["FILE", "BIBLIO", "RADIOS", "CHERCHER", "PROFIL"]
+    property var piles: [[], [], [], [], []]   // pages ouvertes, par onglet : {titre, lignes, sel}
+    property var page: null
+    property int sel: 0
+    property string message: ""
+    property bool chargement: false
+    property string saisie: ""
+    property int toucheSel: 0
+    property var touches: ["A","B","C","D","E","F","G","H","I","J","K","L","M","N","O","P","Q","R","S","T","U","V","W","X",
+                           "Y","Z","0","1","2","3","4","5","6","7","8","9","ESPACE","EFFACER","TOUT EFFACER"]
+    property var resultats: []
+    property var profils: []
+    property int profilSel: 0
+    property var profilChoisi: null
+    property string codeSaisi: ""
+    property int codeSel: 0
+    property string codeErreur: ""
+    property var dessins: [["cœur", "#ef4444"], ["étoile", "#facc15"], ["soleil", "#fb923c"], ["lune", "#eab308"], ["nuage", "#60a5fa"],
+                           ["fleur", "#f472b6"], ["sapin", "#22c55e"], ["poisson", "#2dd4bf"], ["maison", "#f87171"]]
+    property var lignesFile: {
+        var l = [];
+        for (var i = 0; i < file.length; i++)
+            l.push({ texte: file[i].t, sous: file[i].a, type: "fileTitre", rang: file[i].r, numero: file[i].r + "." });
+        return l;
+    }
+    property var lignesVues: onglet === 0 ? lignesFile : (onglet === 3 ? resultats : (page ? page.lignes : []))
+    property bool panneau: zone === "onglets" || zone === "liste" || zone === "clavier"
+
+    function adr(u) { return (u || "").replace(/^http:\/\/[^\/]+/, serveur); }
+
+    function requete(methode, chemin, corps, rappel) {
+        var x = new XMLHttpRequest();
+        x.onreadystatechange = function () {
+            if (x.readyState !== 4) return;
+            var d = {};
+            try { d = JSON.parse(x.responseText || "{}"); } catch (e) { d = {}; }
+            rappel(x.status, d);
+        };
+        x.open(methode, serveur + chemin);
+        if (corps) { x.setRequestHeader("Content-Type", "application/json"); x.send(JSON.stringify(corps)); }
+        else x.send();
+    }
+    function enS(chemin) { return chemin + (chemin.indexOf("?") < 0 ? "?" : "&") + "s=" + encodeURIComponent(session); }
+
+    function montrer(p) { page = p; sel = p ? (p.sel || 0) : 0; }
+    function ouvrirPage(p) {
+        var pile = piles[onglet];
+        if (page && pile.length) pile[pile.length - 1].sel = sel;
+        pile.push(p);
+        montrer(p);
+        zone = "liste";
+    }
+    // une page dont les lignes arrivent du serveur
+    function chargerPage(titre, chemin, transformer) {
+        var p = { titre: titre, lignes: [], sel: 0 };
+        ouvrirPage(p);
+        chargement = true; message = "";
+        requete("GET", enS(chemin), null, function (statut, d) {
+            chargement = false;
+            if (statut === 401) { message = "Session terminée : choisis ton profil."; ouvrirProfils(); return; }
+            if (statut !== 200) { message = d.detail || ("Le serveur ne répond pas (" + statut + ")."); return; }
+            p.lignes = transformer(d);
+            if (page === p) montrer(p);
+            if (!p.lignes.length) message = "Rien ici.";
+        });
+    }
+    function retourPanneau() {
+        var pile = piles[onglet];
+        if (onglet !== 0 && onglet !== 3 && pile.length > 1) { pile.pop(); montrer(pile[pile.length - 1]); message = ""; }
+        else zone = "onglets";
+    }
+    function changerOnglet(i) {
+        onglet = (i + nomsOnglets.length) % nomsOnglets.length;
+        message = "";
+        var pile = piles[onglet];
+        if (onglet === 1 && !pile.length) pile.push(racineBiblio());
+        if (onglet === 2 && !pile.length && session !== "") { zone = "onglets"; chargerRadios(); zone = "onglets"; return; }
+        if (onglet === 0) { sel = Math.max(0, rang - 1 - (file.length ? file[0].r - 1 : 0)); return; }
+        if (onglet === 3) { sel = 0; return; }
+        montrer(pile.length ? pile[pile.length - 1] : null);
+    }
+    function entrer() {
+        if (onglet === 4) { ouvrirProfils(); return; }
+        if (session === "" && onglet !== 0) { ouvrirProfils(); return; }
+        if (onglet === 3) { zone = "clavier"; return; }
+        if (onglet === 2 && !piles[2].length) { chargerRadios(); return; }
+        if (lignesVues.length) zone = "liste";
+    }
+    function racineBiblio() {
+        return { titre: "Bibliothèque", sel: 0, lignes: [
+            { texte: "Artistes", sous: "de A à Z", type: "menu", vers: "artistes" },
+            { texte: "Albums", sous: "de A à Z", type: "menu", vers: "albums" }] };
+    }
+    function chargerRadios() {
+        chargerPage("Radios", "/api/recepteur/radios", function (d) {
+            var l = [], i;
+            for (i = 0; i < d.favoris.length; i++) l.push(ligneRadio(d.favoris[i], "Favorite"));
+            for (i = 0; i < d.stations.length; i++) l.push(ligneRadio(d.stations[i], ""));
+            return l;
+        });
+    }
+    function ligneRadio(x, plus) {
+        return { texte: x.nom, sous: plus ? (plus + (x.genre ? " · " + x.genre : "")) : (x.genre || ""), type: "radio", id: x.id,
+                 image: x.logo === false ? "" : serveur + "/api/recepteur/radio-logo/" + x.id };
+    }
+    function ligneAlbum(a) {
+        return { texte: a.nom, sous: [a.artiste, a.annee].filter(function (v) { return v; }).join(" · "), type: "album", id: a.id, image: adr(a.image) };
+    }
+    function ligneTitre(t, file, i) {
+        return { texte: t.title, sous: (t.artist || "") + (t.album ? " · " + t.album : ""), type: "titre", file: file, index: i, image: adr(t.image || "") };
+    }
+    function activer(l) {
+        if (!l) return;
+        message = "";
+        if (l.type === "menu" && l.vers === "artistes") {
+            chargerPage("Artistes", "/api/recepteur/biblio/artistes", function (d) {
+                return d.artistes.map(function (a) { return { texte: a.nom, sous: a.n + (a.n > 1 ? " albums" : " album"), type: "artiste", id: a.id }; });
+            });
+        } else if (l.type === "menu" && l.vers === "albums") {
+            chargerPage("Albums de A à Z", "/api/recepteur/biblio/albums?n=500&debut=0", function (d) {
+                var lignes = d.albums.map(ligneAlbum);
+                if (d.albums.length === 500) lignes.push({ texte: "Albums suivants…", type: "suite", debut: 500 });
+                return lignes;
+            });
+        } else if (l.type === "suite") {
+            chargerPage("Albums (suite)", "/api/recepteur/biblio/albums?n=500&debut=" + l.debut, function (d) {
+                var lignes = d.albums.map(ligneAlbum);
+                if (d.albums.length === 500) lignes.push({ texte: "Albums suivants…", type: "suite", debut: l.debut + 500 });
+                return lignes;
+            });
+        } else if (l.type === "artiste") {
+            chargerPage(l.texte, "/api/recepteur/biblio/artiste?id=" + encodeURIComponent(l.id), function (d) { return d.albums.map(ligneAlbum); });
+        } else if (l.type === "album") {
+            chargerPage(l.texte, "/api/recepteur/biblio/album?id=" + encodeURIComponent(l.id), function (d) {
+                var lignes = [{ texte: "▶  Tout lire", sous: d.titres.length + " titres", type: "titre", file: d.titres, index: 0, image: adr(d.image) }];
+                for (var i = 0; i < d.titres.length; i++) {
+                    var t = d.titres[i];
+                    lignes.push({ texte: (t.track ? t.track + ". " : "") + t.title, sous: t.artist || "", type: "titre", file: d.titres, index: i,
+                                  duree: t.duration ? duree(t.duration * 1000) : "" });
+                }
+                return lignes;
+            });
+        } else if (l.type === "titre") {
+            message = "Lancement…";
+            requete("POST", "/api/recepteur/jouer", { s: session, id: ident, file: l.file, index: l.index }, function (statut, d) {
+                message = statut === 200 ? "" : (d.detail || "Lancement impossible.");
+                if (statut === 200) zone = "lecteur";
+            });
+        } else if (l.type === "radio") {
+            message = "Lancement de la radio…";
+            requete("POST", "/api/recepteur/radio", { s: session, id: ident, station: l.id }, function (statut, d) {
+                message = statut === 200 ? "" : (d.detail || "Cette radio ne répond pas.");
+                if (statut === 200) zone = "lecteur";
+            });
+        } else if (l.type === "fileTitre") {
+            requete("POST", "/api/recepteur/commande", { s: session, action: "index", valeur: l.rang - 1 }, function (statut, d) {
+                message = statut === 200 ? "" : (d.detail || "Impossible pour l'instant.");
+            });
+        }
+    }
+
+    // ---- recherche : clavier à l'écran (ou touches chiffrées), résultats sous le clavier
+    function taper(t) {
+        if (t === "EFFACER") saisie = saisie.slice(0, -1);
+        else if (t === "TOUT EFFACER") saisie = "";
+        else if (t === "ESPACE") { if (saisie !== "" && saisie.charAt(saisie.length - 1) !== " ") saisie += " "; }
+        else saisie += t.toLowerCase();
+        attenteRecherche.restart();
+    }
+    Timer { id: attenteRecherche; interval: 700; onTriggered: appli.chercher() }
+    function chercher() {
+        var q = saisie.trim();
+        if (q.length < 2) { resultats = []; message = q.length ? "Encore une lettre…" : ""; return; }
+        chargement = true;
+        requete("GET", enS("/api/recepteur/recherche?q=" + encodeURIComponent(q)), null, function (statut, d) {
+            chargement = false;
+            if (q !== appli.saisie.trim()) return;            // on a tapé autre chose entre-temps
+            if (statut !== 200) { message = d.detail || "Recherche impossible."; return; }
+            var l = [], i;
+            for (i = 0; i < d.artistes.length; i++) l.push({ texte: d.artistes[i].nom, sous: "Artiste", type: "artiste", id: d.artistes[i].id });
+            for (i = 0; i < d.albums.length; i++) { var a = ligneAlbum(d.albums[i]); a.sous = "Album · " + a.sous; l.push(a); }
+            for (i = 0; i < d.titres.length; i++) l.push(ligneTitre(d.titres[i], [d.titres[i]], 0));
+            for (i = 0; i < d.radios.length; i++) l.push(ligneRadio(d.radios[i], "Radio"));
+            resultats = l;
+            message = l.length ? "" : "Rien trouvé.";
+        });
+    }
+
+    // ---- « qui écoute ? »
+    function ouvrirProfils() {
+        zone = "profils"; codeErreur = "";
+        requete("GET", "/api/recepteur/profils", null, function (statut, d) {
+            if (statut === 200) { profils = d.profils; profilSel = Math.min(profilSel, profils.length - 1); }
+            else codeErreur = "Le serveur ne répond pas.";
+        });
+    }
+    function choisirProfil(p) {
+        profilChoisi = p; codeSaisi = ""; codeSel = 0; codeErreur = "";
+        if (p.code === "aucun") seConnecter({ profil: p.id });
+        else zone = "code";
+    }
+    function chiffreCode(c) {                   // c : 0 à 9
+        var p = profilChoisi;
+        if (!p) return;
+        if (p.code === "images") {
+            if (c < 1 || codeSaisi.length >= 3) return;
+            codeSaisi += String(c);
+            if (codeSaisi.length === 3) seConnecter({ profil: p.id, code_image: codeSaisi.split("").map(function (x) { return parseInt(x, 10) - 1; }) });
+        } else {
+            if (codeSaisi.length >= 4) return;
+            codeSaisi += String(c);
+            if (codeSaisi.length === 4) seConnecter({ profil: p.id, pin: codeSaisi });
+        }
+    }
+    function seConnecter(corps) {
+        codeErreur = "";
+        requete("POST", "/api/recepteur/connexion", corps, function (statut, d) {
+            if (statut === 200) {
+                appli.prendreProfil(d.profil);
+                if (d.skin && skins[d.skin]) skinId = d.skin;
+                piles = [[], [], [], [], []]; resultats = []; saisie = "";
+                changerOnglet(1); zone = "onglets";
+            } else {
+                codeSaisi = "";
+                codeErreur = d.detail || "Code refusé.";
+                if (zone !== "code") zone = "profils";
+            }
+        });
+    }
+    function prendreProfil(p) {
+        if (!p || !p.s) return;
+        if (p.s !== session) { piles = [[], [], [], [], []]; resultats = []; if (onglet !== 0) changerOnglet(onglet); }
+        session = p.s; profilNom = p.nom || ""; profilCouleur = p.couleur || "";
+    }
+    // lancée sans diffusion (ou relancée) : sans profil au bout de 4 s, on demande qui écoute
+    Timer { id: attenteProfil; interval: 4000; onTriggered: if (appli.session === "" && appli.zone === "lecteur") appli.ouvrirProfils() }
+
     // ---- ordres du serveur
     function attendre() {
         var x = new XMLHttpRequest();
@@ -119,11 +369,13 @@ Application {
             n = c.n; titre = c.titre || "Sans titre"; artiste = c.artiste || ""; album = c.album || "";
             pochette = (c.pochette || "").replace(/^http:\/\/[^\/]+/, serveur);
             if (c.skin && skins[c.skin]) skinId = c.skin;
+            if (c.profil) { prendreProfil(c.profil); if (zone === "profils" || zone === "code") zone = "lecteur"; }
             file = c.file || []; rang = c.rang || 0; total = c.total || 0;
             debut = c.debut || 0; dureeConnue = c.duree || 0; eqNom = c.eq || "";
             if ((c.spectre || "") !== cleSpectre) { partition = ""; cleSpectre = c.spectre || ""; essaisSpectre = 0; if (cleSpectre !== "") demanderSpectre(); }
             fini = false; erreur = "";
             lecteur.stop();
+            posZero = lecteur.position;
             lecteur.source = c.url;
             lecteur.play();
         } else if (c.action === "pause") lecteur.pause();
@@ -211,6 +463,7 @@ Application {
         }
         onErrorChanged: { if (error === MediaPlayer.NoError) return; appli.erreur = errorString || ("erreur " + error); console.log("[sonowalk] ERREUR " + appli.erreur); appli.rendreCompte(""); }
         onPlaybackStateChanged: appli.rendreCompte("")
+        onPositionChanged: if (position < appli.posZero) appli.posZero = 0      // il a bien repris à zéro
     }
 
     // ---- écran
@@ -228,14 +481,72 @@ Application {
         focus: true
         Keys.onPressed: {
             var k = event.key;
-            if (k === Qt.Key_Return || k === Qt.Key_Enter || k === Qt.Key_Select || k === Qt.Key_Space || k === Qt.Key_MediaTogglePlayPause || k === Qt.Key_MediaPlay || k === Qt.Key_MediaPause) {
+            var ok = k === Qt.Key_Return || k === Qt.Key_Enter || k === Qt.Key_Select || k === Qt.Key_Space;
+            var retour = k === Qt.Key_Back || k === Qt.Key_Escape || k === Qt.Key_Backspace;
+            var chiffre = (k >= Qt.Key_0 && k <= Qt.Key_9) ? k - Qt.Key_0 : -1;
+            var z = appli.zone, n, i;
+            if (k === Qt.Key_MediaTogglePlayPause || k === Qt.Key_MediaPlay || k === Qt.Key_MediaPause) {
                 if (appli.charge) { if (appli.enLecture) lecteur.pause(); else lecteur.play(); }
-            } else if (k === Qt.Key_Right || k === Qt.Key_MediaNext) { if (appli.charge) appli.rendreCompte("suivant"); }
-            else if (k === Qt.Key_Left || k === Qt.Key_MediaPrevious) { if (appli.charge) appli.rendreCompte("precedent"); }
-            else if (k === Qt.Key_Up) { appli.vol = Math.min(1.0, appli.vol + 0.05); appli.rendreCompte(""); }
-            else if (k === Qt.Key_Down) { appli.vol = Math.max(0.0, appli.vol - 0.05); appli.rendreCompte(""); }
-            else if (k === Qt.Key_Yellow) { }      // signe de vie envoyé par le serveur : il retient l'écran de veille du Player, rien à faire
-            else { console.log("[sonowalk] touche sans effet : " + k); return; }
+            } else if (k === Qt.Key_MediaNext) { if (appli.charge) appli.rendreCompte("suivant"); }
+            else if (k === Qt.Key_MediaPrevious) { if (appli.charge) appli.rendreCompte("precedent"); }
+            else if (k === Qt.Key_Yellow) { }      // signe de vie envoyé par le serveur contre l'écran de veille, rien à faire
+            else if (z === "lecteur") {
+                if (ok) { if (appli.charge) { if (appli.enLecture) lecteur.pause(); else lecteur.play(); } }
+                else if (k === Qt.Key_Right) { if (appli.charge) appli.rendreCompte("suivant"); }
+                else if (k === Qt.Key_Left) { if (appli.charge) appli.rendreCompte("precedent"); }
+                else if (k === Qt.Key_Up) { appli.vol = Math.min(1.0, appli.vol + 0.05); appli.rendreCompte(""); }
+                else if (k === Qt.Key_Down) { appli.vol = Math.max(0.0, appli.vol - 0.05); appli.rendreCompte(""); }
+                else if (retour) { appli.zone = "onglets"; appli.changerOnglet(appli.onglet); }
+                else { console.log("[sonowalk] touche sans effet : " + k); return; }
+            } else if (z === "onglets") {
+                if (k === Qt.Key_Left) appli.changerOnglet(appli.onglet - 1);
+                else if (k === Qt.Key_Right) appli.changerOnglet(appli.onglet + 1);
+                else if (ok || k === Qt.Key_Down) appli.entrer();
+                else if (retour || k === Qt.Key_Up) appli.zone = "lecteur";
+                else return;
+            } else if (z === "liste") {
+                n = appli.lignesVues.length;
+                if (k === Qt.Key_Down) appli.sel = Math.min(n - 1, appli.sel + 1);
+                else if (k === Qt.Key_Up) { if (appli.sel > 0) appli.sel -= 1; else appli.zone = appli.onglet === 3 ? "clavier" : "onglets"; }
+                else if (k === Qt.Key_Right || k === Qt.Key_PageDown) appli.sel = Math.min(n - 1, appli.sel + 10);
+                else if (k === Qt.Key_Left || k === Qt.Key_PageUp) appli.sel = Math.max(0, appli.sel - 10);
+                else if (ok) appli.activer(appli.lignesVues[appli.sel]);
+                else if (retour) { if (appli.onglet === 3) appli.zone = "clavier"; else appli.retourPanneau(); }
+                else return;
+            } else if (z === "clavier") {
+                n = appli.touches.length;
+                if (k === Qt.Key_Right) appli.toucheSel = Math.min(n - 1, appli.toucheSel + 1);
+                else if (k === Qt.Key_Left) appli.toucheSel = Math.max(0, appli.toucheSel - 1);
+                else if (k === Qt.Key_Down) { if (appli.toucheSel + 8 < n) appli.toucheSel += 8; else if (appli.resultats.length) { appli.sel = 0; appli.zone = "liste"; } }
+                else if (k === Qt.Key_Up) { if (appli.toucheSel >= 8) appli.toucheSel -= 8; else appli.zone = "onglets"; }
+                else if (ok) appli.taper(appli.touches[appli.toucheSel]);
+                else if (chiffre >= 0) appli.taper(String(chiffre));
+                else if (retour) appli.zone = "onglets";
+                else return;
+            } else if (z === "profils") {
+                n = appli.profils.length;
+                if (k === Qt.Key_Right) appli.profilSel = Math.min(n - 1, appli.profilSel + 1);
+                else if (k === Qt.Key_Left) appli.profilSel = Math.max(0, appli.profilSel - 1);
+                else if (ok && n) appli.choisirProfil(appli.profils[appli.profilSel]);
+                else if (retour) { if (appli.session !== "") appli.zone = "onglets"; }
+                else return;
+            } else if (z === "code") {
+                // pavé à l'écran : 1 2 3 / 4 5 6 / 7 8 9 / effacer 0 annuler (pour un enfant, 1 à 9 sont ses dessins)
+                if (chiffre >= 0) appli.chiffreCode(chiffre);
+                else if (k === Qt.Key_Right) appli.codeSel = Math.min(11, appli.codeSel + 1);
+                else if (k === Qt.Key_Left) appli.codeSel = Math.max(0, appli.codeSel - 1);
+                else if (k === Qt.Key_Down) appli.codeSel = Math.min(11, appli.codeSel + 3);
+                else if (k === Qt.Key_Up) appli.codeSel = Math.max(0, appli.codeSel - 3);
+                else if (ok) {
+                    i = appli.codeSel;
+                    if (i < 9) appli.chiffreCode(i + 1);
+                    else if (i === 9) appli.codeSaisi = appli.codeSaisi.slice(0, -1);
+                    else if (i === 10) { if (appli.profilChoisi && appli.profilChoisi.code !== "images") appli.chiffreCode(0); }
+                    else appli.zone = "profils";
+                }
+                else if (retour) appli.zone = "profils";
+                else return;
+            } else return;
             event.accepted = true;
         }
 
@@ -421,18 +732,20 @@ Application {
             // mode d'emploi de la télécommande
             Text {
                 x: 24 * u; y: 524 * u; width: parent.width - 48 * u; wrapMode: Text.WordWrap
-                text: "Télécommande :  OK  pause   ·   gauche / droite  titre précédent / suivant   ·   haut / bas  volume"
+                text: appli.zone === "lecteur"
+                      ? "OK  pause   ·   gauche / droite  titre précédent / suivant   ·   haut / bas  volume   ·   retour  bibliothèque, radios, recherche"
+                      : "retour  revenir   ·   haut / bas  choisir   ·   gauche / droite  onglet, ou défiler de 10 en 10   ·   OK  écouter"
                 color: appli.sk.titre; opacity: 0.75; font.family: appli.pTitre; font.pixelSize: 17 * u * appli.kp
             }
         }
 
-        // =================== fenêtre de la file d'attente ===================
+        // =================== panneau de droite : File, Biblio, Radios, Chercher, Profil ===================
         Rectangle {
             id: fenFile
             x: 770 * u; y: 40 * u; width: 460 * u; height: 600 * u
-            radius: appli.sk.rayon * u; color: appli.sk.sombre
+            radius: appli.sk.rayon * u; color: appli.panneau ? appli.sk.actif : appli.sk.sombre
             Rectangle {
-                anchors.fill: parent; anchors.margins: 2 * u; radius: parent.radius; color: appli.sk.clair
+                anchors.fill: parent; anchors.margins: (appli.panneau ? 4 : 2) * u; radius: parent.radius; color: appli.sk.clair
                 Rectangle {
                     anchors.fill: parent; anchors.leftMargin: 2 * u; anchors.topMargin: 2 * u; radius: parent.radius
                     gradient: Gradient {
@@ -441,33 +754,185 @@ Application {
                     }
                 }
             }
-            Text { x: 26 * u; y: 20 * u; text: "FILE D'ATTENTE"; color: appli.sk.titre; font.family: appli.pTitre; font.pixelSize: 20 * u * appli.kp; font.bold: true; font.letterSpacing: 4 * u }
+            // onglets
+            Row {
+                x: 18 * u; y: 14 * u; spacing: 6 * u
+                Repeater {
+                    model: appli.nomsOnglets.length
+                    Rectangle {
+                        property bool choisi: index === appli.onglet
+                        width: (index === 4 ? 86 : 78) * u; height: 30 * u; radius: 4 * u
+                        color: choisi && appli.zone === "onglets" ? appli.sk.actif : "transparent"
+                        border.width: choisi ? 2 * u : 0; border.color: appli.sk.titre
+                        Text { anchors.centerIn: parent; text: index === 4 && appli.profilNom !== "" ? appli.profilNom.toUpperCase() : appli.nomsOnglets[index]
+                               width: parent.width - 6 * u; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight
+                               color: choisi && appli.zone === "onglets" ? appli.sk.actifTexte : appli.sk.titre; opacity: choisi ? 1 : 0.65
+                               font.family: appli.pTitre; font.pixelSize: 13 * u * appli.kp; font.bold: true }
+                    }
+                }
+            }
+            Text {
+                x: 24 * u; y: 52 * u; width: parent.width - 48 * u; elide: Text.ElideRight
+                text: appli.onglet === 0 ? "FILE D'ATTENTE" : (appli.onglet === 3 ? "CHERCHER" : (appli.onglet === 4 ? "QUI ÉCOUTE ?"
+                      : (appli.page ? appli.page.titre.toUpperCase() : ""))) + (appli.chargement ? "   …" : "")
+                color: appli.sk.titre; font.family: appli.pTitre; font.pixelSize: 15 * u * appli.kp; font.bold: true; font.letterSpacing: 2 * u
+            }
             Rectangle {
-                x: 20 * u; y: 62 * u; width: parent.width - 40 * u; height: parent.height - 86 * u
+                id: zoneListe
+                x: 20 * u; y: 78 * u; width: parent.width - 40 * u; height: parent.height - 120 * u
                 radius: Math.min(appli.sk.lcdRayon, 12) * u; color: appli.sk.fileFond; border.width: 2 * u; border.color: appli.sk.sombre; clip: true
-                Text { visible: appli.file.length === 0; anchors.centerIn: parent; width: parent.width - 40 * u; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap
-                       text: "Rien en attente.\nLance un titre dans SonoWalk et choisis cet appareil dans Diffuser."; color: appli.sk.fileTexte; opacity: 0.8; font.family: appli.pLcd; font.pixelSize: 20 * u * appli.kp }
+
+                // recherche : texte tapé et clavier
                 Column {
-                    x: 4 * u; y: 8 * u; width: parent.width - 8 * u
-                    Repeater {
-                        model: appli.file.length
-                        Rectangle {
-                            property var ligne: appli.file[index]
-                            property bool actif: ligne.r === appli.rang
-                            width: parent.width; height: 46 * u; color: actif ? appli.sk.actif : "transparent"
-                            Text { x: 10 * u; width: 44 * u; anchors.verticalCenter: parent.verticalCenter; text: ligne.r + "."; horizontalAlignment: Text.AlignRight
-                                   color: actif ? appli.sk.actifTexte : appli.sk.fileTexte; opacity: actif ? 1 : 0.7; font.family: appli.pLcd; font.pixelSize: 18 * u * appli.kp }
-                            Column {
-                                x: 64 * u; width: parent.width - 74 * u; anchors.verticalCenter: parent.verticalCenter
-                                Text { width: parent.width; text: ligne.t; elide: Text.ElideRight; color: actif ? appli.sk.actifTexte : appli.sk.fileTexte; font.family: appli.pLcd; font.pixelSize: 19 * u * appli.kp; font.bold: actif }
-                                Text { width: parent.width; text: ligne.a; elide: Text.ElideRight; color: actif ? appli.sk.actifTexte : appli.sk.fileTexte; opacity: 0.7; font.family: appli.pLcd; font.pixelSize: 14 * u * appli.kp }
+                    id: blocClavier
+                    visible: appli.onglet === 3
+                    x: 8 * u; y: 8 * u; width: parent.width - 16 * u; spacing: 6 * u
+                    Rectangle {
+                        width: parent.width; height: 34 * u; radius: 4 * u; color: "transparent"; border.width: 1; border.color: appli.sk.fileTexte
+                        Text { x: 10 * u; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 20 * u; elide: Text.ElideLeft
+                               text: appli.saisie === "" ? "Artiste, album, titre ou radio" : appli.saisie + (appli.zone === "clavier" ? "▌" : "")
+                               color: appli.sk.fileTexte; opacity: appli.saisie === "" ? 0.5 : 1; font.family: appli.pLcd; font.pixelSize: 20 * u * appli.kp }
+                    }
+                    Grid {
+                        columns: 8; spacing: 3 * u
+                        Repeater {
+                            model: appli.touches.length
+                            Rectangle {
+                                property string t: appli.touches[index]
+                                property bool ici: appli.zone === "clavier" && index === appli.toucheSel
+                                width: (t.length > 1 ? (t === "TOUT EFFACER" ? 4 : 2) * 49 - 3 : 46) * u; height: 30 * u; radius: 3 * u
+                                color: ici ? appli.sk.actif : "transparent"; border.width: 1; border.color: appli.sk.fileTexte
+                                Text { anchors.centerIn: parent; text: parent.t === "EFFACER" ? "⌫" : parent.t; color: parent.ici ? appli.sk.actifTexte : appli.sk.fileTexte
+                                       font.family: appli.pLcd; font.pixelSize: (parent.t.length > 1 ? 12 : 18) * u * appli.kp; font.bold: parent.ici }
                             }
                         }
                     }
                 }
+
+                Text { visible: appli.lignesVues.length === 0 && appli.onglet !== 3; anchors.centerIn: parent; width: parent.width - 40 * u
+                       horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap
+                       text: appli.onglet === 0 ? "Rien en attente." : (appli.session === "" ? "Choisis d'abord qui écoute (onglet Profil)." : (appli.chargement ? "Chargement…" : "OK pour ouvrir"))
+                       color: appli.sk.fileTexte; opacity: 0.8; font.family: appli.pLcd; font.pixelSize: 20 * u * appli.kp }
+
+                ListView {
+                    id: liste
+                    x: 4 * u; y: appli.onglet === 3 ? blocClavier.height + 16 * u : 6 * u
+                    width: parent.width - 8 * u; height: parent.height - y - 4 * u
+                    clip: true; model: appli.lignesVues.length
+                    currentIndex: appli.sel
+                    highlightMoveDuration: 120
+                    onCurrentIndexChanged: positionViewAtIndex(currentIndex, ListView.Contain)
+                    delegate: Rectangle {
+                        property var ligne: appli.lignesVues[index]
+                        property bool ici: index === appli.sel && appli.zone === "liste"
+                        property bool joue: ligne && ligne.type === "fileTitre" && ligne.rang === appli.rang
+                        width: liste.width; height: 50 * u
+                        color: ici ? appli.sk.actif : (joue ? Qt.rgba(1, 1, 1, 0.08) : "transparent")
+                        Image { id: vignette; visible: !!(ligne && ligne.image) && status !== Image.Error; x: 6 * u; y: 5 * u; width: 40 * u; height: 40 * u
+                                source: ligne && ligne.image ? ligne.image : ""; asynchronous: true; fillMode: Image.PreserveAspectCrop }
+                        Text { visible: !!(ligne && ligne.numero); x: 4 * u; width: 40 * u; anchors.verticalCenter: parent.verticalCenter; horizontalAlignment: Text.AlignRight
+                               text: ligne && ligne.numero ? ligne.numero : ""; color: parent.ici ? appli.sk.actifTexte : appli.sk.fileTexte; opacity: 0.7
+                               font.family: appli.pLcd; font.pixelSize: 17 * u * appli.kp }
+                        Column {
+                            x: (ligne && (ligne.image || ligne.numero) ? 56 : 12) * u; width: parent.width - x - (ligne && ligne.duree ? 60 : 10) * u
+                            anchors.verticalCenter: parent.verticalCenter
+                            Text { width: parent.width; text: ligne ? ligne.texte : ""; elide: Text.ElideRight
+                                   color: ici ? appli.sk.actifTexte : appli.sk.fileTexte; font.family: appli.pLcd; font.pixelSize: 19 * u * appli.kp; font.bold: ici || joue }
+                            Text { visible: !!(ligne && ligne.sous); width: parent.width; text: ligne && ligne.sous ? ligne.sous : ""; elide: Text.ElideRight
+                                   color: ici ? appli.sk.actifTexte : appli.sk.fileTexte; opacity: 0.7; font.family: appli.pLcd; font.pixelSize: 14 * u * appli.kp }
+                        }
+                        Text { visible: !!(ligne && ligne.duree); anchors.right: parent.right; anchors.rightMargin: 8 * u; anchors.verticalCenter: parent.verticalCenter
+                               text: ligne && ligne.duree ? ligne.duree : ""; color: ici ? appli.sk.actifTexte : appli.sk.fileTexte; opacity: 0.7
+                               font.family: appli.pLcd; font.pixelSize: 15 * u * appli.kp }
+                    }
+                }
+            }
+            Text {
+                x: 24 * u; y: parent.height - 36 * u; width: parent.width - 48 * u; elide: Text.ElideRight
+                text: appli.message !== "" ? appli.message : (appli.onglet !== 0 && appli.lignesVues.length > 1 ? (appli.sel + 1) + " / " + appli.lignesVues.length : "")
+                color: appli.sk.titre; opacity: 0.8; font.family: appli.pTitre; font.pixelSize: 14 * u * appli.kp
+            }
+        }
+
+        // =================== « qui écoute ? » et code ===================
+        Rectangle {
+            visible: appli.zone === "profils" || appli.zone === "code"
+            anchors.fill: parent; color: Qt.rgba(0, 0, 0, 0.82)
+            Rectangle {
+                anchors.centerIn: parent; width: 900 * u; height: 520 * u; radius: appli.sk.rayon * u
+                color: appli.sk.fond1; border.width: 3 * u; border.color: appli.sk.sombre
+                Text { x: 40 * u; y: 30 * u; text: appli.zone === "profils" ? "QUI ÉCOUTE ?" : ("CODE DE " + (appli.profilChoisi ? appli.profilChoisi.nom.toUpperCase() : ""))
+                       color: appli.sk.titre; font.family: appli.pTitre; font.pixelSize: 30 * u * appli.kp; font.bold: true; font.letterSpacing: 4 * u }
+                // profils
+                Row {
+                    visible: appli.zone === "profils"
+                    anchors.horizontalCenter: parent.horizontalCenter; y: 130 * u; spacing: 24 * u
+                    Repeater {
+                        model: appli.profils.length
+                        Column {
+                            property var p: appli.profils[index]
+                            property bool ici: index === appli.profilSel
+                            spacing: 10 * u
+                            Rectangle {
+                                width: 130 * u; height: 130 * u; radius: 65 * u; color: parent.p.couleur || "#888888"
+                                border.width: parent.ici ? 8 * u : 0; border.color: appli.sk.titre
+                                Text { anchors.centerIn: parent; text: parent.parent.p.nom.charAt(0).toUpperCase(); color: "#FFFFFF"; font.pixelSize: 60 * u; font.bold: true }
+                            }
+                            Text { width: 130 * u; horizontalAlignment: Text.AlignHCenter; text: parent.p.nom; elide: Text.ElideRight
+                                   color: appli.sk.titre; font.family: appli.pTitre; font.pixelSize: 20 * u * appli.kp; font.bold: parent.ici }
+                        }
+                    }
+                }
+                // pavé du code
+                Grid {
+                    visible: appli.zone === "code"
+                    x: 60 * u; y: 110 * u; columns: 3; spacing: 10 * u
+                    Repeater {
+                        model: 12
+                        Rectangle {
+                            property bool images: appli.profilChoisi && appli.profilChoisi.code === "images"
+                            property bool ici: index === appli.codeSel
+                            width: 110 * u; height: 82 * u; radius: 8 * u
+                            color: ici ? appli.sk.actif : appli.sk.fond2; border.width: 2 * u; border.color: appli.sk.sombre
+                            opacity: index === 10 && images ? 0.3 : 1
+                            Rectangle { visible: parent.images && index < 9; x: 10 * u; anchors.verticalCenter: parent.verticalCenter
+                                        width: 34 * u; height: 34 * u; radius: 17 * u; color: index < 9 ? appli.dessins[index][1] : "transparent" }
+                            Text { anchors.centerIn: parent; anchors.horizontalCenterOffset: parent.images && index < 9 ? 18 * u : 0
+                                   text: index < 9 ? (parent.images ? (index + 1) + "\n" + appli.dessins[index][0] : String(index + 1))
+                                         : (index === 9 ? "⌫" : (index === 10 ? "0" : "annuler"))
+                                   horizontalAlignment: Text.AlignHCenter
+                                   color: parent.ici ? appli.sk.actifTexte : appli.sk.titre; font.family: appli.pTitre
+                                   font.pixelSize: (index < 9 && parent.images ? 16 : (index === 11 ? 18 : 30)) * u * appli.kp; font.bold: true }
+                        }
+                    }
+                }
+                Column {
+                    visible: appli.zone === "code"
+                    x: 470 * u; y: 120 * u; width: 380 * u; spacing: 22 * u
+                    Row {
+                        spacing: 14 * u
+                        Repeater {
+                            model: appli.profilChoisi && appli.profilChoisi.code === "images" ? 3 : 4
+                            Rectangle {
+                                width: 70 * u; height: 70 * u; radius: 10 * u; color: "transparent"; border.width: 3 * u; border.color: appli.sk.titre
+                                property int c: index < appli.codeSaisi.length ? parseInt(appli.codeSaisi.charAt(index), 10) : -1
+                                Rectangle { visible: parent.c >= 0; anchors.centerIn: parent; width: 30 * u; height: 30 * u; radius: 15 * u
+                                            color: appli.profilChoisi && appli.profilChoisi.code === "images" && parent.c > 0 ? appli.dessins[parent.c - 1][1] : appli.sk.titre }
+                            }
+                        }
+                    }
+                    Text { width: parent.width; wrapMode: Text.WordWrap; color: appli.sk.titre; opacity: 0.85; font.family: appli.pTitre; font.pixelSize: 18 * u * appli.kp
+                           text: appli.profilChoisi && appli.profilChoisi.code === "images"
+                                 ? "Choisis tes 3 dessins : le chiffre de chaque dessin sur la télécommande, ou flèches et OK."
+                                 : "Tape ton code à 4 chiffres : touches chiffrées, ou flèches et OK." }
+                }
+                Text { x: 40 * u; y: parent.height - 60 * u; width: parent.width - 80 * u; wrapMode: Text.WordWrap
+                       text: appli.codeErreur !== "" ? appli.codeErreur
+                             : (appli.zone === "profils" ? "gauche / droite  choisir   ·   OK  valider" + (appli.session !== "" ? "   ·   retour  annuler" : "") : "retour  changer de profil")
+                       color: appli.codeErreur !== "" ? "#FF6B5A" : appli.sk.titre; font.family: appli.pTitre; font.pixelSize: 18 * u * appli.kp }
             }
         }
     }
 
-    Component.onCompleted: { console.log("[sonowalk] récepteur démarré, serveur " + serveur); attendre(); }
+    Component.onCompleted: { console.log("[sonowalk] récepteur démarré, serveur " + serveur); attendre(); attenteProfil.start(); }
 }
