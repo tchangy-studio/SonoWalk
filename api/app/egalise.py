@@ -15,6 +15,7 @@ Pour le Freebox Player, le son part dans une vidéo (`video=True`, adresse en .t
 Coût mesuré : nul (3,3 s pour préparer un titre de 4 min, avec ou sans image), 18 % de données en plus.
 """
 import secrets
+import os
 import subprocess
 import threading
 import time
@@ -73,6 +74,17 @@ def preparer(source: str, eq: dict, debut: float = 0, video: bool = False) -> st
     return jeton
 
 
+def _direct(source: str) -> str:
+    """Musique de Navidrome lue en direct, pas à travers nginx : lu au rythme de la lecture (-readrate 1), le flux passé
+    par nginx s'arrêtait net au bout de 4 min environ (« Stream ends prematurely », essai du 28/11 : 252 s sur 325) ;
+    le Player croyait le titre fini et le serveur le relançait — un silence à chaque titre long."""
+    lan = os.environ.get("SONOWALK_URL_LAN", "").rstrip("/")
+    nd = os.environ.get("SONOWALK_NAVIDROME", "").rstrip("/")
+    if lan and nd and source.startswith(lan + "/rest/"):
+        return nd + source[len(lan):]
+    return source
+
+
 def ouvrir(jeton: str):
     with _verrou:
         f = _flux.get(jeton)
@@ -84,7 +96,7 @@ def ouvrir(jeton: str):
     cmd = ["ffmpeg", "-loglevel", "error", "-readrate", "1", "-readrate_initial_burst", str(AVANCE)]
     if f["debut"] > 0.5:
         cmd += ["-ss", f"{f['debut']:.2f}"]
-    cmd += ["-i", f["source"]]
+    cmd += ["-i", _direct(f["source"])]
     if f.get("video"):
         cmd += ["-f", "lavfi", "-i", "color=c=black:s=64x36:r=2", "-map", "1:v", "-map", "0:a:0", "-shortest",
                 "-c:v", "libx264", "-preset", "ultrafast", "-tune", "stillimage", "-g", "4", "-pix_fmt", "yuv420p",
