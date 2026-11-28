@@ -338,6 +338,10 @@ def recepteur_etat(id_: str, etat: dict) -> None:
     if int(etat.get("n") or 0) == r["n"]:      # un compte rendu du titre précédent ne compte plus
         r["etat"] = etat
         r["etat_le"] = time.time()            # pour estimer la position entre deux comptes rendus (toutes les 2 s)
+        if r.get("depart_attendu") and etat.get("etat") == "lecture" and float(etat.get("position") or 0) > float(r.get("depart_debut") or 0):
+            # mesure : combien de temps le Player attend avant de jouer (sa réserve), à ±2 s (comptes rendus toutes les 2 s)
+            log.info("Player : son parti %.1f s après l'ordre (position %.1f s)", time.time() - r["depart_attendu"], float(etat.get("position") or 0))
+            r["depart_attendu"] = 0
     touche = etat.get("touche")
     if touche in ("suivant", "precedent"):     # télécommande de l'appareil : même effet que les boutons du téléphone
         for pid, s in list(_sessions.items()):
@@ -424,6 +428,7 @@ class PiloteRecepteur(Pilote):
         adresse = f"{URL_LAN}/api/diffusion/egalise/{self.jeton}.ts"
         self.r["n"] += 1
         self.r["charge_le"] = time.time()      # un compte rendu « au repos » parti juste avant ne doit pas faire croire à une relance
+        self.r["depart_attendu"], self.r["depart_debut"] = time.time(), float(debut or 0)
         self.r["etat"] = {"etat": "lecture", "n": self.r["n"]}
         file, index = self.contexte
         extrait = self._extrait()
@@ -457,13 +462,19 @@ class PiloteRecepteur(Pilote):
             self._envoyer(action="aller", valeur=s)
 
     def changer_egaliseur(self, eq):
-        """Réglage changé sur le téléphone pendant la diffusion : le titre est redemandé là où il en est, avec le nouveau son.
-        Le réglage à chaud dans ffmpeg (eg.regler) ne s'entendait qu'après la réserve que le Player garde d'avance, 15 à
-        20 s (remarque de Jérémy le 28/11/2026). En redemandant le titre, on a 1 à 2 s de blanc mais le nouveau son aussitôt."""
+        """Réglage changé sur le téléphone pendant la diffusion : à chaud, sans couper le son. Le titre n'est redemandé
+        (là où il en est) que si son flux n'existe plus. Essai du 28/11 : redemander le titre donnait le nouveau son en
+        1 à 2 s mais coupait — refusé par Jérémy (« ça doit pas couper »)."""
         avant = eg.chaine(self.eq) if eg.utile(self.eq) else ""
         self.eq = eq
         apres = eg.chaine(eq) if eg.utile(eq) else ""
         if not self.url or avant == apres:
+            return
+        if eg.regler(self.jeton, eq):
+            # pas de coupure (exigence de Jérémy, 28/11) : ffmpeg change de réglage en cours de route ; on l'entend après
+            # l'avance de musique déjà envoyée au Player (3 s depuis le 28/11, voir egalise.py)
+            self._envoyer(action="eq", nom=(eq.get("nom") or "perso") if eg.utile(eq) else "")
+            log.info("égaliseur changé à chaud pendant la diffusion")
             return
         e = self.r.get("etat") or {}
         ici = float(e.get("position") or 0) or self.derniere
@@ -713,7 +724,7 @@ def egaliseur_change(profil_id: str, eq) -> None:
             s.pilote.changer_egaliseur(eq)
         except Exception:  # noqa: BLE001
             log.exception("égaliseur pendant la diffusion")
-    t = threading.Timer(0.8, appliquer)
+    t = threading.Timer(0.3, appliquer)      # le téléphone attend déjà 0,8 s après le dernier cran
     t.daemon = True
     _minuteries_eq[profil_id] = t
     t.start()
