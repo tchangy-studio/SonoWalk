@@ -648,6 +648,27 @@ def tele_albums(s: str, debut: int = 0, n: int = 500):
     return {"albums": [_album_tele(p["id"], x) for x in (d.get("albumList2") or {}).get("album") or []]}
 
 
+@app.get("/api/recepteur/biblio/playlists")
+def tele_playlists(s: str):
+    p = _tele(s)
+    liste = (_sub(p["id"], "getPlaylists").get("playlists") or {}).get("playlist") or []
+    liste.sort(key=lambda x: str(x.get("changed") or x.get("created") or ""), reverse=True)
+    return {"playlists": [{"id": x.get("id"), "nom": x.get("name") or "", "n": x.get("songCount") or 0,
+                           "image": _image(p["id"], x.get("coverArt"))} for x in liste]}
+
+
+@app.get("/api/recepteur/biblio/playlist")
+def tele_playlist(s: str, id: str):
+    p = _tele(s)
+    x = _sub(p["id"], "getPlaylist", id=id).get("playlist") or {}
+    titres = []
+    for t in x.get("entry") or []:
+        d = _titre_tele(t)
+        d["image"] = _image(p["id"], t.get("coverArt"), 120)
+        titres.append(d)
+    return {"nom": x.get("name") or "", "titres": titres}
+
+
 @app.get("/api/recepteur/biblio/album")
 def tele_album(s: str, id: str):
     p = _tele(s)

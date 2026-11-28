@@ -116,6 +116,13 @@ export class Subsonic {
     return r.playlists?.playlist || [];
   }
 
+  async playlist(id) {
+    const r = await this.appel('getPlaylist', { id });
+    const p = r.playlist || {};
+    p.entry = soignerTous(p.entry || []);
+    return p;
+  }
+
   async creerPlaylist(nom, idsTitres) {
     const q = new URLSearchParams({ ...this.auth, name: nom });
     idsTitres.forEach((id) => q.append('songId', id));

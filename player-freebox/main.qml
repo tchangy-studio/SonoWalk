@@ -200,7 +200,8 @@ Application {
     function racineBiblio() {
         return { titre: "Bibliothèque", sel: 0, lignes: [
             { texte: "Artistes", sous: "de A à Z", type: "menu", vers: "artistes" },
-            { texte: "Albums", sous: "de A à Z", type: "menu", vers: "albums" }] };
+            { texte: "Albums", sous: "de A à Z", type: "menu", vers: "albums" },
+            { texte: "Playlists", sous: "enregistrées", type: "menu", vers: "playlists" }] };
     }
     function chargerRadios() {
         chargerPage("Radios", "/api/recepteur/radios", function (d) {
@@ -231,6 +232,19 @@ Application {
             chargerPage("Albums de A à Z", "/api/recepteur/biblio/albums?n=500&debut=0", function (d) {
                 var lignes = d.albums.map(ligneAlbum);
                 if (d.albums.length === 500) lignes.push({ texte: "Albums suivants…", type: "suite", debut: 500 });
+                return lignes;
+            });
+        } else if (l.type === "menu" && l.vers === "playlists") {
+            chargerPage("Playlists", "/api/recepteur/biblio/playlists", function (d) {
+                return d.playlists.map(function (x) { return { texte: x.nom, sous: x.n + (x.n > 1 ? " titres" : " titre"), type: "playlist", id: x.id, image: adr(x.image) }; });
+            });
+        } else if (l.type === "playlist") {
+            chargerPage(l.texte, "/api/recepteur/biblio/playlist?id=" + encodeURIComponent(l.id), function (d) {
+                var lignes = [], t = d.titres || [], i;
+                if (t.length) lignes.push({ texte: "Toute la playlist", sous: t.length + (t.length > 1 ? " titres" : " titre"), type: "ajout", titres: t, file: t, index: 0 });
+                for (i = 0; i < t.length; i++)
+                    lignes.push({ texte: t[i].title, sous: t[i].artist || "", type: "ajout", titres: [t[i]], file: t, index: i, image: adr(t[i].image || ""),
+                                  duree: t[i].duration ? duree(t[i].duration * 1000) : "" });
                 return lignes;
             });
         } else if (l.type === "suite") {

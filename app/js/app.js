@@ -502,17 +502,47 @@ async function ouvrirGroupe(g) {
 }
 const PAGE_ALBUMS = 60;
 let pageAlbums = { decalage: 0, fini: false, enCours: false, generation: 0 };
+// Playlists enregistrées (« + PLAYLIST » sur la file) : tuiles comme les albums, ouvertes comme un album (28/11)
+async function chargerPlaylists() {
+  const grille = $('#grille-albums');
+  pageAlbums = { decalage: 0, fini: true, enCours: false, generation: pageAlbums.generation + 1 };
+  const gen = pageAlbums.generation;
+  let liste;
+  try { liste = await etat.api.playlists(); } catch (e) { if (await verifierReseau()) $('#etat-biblio').textContent = `Erreur : ${e.message}`; return; }
+  if (gen !== pageAlbums.generation) return;
+  liste.sort((x, y) => String(y.changed || y.created || '').localeCompare(String(x.changed || x.created || '')));
+  grille.replaceChildren(...liste.map((p) => {
+    const b = document.createElement('button');
+    b.className = 'album';
+    b.innerHTML = '<img alt="" loading="lazy"><b></b><small></small>';
+    poserPochette(b.querySelector('img'), p.coverArt, 300, p.name, '', { id: p.id });
+    b.querySelector('b').textContent = p.name;
+    b.querySelector('small').textContent = `${p.songCount || 0} titre${(p.songCount || 0) > 1 ? 's' : ''}${p.owner && p.owner !== etat.api.auth?.u ? ` · ${p.owner}` : ''}`;
+    b.onclick = () => ouvrirPlaylist(p);
+    return b;
+  }));
+  $('#etat-biblio').textContent = liste.length ? `${liste.length} playlist${liste.length > 1 ? 's' : ''}`
+    : 'Aucune playlist : dans le lecteur, « + PLAYLIST » enregistre la file d’attente.';
+}
+async function ouvrirPlaylist(p) {
+  let d;
+  try { d = await etat.api.playlist(p.id); } catch { toast('Playlist indisponible.'); return; }
+  const n = (d.entry || []).length;
+  ouvrirAlbum(p.id, { id: p.id, name: d.name || p.name, artist: `Playlist · ${n} titre${n > 1 ? 's' : ''}`, coverArt: d.coverArt || p.coverArt,
+    song: d.entry || [], melange: true });
+}
 async function chargerAlbums() {
   const grille = $('#grille-albums');
   $('#etat-biblio').textContent = 'Chargement…';
   if (etat.horsLigne) return chargerHorsLigne();
   if (etat.tri === 'artistes') return chargerArtistes();
+  if (etat.tri === 'playlists') return chargerPlaylists();
   pageAlbums = { decalage: 0, fini: false, enCours: false, generation: pageAlbums.generation + 1 };
   grille.replaceChildren();
   await albumsSuivants();
 }
 async function albumsSuivants() {
-  if (pageAlbums.fini || pageAlbums.enCours || etat.horsLigne || etat.tri === 'artistes') return;
+  if (pageAlbums.fini || pageAlbums.enCours || etat.horsLigne || etat.tri === 'artistes' || etat.tri === 'playlists') return;
   const gen = pageAlbums.generation;
   pageAlbums.enCours = true;
   try {
