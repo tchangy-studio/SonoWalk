@@ -20,7 +20,7 @@
 .lecteur[data-skin="k7"] .lcd {
   position: relative; padding: 10px 14px 88px; border: 3px solid #17171A; border-radius: 10px;
   background:
-    linear-gradient(#1D1D20, #1D1D20) center bottom 14px / 64% 58px no-repeat,
+    linear-gradient(180deg, #D9D2C0, #C9C0AA) center bottom 14px / 64% 58px no-repeat,
     linear-gradient(180deg, #F1E3C3 0 46%, #E8742A 46% 51%, #D23B2A 51% 56%, #F1E3C3 56% 100%);
   box-shadow: inset 0 0 0 6px #2B2B2E, 0 2px 0 #5A5A62;
   --r1: calc(15px + 14px * (1 - var(--avance)));      /* rayon de la bande enroulée : gauche se vide, droite se remplit */
@@ -33,9 +33,9 @@
   --r: var(--r1);
   background:
     radial-gradient(circle, #F1E3C3 0 4px, #1D1D20 4px 6px, transparent 6.5px),
-    radial-gradient(circle, transparent 0 13px, #3A2818 13px 14px, #5A4230 14px calc(var(--r) - 1px), #2A1C10 calc(var(--r) - 1px) var(--r), #1D1D20 var(--r)),
+    radial-gradient(circle, transparent 0 13px, #3A2818 13px 14px, #5A4230 14px calc(var(--r) - 1px), #2A1C10 calc(var(--r) - 1px) var(--r), transparent var(--r)),
     conic-gradient(#ECECEF 0 18deg, transparent 18deg 120deg, #ECECEF 120deg 138deg, transparent 138deg 240deg, #ECECEF 240deg 258deg, transparent 258deg),
-    radial-gradient(circle, #9A9AA2 0 13px, #1D1D20 13px);
+    radial-gradient(circle, #9A9AA2 0 13px, transparent 13px);
 }
 .lecteur[data-skin="k7"] .lcd::before { left: calc(34% - 30px); }
 .lecteur[data-skin="k7"] .lcd::after { left: calc(66% - 30px); --r: var(--r2); }
