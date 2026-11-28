@@ -543,11 +543,13 @@ function rechercher(texte) {
       elements.push(section('Titres'), ...titres.map((t, i) => {
         const b = document.createElement('button');
         b.className = 'ligne-artiste';
-        b.innerHTML = '<i class="pastille"><img alt="" loading="lazy"></i><span><b></b><small></small></span>';
+        b.innerHTML = '<i class="pastille"><img alt="" loading="lazy"></i><span><b></b><small></small></span>'
+          + '<span class="ajout-file" role="button" aria-label="Ajouter à la file d’attente">+</span>';
         poserPochette(b.querySelector('img'), t.coverArt, 100, t.album || t.title, t.artist, { titre: t.title });
         b.querySelector('b').textContent = t.title;
         b.querySelector('small').textContent = [t.artist, /unknown album/i.test(t.album || '') ? '' : t.album].filter(Boolean).join(' · ');
-        b.onclick = () => lireFile(titres, i);
+        b.querySelector('.ajout-file').onclick = (ev) => { ev.stopPropagation(); ajouterFile(t); };
+        b.onclick = () => lireMaintenant(t);
         return b;
       }));
     }
@@ -603,8 +605,8 @@ async function ouvrirAlbum(id, pret = null) {
       + '<button class="ajout-file" aria-label="Ajouter à la file d’attente">+</button>';
     li.querySelector('span').textContent = a.melange ? `${t.artist || ''} – ${t.title}` : `${t.track ? `${t.track}. ` : ''}${t.title}`;
     li.querySelector('small').textContent = duree(t.duration);
-    // un titre touché = ce titre seulement (« Tout lire » lance l'album) ; « + » l'ajoute à la file
-    li.querySelector('.piste').onclick = () => lireFile([t], 0);
+    // un titre touché passe tout de suite sans effacer la file (« Tout lire » lance l'album) ; « + » l'ajoute en fin de file
+    li.querySelector('.piste').onclick = () => lireMaintenant(t);
     li.querySelector('.ajout-file').onclick = () => ajouterFile(t);
     li.querySelector('.radio-titre').onclick = () => lancerRadio(t);
     return li;
@@ -815,6 +817,18 @@ function basculerLecture() {
   if (etat.diffusion) return diffusion.commande(etat.diffusion.etat === 'lecture' ? 'pause' : 'lecture');
   if (etat.index < 0) return;
   if (audio.paused) audio.play(); else audio.pause();
+}
+// Titre touché dans la recherche ou un album : il passe tout de suite, inséré juste après le titre en cours,
+// sans effacer la file (avant, la file était remplacée par ce seul titre). File vide : il la commence.
+function lireMaintenant(t) {
+  if (!etat.file.length || etat.index < 0) { lireFile([t], 0); return; }
+  const i = etat.index + 1;
+  etat.file.splice(i, 0, t);
+  afficherFile();
+  if (etat.diffusion && diffusion) {
+    diffusion.majFile().then(() => diffusion.commande('index', i));      // l'appareil apprend la file, puis saute au titre
+  } else lireIndex(i);
+  afficher('lecteur');
 }
 function ajouterFile(t) {
   if (!etat.file.length) { etat.file = [t]; lireIndex(0); afficherFile(); toast(`Lecture de « ${t.title} »`); return; }   // on reste sur l'album
