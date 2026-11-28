@@ -142,6 +142,10 @@ async function chargerSkins() {
       try { return await (await fetch(`skins/${id}/skin.json`, { cache: 'no-cache' })).json(); } catch { return null; }
     }))).filter(Boolean);
   } catch { etat.skins = []; }
+  if (!etat.horsLigne && etat.profil) {
+    const r = await api('/api/skins/importes');
+    if (r.ok) etat.skins = etat.skins.filter((s) => !s.base).concat(r.data.skins);
+  }
 }
 function appliquerSkin(id) {
   const skin = etat.skins.find((s) => s.id === id) || etat.skins[0];
@@ -153,7 +157,7 @@ function appliquerSkin(id) {
       const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = url; document.head.append(l);
     }
   });
-  $('#css-skin').href = skin.css ? `skins/${skin.id}/${skin.css}?v=${encodeURIComponent(skin.version || '')}` : '';
+  $('#css-skin').href = skin.css ? `${skin.base || `skins/${skin.id}/`}${skin.css}?v=${encodeURIComponent(skin.version || '')}` : '';
   $('#mini-lecteur').dataset.skin = skin.id;
   habillerMini();
 }
@@ -267,13 +271,48 @@ function afficherSkins() {
   creer.className = 'carte-skin';
   creer.innerHTML = `<b>${skinPerso ? '✎ Modifier mon skin' : '＋ Créer mon skin'}</b><small>Tes couleurs, ta forme de boutons, ta police</small>`;
   creer.onclick = () => (etat.horsLigne ? toast('Il faut le réseau de la maison.') : editerSkinPerso());
-  grille.replaceChildren(creer, ...etat.skins.map((s) => {
+  const imp = document.createElement('button');
+  imp.className = 'carte-skin';
+  imp.innerHTML = '<b>⇪ Importer un skin</b><small>Fichier .zip de skin SonoWalk (skin.json + skin.css + images)</small>';
+  imp.onclick = () => {
+    if (etat.horsLigne) { toast('Il faut le réseau de la maison.'); return; }
+    const choix = document.createElement('input');
+    choix.type = 'file'; choix.accept = '.zip,.wsz,application/zip';
+    choix.onchange = async () => {
+      const f = choix.files[0];
+      if (!f) return;
+      toast('Import…');
+      const rep = await fetch('/api/skins/importer', { method: 'POST', body: f, credentials: 'same-origin', headers: { 'Content-Type': 'application/zip' } });
+      const d = await rep.json().catch(() => ({}));
+      if (!rep.ok) { toast(d.detail || 'Import impossible.'); return; }
+      await chargerSkins();
+      if (skinPerso) poserSkinPerso(skinPerso);
+      majProfil({ skin: d.skin.id }); appliquerSkin(d.skin.id); afficherSkins();
+      toast(`Skin « ${d.skin.nom} » importé et appliqué`);
+    };
+    choix.click();
+  };
+  grille.replaceChildren(creer, imp, ...etat.skins.map((s) => {
     const b = document.createElement('button');
     b.className = 'carte-skin';
     b.setAttribute('aria-pressed', String(s.id === (etat.profil.skin || 'retro-99')));
     b.innerHTML = `${s.apercu ? `<img src="skins/${s.id}/${s.apercu}" alt="">` : ''}<b></b><small></small>`;
     b.querySelector('b').textContent = s.nom;
-    b.querySelector('small').textContent = `${s.description} — ${s.auteur}`;
+    b.querySelector('small').textContent = `${s.description}${s.auteur ? ` — ${s.auteur}` : ''}${s.base ? ' · importé' : ''}`;
+    if (s.base && s.apercu) b.querySelector('img')?.setAttribute('src', `${s.base}${s.apercu}`);
+    if (s.base && (s.importe_par === etat.profil.id || etat.profil.type === 'parent')) {
+      const x = document.createElement('span');
+      x.textContent = 'Retirer'; x.className = 'discret'; x.style.cssText = 'text-decoration:underline;align-self:flex-end';
+      x.onclick = async (ev) => {
+        ev.stopPropagation();
+        if (!confirm(`Retirer le skin « ${s.nom} » ?`)) return;
+        const rep = await api(`/api/skins/${s.id}`, { methode: 'DELETE' });
+        if (!rep.ok) { toast(rep.data.detail || 'Impossible.'); return; }
+        if (etat.profil.skin === s.id) { majProfil({ skin: 'retro-99' }); appliquerSkin('retro-99'); }
+        await chargerSkins(); if (skinPerso) poserSkinPerso(skinPerso); afficherSkins();
+      };
+      b.append(x);
+    }
     b.onclick = () => { majProfil({ skin: s.id }); appliquerSkin(s.id); afficherSkins(); toast(`Skin « ${s.nom} » appliqué`); };
     return b;
   }));

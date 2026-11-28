@@ -175,6 +175,160 @@ def preferences(corps: dict = Body(...), p: dict = Depends(joueur)):
     return {"profil": profil}
 
 
+# ---------------------------------------------------------------- skins importés (fichier .zip SonoWalk, 28/11)
+# Un .zip avec skin.json + skin.css (+ images, polices) : rangé dans /data/skins/<id>, visible par tous les profils.
+# Le CSS ne doit toucher qu'au lecteur : chaque règle est préfixée par .lecteur[data-skin="<id>"] si elle ne l'est pas,
+# pas d'@import ni d'adresse extérieure (le skin s'affiche aussi hors de la maison, sans rien charger d'ailleurs).
+import io as _io
+import os
+import time
+import zipfile as _zip
+from pathlib import Path as _Path
+_SKINS_IMPORTES = _Path(os.environ.get("SONOWALK_DATA", "/data")) / "skins"
+_TYPES_SKIN = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif",
+               ".woff2": "font/woff2", ".woff": "font/woff", ".ttf": "font/ttf", ".otf": "font/otf", ".css": "text/css",
+               ".json": "application/json", ".bmp": "image/bmp", ".txt": "text/plain", ".cur": "application/octet-stream"}
+
+
+def _css_skin_sur(css: str, sid: str, ancien: str) -> str:
+    css = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
+    if re.search(r"@import|expression\s*\(|javascript:|behavior\s*:", css, re.I):
+        raise ValueError("Le CSS du skin contient @import ou du script : refusé.")
+    if re.search(r"url\(\s*['\"]?\s*(https?:|//|data:text)", css, re.I):
+        raise ValueError("Le CSS du skin va chercher des fichiers ailleurs : tout doit être dans le .zip.")
+    if ancien:
+        css = css.replace(f'data-skin="{ancien}"', f'data-skin="{sid}"').replace(f"data-skin='{ancien}'", f'data-skin="{sid}"')
+    cible = f'.lecteur[data-skin="{sid}"]'
+    sortie, i = [], 0
+    # préfixe chaque sélecteur hors @font-face / @keyframes / @media (dont on préfixe l'intérieur)
+    def prefixer(bloc: str) -> str:
+        res, pos = [], 0
+        for m in re.finditer(r"([^{}]+)\{([^{}]*)\}", bloc):
+            sels, corps = m.group(1).strip(), m.group(2)
+            if sels.startswith("@font-face") or re.fullmatch(r"(from|to|\d+%)(\s*,\s*(from|to|\d+%))*", sels):
+                res.append(f"{sels}{{{corps}}}")
+                continue
+            liste = []
+            for sel in sels.split(","):
+                sel = sel.strip()
+                if not sel:
+                    continue
+                if f'data-skin="{sid}"' in sel:
+                    liste.append(sel)
+                elif sel.startswith(".lecteur"):
+                    liste.append(cible + sel[len(".lecteur"):])
+                else:
+                    liste.append(f"{cible} {sel}")
+            res.append(f"{', '.join(liste)}{{{corps}}}")
+        return "\n".join(res)
+    pos = 0
+    for m in re.finditer(r"@(media|supports|keyframes|-webkit-keyframes)[^{]*\{((?:[^{}]*\{[^{}]*\})*[^{}]*)\}", css):
+        sortie.append(prefixer(css[pos:m.start()]))
+        tete = css[m.start():css.index("{", m.start())]
+        interieur = m.group(2) if m.group(1).endswith("keyframes") else prefixer(m.group(2))
+        sortie.append(f"{tete}{{{interieur}}}")
+        pos = m.end()
+    sortie.append(prefixer(css[pos:]))
+    return "\n".join(x for x in sortie if x.strip())
+
+
+@app.post("/api/skins/importer")
+async def skins_importer(request: Request, p: dict = Depends(joueur)):
+    brut = await request.body()
+    if len(brut) > 8 * 1024 * 1024:
+        raise HTTPException(413, "Fichier trop gros (8 Mo au plus).")
+    try:
+        z = _zip.ZipFile(_io.BytesIO(brut))
+    except _zip.BadZipFile:
+        raise HTTPException(400, "Ce n'est pas un fichier .zip.")
+    noms = [n for n in z.namelist() if not n.endswith("/")]
+    racine = ""
+    jsons = [n for n in noms if n.rsplit("/", 1)[-1] == "skin.json"]
+    if not jsons:
+        if any(n.lower().endswith("main.bmp") for n in noms):
+            raise HTTPException(400, "C'est un skin Winamp (.wsz) : son import arrive bientôt.")
+        raise HTTPException(400, "skin.json introuvable dans le .zip.")
+    racine = jsons[0][: -len("skin.json")]
+    try:
+        info = json.loads(z.read(jsons[0]).decode("utf-8"))
+    except ValueError:
+        raise HTTPException(400, "skin.json illisible.")
+    ancien = str(info.get("id") or "")
+    base = re.sub(r"[^a-z0-9-]+", "-", (ancien or str(info.get("nom") or "skin")).lower()).strip("-")[:30] or "skin"
+    sid = f"imp-{base}"
+    dossier = _SKINS_IMPORTES / sid
+    if dossier.exists() and json.loads((dossier / "skin.json").read_text()).get("importe_par") not in (p["id"], None) and p.get("type") != "parent":
+        raise HTTPException(409, "Un skin de ce nom existe déjà (importé par quelqu'un d'autre).")
+    fichiers = {}
+    for n in noms:
+        if not n.startswith(racine):
+            continue
+        rel = n[len(racine):]
+        if ".." in rel or rel.startswith("/") or _Path(rel).suffix.lower() not in _TYPES_SKIN:
+            continue
+        fichiers[rel] = z.read(n)
+    css_nom = str(info.get("css") or "skin.css")
+    try:
+        css = _css_skin_sur(fichiers.get(css_nom, b"").decode("utf-8", "replace"), sid, ancien)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    import shutil
+    if dossier.exists():
+        shutil.rmtree(dossier)
+    dossier.mkdir(parents=True)
+    for rel, data in fichiers.items():
+        if rel in ("skin.json", css_nom):
+            continue
+        f = dossier / rel
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_bytes(data)
+    (dossier / "skin.css").write_text(css, encoding="utf-8")
+    polices = [u for u in (info.get("polices") or []) if isinstance(u, str) and u.startswith("https://fonts.googleapis.com/")]
+    fiche = {"id": sid, "nom": str(info.get("nom") or base)[:40], "description": str(info.get("description") or "Skin importé")[:200],
+             "auteur": str(info.get("auteur") or "")[:60], "version": str(info.get("version") or "1"), "polices": polices,
+             "css": "skin.css", "apercu": info.get("apercu") if info.get("apercu") in fichiers else None,
+             "importe_par": p["id"], "importe_le": time.strftime("%Y-%m-%d %H:%M")}
+    (dossier / "skin.json").write_text(json.dumps(fiche, ensure_ascii=False), encoding="utf-8")
+    log.info("skin importé : %s par %s", sid, p["nom"])
+    return {"skin": {**fiche, "base": f"/api/skins/{sid}/"}}
+
+
+@app.get("/api/skins/importes")
+def skins_importes(p: dict = Depends(joueur)):
+    liste = []
+    if _SKINS_IMPORTES.exists():
+        for d in sorted(_SKINS_IMPORTES.iterdir()):
+            try:
+                f = json.loads((d / "skin.json").read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            liste.append({**f, "base": f"/api/skins/{d.name}/"})
+    return {"skins": liste}
+
+
+@app.get("/api/skins/{sid}/{chemin:path}")
+def skin_fichier(sid: str, chemin: str):
+    if not re.fullmatch(r"imp-[a-z0-9-]+", sid) or ".." in chemin:
+        raise HTTPException(404, "Inconnu.")
+    f = _SKINS_IMPORTES / sid / chemin
+    if not f.is_file() or f.suffix.lower() not in _TYPES_SKIN:
+        raise HTTPException(404, "Inconnu.")
+    return FileResponse(f, media_type=_TYPES_SKIN[f.suffix.lower()], headers={"Cache-Control": "max-age=3600"})
+
+
+@app.delete("/api/skins/{sid}")
+def skin_supprimer(sid: str, p: dict = Depends(joueur)):
+    d = _SKINS_IMPORTES / sid
+    if not re.fullmatch(r"imp-[a-z0-9-]+", sid) or not d.is_dir():
+        raise HTTPException(404, "Inconnu.")
+    f = json.loads((d / "skin.json").read_text(encoding="utf-8"))
+    if f.get("importe_par") != p["id"] and p.get("type") != "parent":
+        raise HTTPException(403, "Seul celui qui l'a importé (ou un adulte) peut le retirer.")
+    import shutil
+    shutil.rmtree(d)
+    return {"ok": True}
+
+
 # ---------------------------------------------------------------- skin perso (« Créer mon skin », 28/11)
 _DEFAUT_PERSO = {"nom": "Mon skin", "fond1": "#3A3F8C", "fond2": "#1E2150", "ecran": "#0B0E24", "texte": "#7CF2FF",
                  "boutons": "#D9DCF5", "texteBoutons": "#1E2150", "accent": "#FF5FA2", "rayon": 14, "ronds": True,
