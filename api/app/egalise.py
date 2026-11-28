@@ -123,12 +123,24 @@ def regler(jeton: str, eq) -> bool:
 
 
 def morceaux(proc):
+    # mouchard du 28/11 (son du Player figé quelques secondes puis reparti) : qui bloque ?
+    #  - lecture longue : ffmpeg n'a rien à donner (fichier du NAS lent à lire, disque en veille…) ;
+    #  - envoi long : l'appareil ne prend plus rien (Player occupé, wifi).
+    import logging, time as _t
+    _log = logging.getLogger("sonowalk.diffusion")
     try:
         while True:
+            t0 = _t.monotonic()
             bloc = proc.stdout.read(8192)
+            t1 = _t.monotonic()
+            if t1 - t0 > 1.5:
+                _log.info("flux : ffmpeg n'a rien donné pendant %.1f s (lecture du fichier ?)", t1 - t0)
             if not bloc:
                 return
             yield bloc
+            t2 = _t.monotonic()
+            if t2 - t1 > 1.5:
+                _log.info("flux : l'appareil n'a rien pris pendant %.1f s (Player ou réseau)", t2 - t1)
     finally:
         proc.kill()
         proc.wait()
