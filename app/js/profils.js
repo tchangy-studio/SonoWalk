@@ -29,6 +29,10 @@ export async function api(url, { methode = 'GET', json } = {}) {
 }
 
 // ---------- Fenêtres ----------
+// L'appli peut se faire prévenir à chaque fenêtre ouverte (touche retour du téléphone : voir app.js)
+let surFenetre = null;
+export function quandFenetre(f) { surFenetre = f; }
+
 export function fenetre(titre, contenu) {
   const d = document.createElement('dialog');
   d.className = 'fenetre';
@@ -39,6 +43,7 @@ export function fenetre(titre, contenu) {
   document.body.append(d);
   d.addEventListener('close', () => d.remove());
   d.showModal();
+  surFenetre?.(d);
   return d;
 }
 export const el = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };

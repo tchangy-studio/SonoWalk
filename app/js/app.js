@@ -1,6 +1,6 @@
 // SonoWalk — appli principale
 import { Subsonic } from './subsonic.js';
-import { api, demanderCode, demanderImages, installation, codeOublie, gerer } from './profils.js';
+import { api, demanderCode, demanderImages, installation, codeOublie, gerer, quandFenetre } from './profils.js';
 import { initDiffusion } from './diffusion.js';
 import { initRadios } from './radios.js';
 import { regrouper, premierArtiste, cleArtiste, estGenerique, plat } from './regroupe.js';
@@ -52,7 +52,10 @@ const defilement = {};
 function afficher(nom, { pousser = true } = {}) {
   const actuel = document.querySelector('.ecran:not([hidden])');
   if (actuel) defilement[actuel.id] = window.scrollY;
-  if (pousser && actuel && actuel.id !== `ecran-${nom}`) etat.historique.push(actuel.id.replace('ecran-', ''));
+  if (pousser && actuel && actuel.id !== `ecran-${nom}`) {
+    etat.historique.push(actuel.id.replace('ecran-', ''));
+    noterRetour(retourEcran);
+  }
   document.querySelectorAll('.ecran').forEach((e) => { e.hidden = e.id !== `ecran-${nom}`; });
   const connecte = nom !== 'profils';
   $('#onglets').hidden = !connecte;
@@ -66,7 +69,55 @@ function afficher(nom, { pousser = true } = {}) {
   if (nom === 'upgrade') afficherUpgrade();
   if (nom === 'hors-ligne') afficherHorsLigne();
 }
-function retour() { afficher(etat.historique.pop() || 'biblio', { pousser: false }); }
+function retourEcran() { afficher(etat.historique.pop() || 'biblio', { pousser: false }); }
+// bouton « < » de l'appli : il passe par l'historique du navigateur, pour que la touche retour du téléphone reste d'accord
+function retour() { if (pileRetour.length) history.back(); else retourEcran(); }
+
+// ---------- Touche retour du téléphone ----------
+// Chaque écran, artiste ou fenêtre ouvert note dans l'historique du navigateur ce qu'il faut défaire : la touche
+// retour d'Android revient alors en arrière dans l'appli au lieu de la fermer. Tout en bas, un premier appui
+// prévient, le second (dans les 2,5 s) ferme l'appli.
+const pileRetour = [];     // [{defaire}] du plus ancien au plus récent
+let retoursIgnores = 0;    // retours en arrière lancés par l'appli elle-même : rien à défaire
+let garde = false;
+function noterRetour(defaire) {
+  const e = { defaire };
+  pileRetour.push(e);
+  history.pushState({ sonowalk: pileRetour.length }, '');
+  return e;
+}
+// ce qui a été défait par un bouton de l'appli (fenêtre fermée…) : son entrée d'historique s'en va aussi
+function oublierRetour(e) {
+  const i = pileRetour.lastIndexOf(e);
+  if (i < 0) return;
+  pileRetour.splice(i, 1);
+  if (i === pileRetour.length) { retoursIgnores += 1; history.back(); }
+}
+function viderRetour() {
+  const n = pileRetour.length;
+  pileRetour.length = 0;
+  etat.historique = [];
+  if (n) { retoursIgnores += 1; history.go(-n); }
+}
+function armerGarde() {
+  if (garde) return;
+  history.pushState({ sonowalk: 'garde' }, '');
+  garde = true;
+}
+window.addEventListener('popstate', () => {
+  if (retoursIgnores > 0) { retoursIgnores -= 1; return; }
+  const e = pileRetour.pop();
+  if (e) { e.defaire(); return; }
+  garde = false;
+  toast('Appuie encore sur retour pour quitter');
+  setTimeout(armerGarde, 2500);
+});
+armerGarde();
+quandFenetre((d) => {
+  let parRetour = false;
+  const e = noterRetour(() => { parRetour = true; d.close(); });
+  d.addEventListener('close', () => { if (!parRetour) oublierRetour(e); });
+});
 
 // ---------- Thème ----------
 function appliquerTheme(theme) {
@@ -206,7 +257,7 @@ async function ouvrirProfil({ profil: p, subsonic }) {
   av.textContent = initiale(p.nom);
   av.style.background = p.couleur;
   etat.historique = [];
-  afficher('biblio');
+  afficher('biblio', { pousser: false });      // l'écran des profils n'est pas un « retour » possible
   chargerAlbums();
   restaurerReprise();
   if (!etat.horsLigne) diffusion = initDiffusion({ etat, audio, toast, apresChangement: majDiffusion });
@@ -360,7 +411,9 @@ async function chargerArtistes(cle = null, { revenir = false } = {}) {
     tete.className = 'tete-artiste';
     tete.innerHTML = '<button class="puce">← Artistes</button><b></b>';
     tete.querySelector('b').textContent = nomDe(g);
-    tete.querySelector('button').onclick = () => chargerArtistes(null, { revenir: true });
+    const versListe = () => chargerArtistes(null, { revenir: true });
+    noterRetour(versListe);
+    tete.querySelector('button').onclick = () => (pileRetour.length ? history.back() : versListe());
     grille.replaceChildren(tete, ...regrouper(g.albums, sesDossiers, { alpha: true }).map(carteAlbum));
     $('#etat-biblio').textContent = `${g.titres} titre${g.titres > 1 ? 's' : ''}`;
     window.scrollTo(0, 0);
@@ -1023,7 +1076,7 @@ document.addEventListener('click', (ev) => {
   }
   const actions = {
     theme: basculerTheme,
-    profils: async () => { sauverReprise(); audio.pause(); etat.profil = null; etat.file = []; etat.index = -1; etat.diffusion = null; if (!etat.horsLigne) api('/api/deconnexion', { methode: 'POST' }); await chargerProfils(); afficherProfils(); afficher('profils', { pousser: false }); },
+    profils: async () => { viderRetour(); sauverReprise(); audio.pause(); etat.profil = null; etat.file = []; etat.index = -1; etat.diffusion = null; if (!etat.horsLigne) api('/api/deconnexion', { methode: 'POST' }); await chargerProfils(); afficherProfils(); afficher('profils', { pousser: false }); },
     retour,
     lecteur: () => afficher('lecteur'),
     skins: () => afficher('skins'),
