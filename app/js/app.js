@@ -303,7 +303,10 @@ function carteAlbum(a) {
   const b = document.createElement('button');
   b.className = 'album';
   b.innerHTML = '<img alt="" loading="lazy"><b></b><small></small>';
-  poserPochette(b.querySelector('img'), a.coverArt, 300, a.name, a.artist, { id: a.id });
+  // « Titres sans album » d'un seul artiste : sa photo ; de plusieurs artistes : le disque générique
+  const seul = a.sansAlbum && a.artist && !/ titres · \d+ artistes$/.test(a.artist);
+  poserPochette(b.querySelector('img'), a.coverArt, 300, a.name, a.artist,
+    seul && !etat.horsLigne ? { image: `/api/artiste/image?nom=${encodeURIComponent(a.artist)}` } : { id: a.id });
   b.querySelector('b').textContent = a.name;
   b.querySelector('small').textContent = a.artist || '';
   b.onclick = () => (a.ids ? ouvrirGroupe(a) : ouvrirAlbum(a.id));
@@ -567,7 +570,11 @@ async function ouvrirAlbum(id, pret = null) {
   };
   const stop = hl.surChangement(() => { if (!document.contains(bHl)) stop(); else majBouton(); });
   majBouton();
-  poserPochette(zone.querySelector('img'), a.coverArt, 600, a.name, a.artist);
+  const premier = (a.song || [])[0];
+  if (!a.coverArt && a.name === 'Titres sans album' && premier) {
+    // pas d'album : l'image du premier morceau, retrouvée par le serveur d'après son artiste et son titre
+    poserPochette(zone.querySelector('img'), premier.coverArt, 600, '[Unknown Album]', premier.artist, { titre: premier.title });
+  } else poserPochette(zone.querySelector('img'), a.coverArt, 600, a.name, a.artist);
   zone.querySelector('h1').textContent = a.name;
   zone.querySelector('p').textContent = [a.artist, a.year].filter(Boolean).join(' · ');
   const titres = a.song || [];
