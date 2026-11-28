@@ -80,4 +80,16 @@
 .lecteur[data-skin="k7"] .file li button { align-items: center; gap: 8px; }
 .lecteur[data-skin="k7"] .file li button span:first-of-type { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lecteur[data-skin="k7"] .file-actions button { border-radius: 4px; font: 800 10px 'Exo 2', sans-serif; letter-spacing: .1em; }
+
+/* la bande entre les deux bobines : un trait qui part du bas de la bobine de gauche et rejoint le bas de celle de droite ;
+   il penche selon ce qui reste enroulé de chaque côté (--r1, --r2) */
+.lecteur[data-skin="k7"] .lcd { container-type: inline-size; }
+.lecteur[data-skin="k7"] .lcd > .lcd-haut { position: static; }
+.lecteur[data-skin="k7"] .lcd-haut::after {
+  content: ''; position: absolute; z-index: 0; height: 2px; background: #3A2818; border-radius: 1px;
+  --dx: calc(0.32 * (100cqw + 28px));
+  left: 34%; bottom: calc(43px - var(--r1) - 1px); width: var(--dx);
+  transform-origin: 0 50%;
+  transform: rotate(calc(-1 * atan2(calc(var(--r1) - var(--r2)), var(--dx))));
+}
 @media (prefers-reduced-motion: reduce) { .lecteur[data-skin="k7"] .lcd::before, .lecteur[data-skin="k7"] .lcd::after { animation: none; } }
