@@ -42,7 +42,7 @@ Application {
     property bool fini: false
     property string erreur: ""
     property var enAttente: null
-    property bool enLecture: lecteur.playbackState === Audio.PlayingState
+    property bool enLecture: lecteur.playbackState === MediaPlayer.PlayingState
     property bool charge: titre !== ""
     property var niveaux: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 
@@ -158,7 +158,7 @@ Application {
         x.setRequestHeader("Content-Type", "application/json");
         x.send(JSON.stringify({
             id: ident, n: n, touche: touche,
-            etat: lecteur.playbackState === Audio.PlayingState ? "lecture" : (lecteur.playbackState === Audio.PausedState ? "pause" : "arret"),
+            etat: lecteur.playbackState === MediaPlayer.PlayingState ? "lecture" : (lecteur.playbackState === MediaPlayer.PausedState ? "pause" : "arret"),
             position: pos / 1000, duree: dur / 1000, volume: appli.vol, fini: fini, erreur: erreur
         }));
     }
@@ -195,17 +195,21 @@ Application {
         }
     }
 
-    Audio {
+    // Lecteur vidéo, pas seulement audio : le serveur envoie le son dans une vidéo noire minuscule (.ts), parce que le
+    // Player se met en veille pendant un son seul mais pas pendant une vidéo (28/11/2026). L'image, noire, est cachée
+    // sous l'écran de l'appli. Le Player n'accepte qu'un lecteur à la fois : pas de vidéo à part.
+    Video {
         id: lecteur
+        x: 0; y: 0; width: 4; height: 4
         volume: appli.vol
         onStatusChanged: {
-            if (status !== Audio.EndOfMedia) return;
+            if (status !== MediaPlayer.EndOfMedia) return;
             // fin bien avant la fin connue du titre : le flux a été coupé (serveur redémarré), ce n'est pas la fin du morceau
             if (appli.dureeConnue > 30 && appli.pos / 1000 < appli.dureeConnue - 15) appli.erreur = "flux coupé à " + Math.round(appli.pos / 1000) + " s";
             else appli.fini = true;
             appli.rendreCompte("");
         }
-        onError: { appli.erreur = errorString || ("erreur " + error); console.log("[sonowalk] ERREUR " + appli.erreur); appli.rendreCompte(""); }
+        onErrorChanged: { if (error === MediaPlayer.NoError) return; appli.erreur = errorString || ("erreur " + error); console.log("[sonowalk] ERREUR " + appli.erreur); appli.rendreCompte(""); }
         onPlaybackStateChanged: appli.rendreCompte("")
     }
 
@@ -382,7 +386,7 @@ Application {
                         id: bouton
                         width: 78 * u; height: 78 * u
                         radius: appli.sk.bRond ? width / 2 : 0
-                        property bool allume: (index === 1 && appli.enLecture) || (index === 2 && appli.charge && !appli.enLecture && lecteur.playbackState === Audio.PausedState)
+                        property bool allume: (index === 1 && appli.enLecture) || (index === 2 && appli.charge && !appli.enLecture && lecteur.playbackState === MediaPlayer.PausedState)
                         color: allume ? appli.sk.lcd2 : (index === 1 ? appli.sk.bPrincipal : appli.sk.bFond)
                         border.width: 2 * u; border.color: appli.sk.bBord
                         property color encre: allume ? appli.sk.lcdTexte : appli.sk.bTexte

@@ -9,6 +9,10 @@ un nom : quand le réglage change en cours de titre, on donne les nouvelles vale
 (`regler`). Le changement s'entend après les quelques secondes que l'appareil a déjà en mémoire.
 
 Chaque flux égalisé a une adresse à jeton (/api/diffusion/egalise/<jeton>.mp3) : l'appareil n'a pas de session.
+
+Pour le Freebox Player, le son part dans une vidéo (`video=True`, adresse en .ts) : une image noire de 64 × 36 à
+2 images par seconde, plus le son. Le Player se met en veille pendant un son seul, pas pendant une vidéo (28/11/2026).
+Coût mesuré : nul (3,3 s pour préparer un titre de 4 min, avec ou sans image), 18 % de données en plus.
 """
 import secrets
 import subprocess
@@ -55,13 +59,14 @@ def chaine(eq) -> str:
     return ",".join(f)
 
 
-def preparer(source: str, eq: dict, debut: float = 0) -> str:
+def preparer(source: str, eq: dict, debut: float = 0, video: bool = False) -> str:
     jeton = secrets.token_urlsafe(18)
     with _verrou:
         vieux = time.time() - 6 * 3600
         for k in [k for k, v in _flux.items() if v["le"] < vieux]:
             del _flux[k]
-        _flux[jeton] = {"source": source, "eq": eq, "debut": max(0.0, float(debut or 0)), "le": time.time(), "proc": None}
+        _flux[jeton] = {"source": source, "eq": eq, "debut": max(0.0, float(debut or 0)), "le": time.time(), "proc": None,
+                        "video": bool(video)}
     return jeton
 
 
@@ -74,7 +79,13 @@ def ouvrir(jeton: str):
     cmd = ["ffmpeg", "-loglevel", "error", "-readrate", "1", "-readrate_initial_burst", "6"]
     if f["debut"] > 0.5:
         cmd += ["-ss", f"{f['debut']:.2f}"]
-    cmd += ["-i", f["source"], "-vn", "-map", "0:a:0", "-af", chaine(f["eq"]), "-c:a", "libmp3lame", "-b:a", "320k", "-f", "mp3", "pipe:1"]
+    cmd += ["-i", f["source"]]
+    if f.get("video"):
+        cmd += ["-f", "lavfi", "-i", "color=c=black:s=64x36:r=2", "-map", "1:v", "-map", "0:a:0", "-shortest",
+                "-c:v", "libx264", "-preset", "ultrafast", "-tune", "stillimage", "-g", "4", "-pix_fmt", "yuv420p",
+                "-af", chaine(f["eq"]), "-c:a", "libmp3lame", "-b:a", "320k", "-f", "mpegts", "pipe:1"]
+    else:
+        cmd += ["-vn", "-map", "0:a:0", "-af", chaine(f["eq"]), "-c:a", "libmp3lame", "-b:a", "320k", "-f", "mp3", "pipe:1"]
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     f["proc"] = proc
     return proc

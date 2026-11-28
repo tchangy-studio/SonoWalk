@@ -417,12 +417,10 @@ class PiloteRecepteur(Pilote):
         self.url, self.repli, self.titre, self.pochette = url, repli, t, pochette
         self.derniere = float(debut or 0)
         egalise = eg.utile(self.eq)
-        if egalise:      # le son passe par ffmpeg sur le serveur ; `debut` = où reprendre dans le titre
-            self.jeton = eg.preparer(url, self.eq, debut)
-            adresse = f"{URL_LAN}/api/diffusion/egalise/{self.jeton}.mp3"
-        else:
-            self.jeton = ""
-            adresse, debut = url + ("&format=mp3&maxBitRate=320" if repli else ""), 0
+        # le son passe toujours par ffmpeg sur le serveur, égaliseur ou pas, et part dans une vidéo noire minuscule :
+        # le Player ne se met pas en veille pendant une vidéo. `debut` = où reprendre dans le titre.
+        self.jeton = eg.preparer(url, self.eq if egalise else None, debut, video=True)
+        adresse = f"{URL_LAN}/api/diffusion/egalise/{self.jeton}.ts"
         self.r["n"] += 1
         self.r["charge_le"] = time.time()      # un compte rendu « au repos » parti juste avant ne doit pas faire croire à une relance
         self.r["etat"] = {"etat": "lecture", "n": self.r["n"]}

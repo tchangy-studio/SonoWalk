@@ -236,7 +236,13 @@ def _urls(pid: str, format_mp3: bool):
     sub = _subsonic(pid)
     base = f"{df.URL_LAN}/rest/%s?u={urllib.parse.quote(sub['utilisateur'])}&t={sub['t']}&s={sub['s']}&v=1.16.1&c=sonowalk-diffusion"
     flux = lambda t: (base % "stream") + f"&id={t['id']}" + ("&format=mp3&maxBitRate=320" if format_mp3 else "")
-    pochette = lambda t: (base % "getCoverArt") + f"&id={t['coverArt']}&size=600" if t.get("coverArt") else ""
+    def pochette(t):
+        sans_nom = str(t.get("album") or "").strip().lower().strip("[]") == "unknown album"
+        if t.get("coverArt") and not (sans_nom and not str(t["coverArt"]).startswith("mf-")):
+            return (base % "getCoverArt") + f"&id={t['coverArt']}&size=600"
+        # pas d'image chez Navidrome (ou celle, fausse, du fourre-tout « [Unknown Album] ») : celle trouvée par le serveur
+        q = {"artiste": t.get("artist") or "", "album": "" if sans_nom else (t.get("album") or ""), "titre": t.get("title") or ""}
+        return f"{df.URL_LAN}/api/recepteur/pochette?{urllib.parse.urlencode(q)}"
     return flux, pochette
 
 
@@ -458,7 +464,18 @@ def diffusion_egalise(jeton: str):
     proc = eg.ouvrir(jeton.split(".")[0])
     if proc is None:
         raise HTTPException(404, "Flux inconnu.")
-    return StreamingResponse(eg.morceaux(proc), media_type="audio/mpeg", headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+    sorte = "video/mp2t" if jeton.endswith(".ts") else "audio/mpeg"
+    return StreamingResponse(eg.morceaux(proc), media_type=sorte, headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+
+
+@app.get("/api/recepteur/pochette")
+def recepteur_pochette(artiste: str = "", album: str = "", titre: str = ""):
+    """Pochette trouvée par le serveur (Deezer, iTunes…) pour un titre sans image dans Navidrome, servie à l'appli du
+    Player. Pas de session (l'appareil n'en a pas) : on ne sert que des pochettes, jamais de musique."""
+    chemin = po.chercher(artiste, album, titre)
+    if not chemin:
+        return Response(status_code=404, headers={"Cache-Control": "max-age=3600"})
+    return FileResponse(chemin, media_type="image/jpeg", headers={"Cache-Control": "max-age=2592000"})
 
 
 @app.get("/api/recepteur/attente")
