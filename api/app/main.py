@@ -622,7 +622,23 @@ def tele_artistes(s: str):
 def tele_artiste(s: str, id: str):
     p = _tele(s)
     a = _sub(p["id"], "getArtist", id=id).get("artist") or {}
-    return {"nom": a.get("name") or "", "albums": [_album_tele(p["id"], x) for x in a.get("album") or []]}
+    albums = a.get("album") or []
+    # tous les titres de l'artiste sous ses albums (demande de Jérémy, 28/11) : albums lus en parallèle, dans l'ordre
+    from concurrent.futures import ThreadPoolExecutor
+    def chansons(x):
+        try:
+            return (_sub(p["id"], "getAlbum", id=x["id"]).get("album") or {}).get("song") or []
+        except Exception:  # noqa: BLE001
+            return []
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        listes = list(ex.map(chansons, albums[:40]))
+    titres = []
+    for x, songs in zip(albums, listes):
+        for t in songs:
+            d = _titre_tele(t)
+            d["image"] = _image(p["id"], t.get("coverArt") or x.get("coverArt"), 120)
+            titres.append(d)
+    return {"nom": a.get("name") or "", "albums": [_album_tele(p["id"], x) for x in albums], "titres": titres[:400]}
 
 
 @app.get("/api/recepteur/biblio/albums")

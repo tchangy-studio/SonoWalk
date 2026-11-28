@@ -517,6 +517,14 @@ class PiloteRecepteur(Pilote):
         if time.time() - self.r["vu"] > 45:
             raise ErreurDiffusion("L'appli SonoWalk ne répond plus sur l'appareil.")
         e = self.r["etat"]
+        fin = float((self.titre or {}).get("duration") or 0)
+        if (e.get("appli_relancee") or e.get("erreur")) and fin > 0 and self.derniere > fin - 4:
+            # reprise au-delà de la fin du titre (vu le 28/11 : 227 s sur un titre de 220 s, erreur en boucle toutes les 10 s) :
+            # le titre est fini, on passe au suivant
+            log.info("récepteur : reprise à %.0f s demandée sur un titre de %.0f s : titre suivant", self.derniere, fin)
+            self.derniere = 0.0
+            self.r["etat"] = {"etat": "arret", "n": self.r["n"], "fini": True}
+            return {"etat": "arret", "position": fin, "duree": fin, "volume": e.get("volume"), "fini": True}
         if e.get("appli_relancee") and self.url:
             ici = self.derniere
             log.info("récepteur : appli relancée, titre redonné à %.0f s", ici)

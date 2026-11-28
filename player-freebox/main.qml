@@ -240,7 +240,16 @@ Application {
                 return lignes;
             });
         } else if (l.type === "artiste") {
-            chargerPage(l.texte, "/api/recepteur/biblio/artiste?id=" + encodeURIComponent(l.id), function (d) { return d.albums.map(ligneAlbum); });
+            chargerPage(l.texte, "/api/recepteur/biblio/artiste?id=" + encodeURIComponent(l.id), function (d) {
+                var lignes = d.albums.map(ligneAlbum), titres = d.titres || [], i;
+                if (titres.length) {
+                    lignes.push({ texte: "Tous les titres", sous: titres.length + (titres.length > 1 ? " titres" : " titre"), type: "ajout", titres: titres });
+                    for (i = 0; i < titres.length; i++)
+                        lignes.push({ texte: titres[i].title, sous: titres[i].album || "", type: "ajout", titres: [titres[i]], image: adr(titres[i].image || ""),
+                                      duree: titres[i].duration ? duree(titres[i].duration * 1000) : "" });
+                }
+                return lignes;
+            });
         } else if (l.type === "album") {
             chargerPage(l.texte, "/api/recepteur/biblio/album?id=" + encodeURIComponent(l.id), function (d) {
                 var lignes = [{ texte: "Tout l'album", sous: d.titres.length + " titres", type: "ajout", titres: d.titres, image: adr(d.image) }];
