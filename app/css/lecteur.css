@@ -70,3 +70,11 @@
 .file li.actif button { background: var(--file-actif-fond); color: var(--file-actif-texte); }
 .file-actions { display: flex; gap: 6px; }
 .file-actions button { height: 32px; padding: 0 10px; background: var(--b-fond); color: var(--b-texte); border: var(--b-bord); border-radius: var(--b-rayon); font: 15px var(--lcd-police); }
+/* eq-tete: largeur — l'en-tête de l'égaliseur (titre espacé + liste + boutons) ne doit jamais élargir le cadre :
+   sinon tout l'égaliseur déborde du lecteur et la bande 16K est coupée (vu le 28/11 sur Chrome liquide et Autoradio). */
+.egaliseur { min-width: 0; max-width: 100%; box-sizing: border-box; overflow: hidden; }
+.eq-tete { min-width: 0; }
+.eq-tete .lecteur-titre { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; letter-spacing: .08em; }
+.eq-tete select { min-width: 0; max-width: 42%; flex: 0 1 auto; }
+.eq-tete .eq-bouton { flex: none; }
+.eq-bandes { min-width: 0; grid-template-columns: minmax(0, 1.3fr) repeat(10, minmax(0, 1fr)); }
