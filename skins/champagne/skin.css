@@ -32,3 +32,9 @@
 .lecteur[data-skin="champagne"] .file-pochette { display: block; flex: none; width: 30px; height: 30px; border-radius: 3px; object-fit: cover; filter: sepia(.35); box-shadow: 0 0 0 1px #2A2A2A; }
 .lecteur[data-skin="champagne"] .file li button { align-items: center; gap: 8px; }
 .lecteur[data-skin="champagne"] .file li button span:first-of-type { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* l'égaliseur garde la largeur du lecteur : titre plus serré que celui du haut (il débordait, vu le 28/11) */
+.lecteur[data-skin="champagne"] .eq-tete { gap: 6px; min-width: 0; }
+.lecteur[data-skin="champagne"] .eq-tete .lecteur-titre { font-size: 12px; letter-spacing: .08em; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.lecteur[data-skin="champagne"] .eq-tete select { min-width: 0; max-width: 42%; }
+.lecteur[data-skin="champagne"] .eq-bandes { min-width: 0; }
+.lecteur[data-skin="champagne"] .egaliseur { overflow: hidden; }

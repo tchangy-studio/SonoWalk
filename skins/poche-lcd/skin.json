@@ -3,7 +3,7 @@
   "nom": "LCD de poche",
   "description": "Console de poche des années 90 : boîtier gris clair, écran LCD vert à quatre nuances, gros boutons ronds bordeaux.",
   "auteur": "Tchangy Studio",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "polices": [
     "https://fonts.googleapis.com/css2?family=VT323&display=swap"
   ],

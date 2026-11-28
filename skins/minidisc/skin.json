@@ -3,7 +3,7 @@
   "nom": "MiniDisc bleu",
   "description": "Baladeur à disque de la fin des années 90 : métal bleu brossé, écran LCD gris-vert, boutons ronds argentés.",
   "auteur": "Tchangy Studio",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "polices": [
     "https://fonts.googleapis.com/css2?family=Exo+2:wght@600;800&family=Share+Tech+Mono&display=swap"
   ],
