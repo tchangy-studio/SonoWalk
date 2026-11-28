@@ -306,7 +306,7 @@ function carteAlbum(a) {
   // « Titres sans album » d'un seul artiste : sa photo ; de plusieurs artistes : le disque générique
   const seul = a.sansAlbum && a.artist && !/ titres · \d+ artistes$/.test(a.artist);
   poserPochette(b.querySelector('img'), a.coverArt, 300, a.name, a.artist,
-    seul && !etat.horsLigne ? { image: `/api/artiste/image?nom=${encodeURIComponent(a.artist)}` } : { id: a.id });
+    seul && !etat.horsLigne ? { image: `/api/artiste/image?v=2&nom=${encodeURIComponent(a.artist)}` } : { id: a.id });
   b.querySelector('b').textContent = a.name;
   b.querySelector('small').textContent = a.artist || '';
   b.onclick = () => (a.ids ? ouvrirGroupe(a) : ouvrirAlbum(a.id));
@@ -343,7 +343,7 @@ const photosArtistes = new IntersectionObserver((entrees) => {
     const img = new Image();
     img.alt = '';
     img.onload = () => { pastille.textContent = ''; pastille.append(img); };
-    img.src = `/api/artiste/image?${new URLSearchParams({ nom: e.target.dataset.nom })}`;
+    img.src = `/api/artiste/image?${new URLSearchParams({ v: 2, nom: e.target.dataset.nom })}`;      // v=2 : photos reprises avec la règle du nom identique (le téléphone gardait les anciennes 30 jours)
   }
 }, { rootMargin: '300px' });
 // Artistes de la bibliothèque, variantes d'écriture réunies : clé -> { cle, noms, albums, titres }
