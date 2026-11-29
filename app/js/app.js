@@ -431,7 +431,8 @@ function poserPochette(img, coverArt, taille, nom, artiste = '', plus = {}) {
   const sansNom = /^\[?unknown album\]?$/i.test(String(nom || '').trim());
   if (sansNom && !String(coverArt || '').startsWith('mf-')) coverArt = null;
   const vide = pochetteVide(sansNom && plus.titre ? plus.titre : nom);
-  const quoi = { artiste: artiste || '', album: nom, ...(plus.titre ? { titre: plus.titre } : {}), ...(plus.id ? { id: plus.id } : {}) };
+  // v : à changer quand le serveur corrige ses recherches de pochettes (sinon le téléphone garde l'ancienne image en cache)
+  const quoi = { artiste: artiste || '', album: nom, ...(plus.titre ? { titre: plus.titre } : {}), ...(plus.id ? { id: plus.id } : {}), v: '4' };
   const enLigne = !etat.horsLigne && nom && !plus.image ? `/api/pochette?${new URLSearchParams(quoi)}` : null;
   const essais = [plus.image, coverArt ? etat.api.pochette(coverArt, taille) : null, enLigne, vide].filter(Boolean);
   let i = 0;
