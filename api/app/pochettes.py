@@ -24,7 +24,7 @@ from pathlib import Path
 
 DOSSIER = Path(os.environ.get("SONOWALK_DATA", "/data")) / "pochettes"
 ECHEC_JOURS = 7
-VERSION = "3"                 # change quand la recherche s'améliore : les anciens échecs sont alors retentés
+VERSION = "4"                 # change quand la recherche s'améliore : les anciens échecs sont alors retentés
 AGENT = "SonoWalk/1.0 (lecteur de musique maison)"
 _verrou = threading.Lock()
 _dernier_appel = {}
@@ -66,7 +66,9 @@ def _proche(a: str, b: str) -> float:
         return 0.0
     if a == b:
         return 1.0
-    if (a in b or b in a) and min(len(a), len(b)) >= 4:
+    # l'un contient l'autre : seulement s'il en couvre l'essentiel. « Best of » (Téléphone) n'est pas « Best Of Camping »
+    # (vu le 29/11 : la compilation avait pris la pochette du best of de Téléphone).
+    if (a in b or b in a) and min(len(a), len(b)) >= 4 and min(len(a), len(b)) >= 0.7 * max(len(a), len(b)):
         return 0.9
     return difflib.SequenceMatcher(None, a, b).ratio()
 

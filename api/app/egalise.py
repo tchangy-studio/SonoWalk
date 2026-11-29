@@ -98,7 +98,10 @@ def ouvrir(jeton: str):
         cmd += ["-ss", f"{f['debut']:.2f}"]
     cmd += ["-i", _direct(f["source"])]
     if f.get("video"):
-        cmd += ["-f", "lavfi", "-i", "color=c=black:s=64x36:r=2", "-map", "1:v", "-map", "0:a:0", "-shortest",
+        # -shortest seul laissait filer l'image noire (non freinée par -readrate) jusqu'à ~19 s après la fin du son :
+        # chaque titre se prolongeait d'un silence avant le suivant (vu le 29/11, mesuré : 20 s de son -> 38,5 s de flux).
+        # « -fflags +shortest -max_interleave_delta 100M » coupe au ras du son (20,5 s).
+        cmd += ["-f", "lavfi", "-i", "color=c=black:s=64x36:r=2", "-map", "1:v", "-map", "0:a:0", "-shortest", "-fflags", "+shortest", "-max_interleave_delta", "100M",
                 "-c:v", "libx264", "-preset", "ultrafast", "-tune", "stillimage", "-g", "4", "-pix_fmt", "yuv420p",
                 "-af", chaine(f["eq"]), "-c:a", "libmp3lame", "-b:a", "320k", "-f", "mpegts", "pipe:1"]
     else:
