@@ -63,8 +63,8 @@
       #C0392B 84deg 120deg, transparent 120deg),
     radial-gradient(circle at 50% 100%, #FFF5D8 0 58%, #FFF5D8 100%);
 }
-.lecteur[data-skin="k7"] .commandes::before { content: 'BASSES'; --n: min(1, var(--basses) * 1.1); }
-.lecteur[data-skin="k7"] .commandes::after { content: 'AIGUS'; --n: min(1, var(--aigus) * 2); }
+.lecteur[data-skin="k7"] .commandes::before { content: 'BASSES'; --n: clamp(0, (var(--basses) - 0.55) / 0.45, 1); }
+.lecteur[data-skin="k7"] .commandes::after { content: 'AIGUS'; --n: clamp(0, (var(--aigus) - 0.2) / 0.5, 1); }
 .lecteur[data-skin="k7"] .commandes button { width: 40px; height: 40px; box-shadow: inset 0 1px 0 #FFFFFF, 0 3px 0 #4A4A50; }
 .lecteur[data-skin="k7"] .commandes .principal { transform: scale(calc(1 + var(--battement) * .12)); transition: transform .05s; }
 .lecteur[data-skin="k7"] .commandes .principal svg { fill: #FFFFFF; }

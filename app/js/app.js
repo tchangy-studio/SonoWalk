@@ -1218,7 +1218,8 @@ function demarrerSpectre() {
     const ctx = new AudioContext();
     const source = ctx.createMediaElementSource(audio);
     analyseur = ctx.createAnalyser();
-    analyseur.fftSize = 64;
+    analyseur.fftSize = 2048;             // ~21 Hz par case : de quoi séparer vraiment basses, médiums et aigus
+    analyseur.smoothingTimeConstant = 0.6;
     egaliseur = new Egaliseur(ctx);
     egaliseur.appliquer(reglageEq);
     source.connect(egaliseur.entree);
@@ -1228,14 +1229,13 @@ function demarrerSpectre() {
   lancerBoucleSon();
 }
 let boucleSon = false;
+let donneesSon = null;
 function lancerBoucleSon() { if (!boucleSon) { boucleSon = true; requestAnimationFrame(dessinerSpectre); } }
 // Valeurs du son pour les skins animés (28/11) : --basses, --mediums, --aigus (0 à 1, lissées), --battement (saute à 1 sur un
 // coup de grosse caisse puis retombe), --avance (position dans le titre, 0 à 1). Posées sur le lecteur et le mini-lecteur.
 const son = { basses: 0, mediums: 0, aigus: 0, battement: 0, fond: 0, avance: 0, pose: 0 };
-function majVariablesSon(v) {
-  const moy = (a, b) => { let s = 0; for (let i = a; i < b; i++) s += v[i]; return s / (b - a) / 255; };
+function majVariablesSon(b, m, a) {
   const lisse = (x, y) => x * 0.65 + y * 0.35;
-  const b = moy(0, 4), m = moy(4, 13), a = moy(13, 28);
   son.basses = lisse(son.basses, b); son.mediums = lisse(son.mediums, m); son.aigus = lisse(son.aigus, a);
   son.fond = son.fond * 0.95 + b * 0.05;
   son.battement = b > 0.35 && b - son.fond > 0.12 && son.battement < 0.5 ? 1 : son.battement * 0.86;
@@ -1259,15 +1259,34 @@ function dessinerSpectre() {
   const c = canvas.getContext('2d');
   const style = getComputedStyle($('#lecteur'));
   const w = canvas.width, h = canvas.height, nb = 20;
-  const valeurs = new Uint8Array(32);
+  // 30/11 : avant, 32 cases de 690 Hz -> les « basses » allaient jusqu'à 2,7 kHz et les « aigus » au-delà de 9 kHz.
+  // Maintenant : vraies bandes en Hz (basses 40-250, médiums 250-4000, aigus 4000-14000) et spectre en échelle log.
+  const barres = new Array(nb).fill(0);
+  let b = 0, m = 0, a = 0;
   const diffuse = etat.diffusion && etat.diffusion.etat === 'lecture';
-  if (analyseur && !audio.paused) analyseur.getByteFrequencyData(valeurs);
-  else if (!audio.paused || diffuse) {
+  if (analyseur && !audio.paused) {
+    if (!donneesSon || donneesSon.length !== analyseur.frequencyBinCount) donneesSon = new Uint8Array(analyseur.frequencyBinCount);
+    analyseur.getByteFrequencyData(donneesSon);
+    const hzParCase = analyseur.context.sampleRate / analyseur.fftSize;
+    const bande = (f0, f1) => {
+      const i0 = Math.max(1, Math.floor(f0 / hzParCase)), i1 = Math.max(i0 + 1, Math.ceil(f1 / hzParCase));
+      let t = 0; for (let i = i0; i < i1 && i < donneesSon.length; i++) t += donneesSon[i];
+      return t / (i1 - i0) / 255;
+    };
+    for (let i = 0; i < nb; i++) {
+      const f0 = 40 * Math.pow(400, i / nb), f1 = 40 * Math.pow(400, (i + 1) / nb);   // 40 Hz -> 16 kHz
+      barres[i] = Math.min(1, bande(f0, f1) * (0.85 + 0.35 * i / (nb - 1)));           // léger relevé des aigus, comme un vrai afficheur
+    }
+    b = bande(40, 250); m = bande(250, 4000); a = bande(4000, 14000);
+  } else if (!audio.paused || diffuse) {
     // pas de son sur le téléphone (musique sur la télé, ou navigateur sans Web Audio) : rythme simulé à ~120 battements/min
     const t = Date.now() / 1000, coup = Math.pow(Math.max(0, Math.sin(t * Math.PI * 2)), 6);
-    for (let i = 0; i < 32; i++) valeurs[i] = Math.min(255, (i < 4 ? 90 + 160 * coup : 70 + 90 * Math.abs(Math.sin(t * (1.3 + i / 9) + i))) * (1 - i / 60));
+    for (let i = 0; i < nb; i++) barres[i] = Math.min(1, (i < 4 ? 90 + 160 * coup : 70 + 90 * Math.abs(Math.sin(t * (1.3 + i / 9) + i))) * (1 - i / 40) / 255);
+    b = (barres[0] + barres[1] + barres[2] + barres[3]) / 4;
+    m = barres.slice(4, 13).reduce((x, y) => x + y, 0) / 9;
+    a = barres.slice(13).reduce((x, y) => x + y, 0) / (nb - 13);
   }
-  majVariablesSon(valeurs);
+  majVariablesSon(b, m, a);
   c.clearRect(0, 0, w, h);
   const grad = c.createLinearGradient(0, h, 0, 0);
   grad.addColorStop(0, style.getPropertyValue('--spectre-bas').trim() || '#3BFF6B');
@@ -1276,8 +1295,7 @@ function dessinerSpectre() {
   c.fillStyle = grad;
   const larg = w / nb;
   for (let i = 0; i < nb; i++) {
-    const v = valeurs[Math.floor(i * 30 / nb)] / 255;
-    const hb = Math.max(2, v * h);
+    const hb = Math.max(2, barres[i] * h);
     c.fillRect(i * larg + 1, h - hb, larg - 2, hb);
   }
   requestAnimationFrame(dessinerSpectre);
