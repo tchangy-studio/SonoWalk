@@ -27,7 +27,7 @@ DUREE_SESSION = 12 * 3600
 # avatars possibles (même liste que app/js/avatar.js) : animal ou objet de musique, ou initiale sur un des 8 dégradés
 _EMOJIS_AVATAR = ("🦊 🐱 🐻 🐼 🐨 🐶 🐰 🦁 🐯 🐸 🐵 🦄 🐧 🐙 🦉 🐢 "
                   "🎧 📻 🎸 🎹 🥁 🎷 🎺 🎻 💿 🎤 🎵 📼").split()
-AVATARS = {"e:" + e for e in _EMOJIS_AVATAR} | {f"d:{i}" for i in range(8)}
+AVATARS = {"e:" + e for e in _EMOJIS_AVATAR} | {f"d:{i}" for i in range(8)} | {f"p:{i}" for i in range(12)}   # p: personnages dessinés
 DUREE_GERER = 20 * 60
 _ph = PasswordHasher()
 _verrou = threading.Lock()
