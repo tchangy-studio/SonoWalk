@@ -201,6 +201,10 @@ export async function gerer(toast, apres) {
       <input data-ha-jeton type="password" placeholder="Jeton d’accès longue durée" aria-label="Jeton Home Assistant" autocomplete="off">
       <div class="rangee"><button type="button" class="bouton secondaire petit" data-ha-effacer>Délier</button>
       <button type="button" class="bouton petit" data-ha-ok>Relier</button></div></details>
+    <details class="gerer-rip"><summary>Rip des CD — Windows</summary>
+      <p class="discret">SonoWalk Rip : une petite appli près de l’horloge du PC. Un CD audio inséré est rippé en FLAC
+      (titres et pochette MusicBrainz, vérification AccurateRip), déposé sur le NAS, puis éjecté.</p>
+      <div class="rangee"><a class="bouton petit" href="/telecharger/SonoWalk-Rip.exe" download>Télécharger SonoWalk Rip (Windows, 76 Mo)</a></div></details>
     <div class="rangee"><button type="button" class="bouton secondaire" data-fermer>Fermer</button>
     <button type="button" class="bouton" data-enregistrer>Enregistrer</button></div></div>`);
   const d = fenetre('Gérer les profils', zone);

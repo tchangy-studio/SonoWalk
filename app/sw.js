@@ -3,7 +3,7 @@
 // - les pochettes : copie gardée en priorité (rangée sans les paramètres d'identification, qui changent) ;
 // - les polices Google : copie gardée en priorité ;
 // - la musique hors ligne n'est pas ici : elle est dans IndexedDB (voir js/hors-ligne.js).
-const APPLI = 'sonowalk-appli-v1';
+const APPLI = 'sonowalk-appli-v2';
 const POCHETTES = 'sonowalk-pochettes-v1';  // (v1 gardé : les téléchargements hors ligne y rangent aussi)
 const POLICES = 'sonowalk-polices-v1';
 const COQUILLE = ['./', 'index.html', 'manifest.webmanifest', 'icone.svg', 'icone-192.png', 'icone-maskable-192.png', 'icone-maskable-512.png', 'css/base.css', 'css/lecteur.css',
@@ -88,6 +88,8 @@ self.addEventListener('fetch', (e) => {
   }
   // l'API et la musique : toujours le réseau (la musique hors ligne est lue depuis IndexedDB)
   if (url.pathname.startsWith('/rest/') || url.pathname.startsWith('/api/') || url.pathname.startsWith('/share/')) return;
+  // les téléchargements (SonoWalk Rip pour Windows…) : jamais par le service worker (gros fichiers, reprises partielles)
+  if (url.pathname.startsWith('/telecharger/')) return;
 
   e.respondWith((async () => {
     const c = await caches.open(APPLI);
