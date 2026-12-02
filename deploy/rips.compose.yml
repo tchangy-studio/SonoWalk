@@ -1,0 +1,26 @@
+# SonoWalk — rangement des CD rippés par SonoWalk Rip (Windows) : api/app/rips.py
+# Compose à part (projet « sonowalk-rips ») : se lance sans toucher au reste de SonoWalk.
+#   cd /opt/sonowalk/deploy && docker compose -p sonowalk-rips -f rips.compose.yml --env-file .env up -d --build
+# Remplace l'ancienne version d'un album (corbeille, rien n'est effacé), reporte playlists et étoiles des profils
+# sur le FLAC, sort l'album de « À upgrader ».
+services:
+  sonowalk-rips:
+    build: ../api
+    container_name: sonowalk-rips
+    restart: unless-stopped
+    command: ["python", "-m", "app.rips"]
+    environment:
+      SONOWALK_NAVIDROME: http://hote:4533     # Navidrome publié sur l'hôte (port 4533)
+      TZ: Europe/Paris
+    extra_hosts:
+      - "hote:host-gateway"
+    volumes:
+      - sonowalk-data:/data                    # profils et comptes Navidrome (base de sonowalk-api)
+      - "${MUSIQUE_DIR}:/musique"
+      - "${CORBEILLE_DIR}:/corbeille"
+      - ../app:/rapport                        # rapport-qualite.json (« À upgrader »)
+
+volumes:
+  sonowalk-data:
+    external: true
+    name: deploy_sonowalk-data

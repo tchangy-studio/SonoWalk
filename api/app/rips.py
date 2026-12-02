@@ -1,0 +1,289 @@
+"""Rangement des CD rippés par SonoWalk Rip (service « sonowalk-rips »).
+
+SonoWalk Rip (Windows) dépose chaque album dans `Musique/_À trier/Rips CD/Artiste/Album`. Toutes les 2 minutes,
+ce service range les albums dont l'écriture est finie :
+
+1. il cherche le même album dans la bibliothèque (via Navidrome : artiste + titre d'album, et au moins la moitié des
+   titres retrouvés) ;
+2. s'il le trouve, l'ancienne version est remplacée : ses fichiers partent dans la corbeille
+   (`Médiathèque/_à_supprimer/Musique (remplacés par un rip)/…`, rien n'est effacé), le FLAC prend sa place ;
+   sinon l'album est rangé dans `Musique/Artiste/Album` ;
+3. Navidrome rescanne, puis, pour chaque profil, les playlists et les titres favoris (étoiles) qui pointaient vers
+   l'ancienne version sont reportés sur le FLAC (ordre des playlists conservé) ;
+4. l'album sort de l'onglet « À upgrader ».
+
+Les écoutes (compteurs) des titres remplacés ne peuvent pas être reportées : Navidrome ne permet pas de les écrire.
+Journal : /data/rips.log. Lancement : `python -m app.rips` (voir deploy/docker-compose.yml).
+"""
+import json
+import logging
+import os
+import re
+import shutil
+import time
+import unicodedata
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+from . import navidrome as nd
+from . import profils as pf
+
+MUSIQUE = Path(os.environ.get("SONOWALK_MUSIQUE", "/musique"))         # = /music de Navidrome, en écriture
+CORBEILLE = Path(os.environ.get("SONOWALK_CORBEILLE", "/corbeille")) / "Musique (remplacés par un rip)"
+RAPPORT = Path(os.environ.get("SONOWALK_RAPPORT", "/rapport/rapport-qualite.json"))
+ARRIVEE = MUSIQUE / "_À trier" / "Rips CD"
+STABLE_S = 180
+AUDIO = {".flac", ".mp3", ".m4a", ".aac", ".ogg", ".opus", ".wma", ".wav", ".ape", ".wv", ".alac", ".aiff", ".aif"}
+
+log = logging.getLogger("rips")
+
+
+# ---------------------------------------------------------------- Subsonic
+def _sub(compte: dict, methode: str, params: list[tuple] | dict | None = None, timeout: int = 60) -> dict:
+    j = nd.jeton_subsonic(compte["mot_de_passe"])
+    p = [("u", compte["utilisateur"]), ("t", j["t"]), ("s", j["s"]), ("v", "1.16.1"), ("c", "sonowalk-rips"), ("f", "json")]
+    p += list(params.items()) if isinstance(params, dict) else list(params or [])
+    with urllib.request.urlopen(f"{nd.ND}/rest/{methode}?{urllib.parse.urlencode(p)}", timeout=timeout) as r:
+        rep = json.loads(r.read())["subsonic-response"]
+    if rep.get("status") != "ok":
+        raise nd.ErreurNavidrome(f"{methode} : {rep.get('error')}")
+    return rep
+
+
+def _comptes() -> list[tuple[str, dict]]:
+    res = []
+    for p in pf.liste(complete=True):
+        c = pf.compte(p["id"])
+        if c:
+            res.append((p.get("nom", p["id"]), c))
+    return res
+
+
+def _service() -> dict:
+    return json.loads(pf.reglage("navidrome_service") or "{}")
+
+
+def _chemin(titre: dict) -> str:
+    """Chemin relatif au dossier musique (Navidrome donne les vrais chemins : /music/…)."""
+    c = titre.get("path", "")
+    for prefixe in ("/music/", "music/"):
+        if c.startswith(prefixe):
+            return c[len(prefixe):]
+    return c
+
+
+def _norm(s: str) -> str:
+    s = unicodedata.normalize("NFKD", s or "").encode("ascii", "ignore").decode().lower()
+    s = re.sub(r"[\(\[][^\)\]]*(remaster|edition|deluxe|version|\d{4})[^\)\]]*[\)\]]", " ", s)
+    s = re.sub(r"\b(the|les|le|la)\b", " ", s)
+    return re.sub(r"[^a-z0-9]+", "", s)
+
+
+def _titres_album(compte: dict, album: str) -> list[dict]:
+    res, decalage = [], 0
+    while True:
+        rep = _sub(compte, "search3", {"query": album, "songCount": 500, "songOffset": decalage, "albumCount": 0, "artistCount": 0})
+        page = rep.get("searchResult3", {}).get("song", [])
+        res += page
+        decalage += len(page)
+        if len(page) < 500 or decalage > 3000:
+            return res
+
+
+def _scanner(svc: dict) -> None:
+    _sub(svc, "startScan")
+    time.sleep(5)
+    for _ in range(240):
+        if not _sub(svc, "getScanStatus").get("scanStatus", {}).get("scanning"):
+            return
+        time.sleep(5)
+
+
+# ---------------------------------------------------------------- étiquettes du rip
+def _etiquettes(fichier: Path) -> dict:
+    try:
+        import mutagen
+        m = mutagen.File(fichier, easy=True) or {}
+        g = lambda k: (m.get(k) or [""])[0]
+        num = lambda v: int(re.match(r"\d+", v).group()) if re.match(r"\d+", v or "") else 0
+        return {"titre": g("title"), "album": g("album"), "artiste": g("albumartist") or g("artist"),
+                "piste": num(g("tracknumber")), "disque": num(g("discnumber")) or 1}
+    except Exception:
+        return {"titre": fichier.stem, "album": "", "artiste": "", "piste": 0, "disque": 1}
+
+
+def _albums_prets() -> list[Path]:
+    if not ARRIVEE.is_dir():
+        return []
+    prets = []
+    for artiste in ARRIVEE.iterdir():
+        if not artiste.is_dir():
+            continue
+        for album in artiste.iterdir():
+            if not album.is_dir():
+                continue
+            fichiers = [f for f in album.rglob("*") if f.is_file()]
+            if not any(f.suffix.lower() == ".flac" for f in fichiers):
+                continue
+            if any(f.name.endswith(".partiel") for f in fichiers):
+                continue
+            if time.time() - max(f.stat().st_mtime for f in fichiers) < STABLE_S:
+                continue
+            prets.append(album)
+    return prets
+
+
+# ---------------------------------------------------------------- rangement d'un album
+def _deplacer(src: Path, dst: Path) -> None:
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    shutil.move(str(src), str(dst))
+
+
+def _libre(p: Path) -> Path:
+    if not p.exists():
+        return p
+    for i in range(2, 100):
+        q = p.with_name(f"{p.name} ({i})")
+        if not q.exists():
+            return q
+    return p.with_name(f"{p.name} ({int(time.time())})")
+
+
+def ranger(album_dir: Path) -> str:
+    flacs = sorted(album_dir.rglob("*.flac"))
+    neufs = {f: _etiquettes(f) for f in flacs}
+    e0 = next(iter(neufs.values()))
+    album, artiste = e0["album"] or album_dir.name, e0["artiste"] or album_dir.parent.name
+    comptes = _comptes()
+    if not comptes:
+        raise RuntimeError("aucun profil avec compte Navidrome")
+    _, c0 = comptes[0]
+
+    # 1. l'ancienne version dans la bibliothèque
+    candidats = [t for t in _titres_album(c0, album)
+                 if not _chemin(t).startswith("_À trier/Rips CD/")
+                 and _norm(t.get("album")) == _norm(album)
+                 and _norm(artiste) in (_norm(t.get("artist")), _norm(t.get("albumArtist") or t.get("displayAlbumArtist") or ""))]
+    # titres neufs ↔ anciens : titre, sinon (disque, piste) si le début du titre concorde
+    anciens_par_cle = {}
+    for t in candidats:
+        anciens_par_cle.setdefault(("dp", int(t.get("discNumber") or 1), int(t.get("track") or 0)), t)
+        anciens_par_cle.setdefault(("t", _norm(t.get("title"))), t)
+    couples = []   # (fichier neuf, ancien titre Navidrome)
+    for f, e in neufs.items():
+        t = anciens_par_cle.get(("t", _norm(e["titre"])))
+        if t is None and e["piste"]:
+            t = anciens_par_cle.get(("dp", e["disque"], e["piste"]))
+            if t is not None and _norm(t.get("title"))[:6] != _norm(e["titre"])[:6]:
+                t = None   # même numéro de piste mais pas le même titre : on ne s'y fie pas
+        if t is not None:
+            couples.append((f, t))
+    remplace = candidats and len(couples) >= max(1, len(flacs) // 2)
+
+    if not remplace:
+        cible = _libre(MUSIQUE / album_dir.parent.name / album_dir.name)
+        _deplacer(album_dir, cible)
+        _nettoyer(album_dir.parent)
+        _scanner(_service())
+        return f"nouvel album rangé dans {cible.relative_to(MUSIQUE)} ({len(flacs)} titres)"
+
+    # 2. avant de toucher aux fichiers : playlists et étoiles de chaque profil qui contiennent l'ancienne version
+    anciens_ids = {t["id"] for t in candidats}
+    sauvegarde = []
+    for nom, c in comptes:
+        listes = []
+        for pl in _sub(c, "getPlaylists").get("playlists", {}).get("playlist", []):
+            if pl.get("owner") != c["utilisateur"]:
+                continue
+            entrees = [e["id"] for e in _sub(c, "getPlaylist", {"id": pl["id"]}).get("playlist", {}).get("entry", [])]
+            if anciens_ids & set(entrees):
+                listes.append({"id": pl["id"], "nom": pl.get("name"), "titres": entrees})
+        etoiles = {s["id"] for s in _sub(c, "getStarred2").get("starred2", {}).get("song", []) if s["id"] in anciens_ids}
+        sauvegarde.append((nom, c, listes, etoiles))
+
+    # 3. les anciens fichiers partent à la corbeille, le FLAC prend leur place
+    dossiers_anciens = {os.path.dirname(_chemin(t)) for t in candidats}
+    dossier_cible = max(dossiers_anciens, key=lambda d: sum(os.path.dirname(_chemin(t)) == d for t in candidats))
+    horodatage = time.strftime("%Y%m%d-%H%M")
+    for d in dossiers_anciens:
+        src = MUSIQUE / d
+        if not src.is_dir():
+            continue
+        for f in list(src.iterdir()):
+            if f.is_file() and f.suffix.lower() in AUDIO and any(_chemin(t) == f"{d}/{f.name}" for t in candidats):
+                _deplacer(f, CORBEILLE / horodatage / d / f.name)
+    cible = MUSIQUE / dossier_cible
+    cible.mkdir(parents=True, exist_ok=True)
+    for f in list(album_dir.rglob("*")):
+        if f.is_file():
+            dst = cible / f.relative_to(album_dir)
+            if dst.exists():      # pochette, journal… de l'ancienne version : à la corbeille aussi
+                _deplacer(dst, CORBEILLE / horodatage / dossier_cible / dst.name)
+            _deplacer(f, dst)
+    shutil.rmtree(album_dir, ignore_errors=True)
+    _nettoyer(album_dir.parent)
+
+    # 4. rescan, puis report des playlists et des étoiles sur les nouveaux titres
+    _scanner(_service())
+    nouveaux = {_chemin(t): t for t in _titres_album(c0, album) if os.path.dirname(_chemin(t)).startswith(dossier_cible)}
+    correspondance = {}
+    for f, ancien in couples:
+        rel = str((cible / f.relative_to(album_dir)).relative_to(MUSIQUE))
+        if rel in nouveaux:
+            correspondance[ancien["id"]] = nouveaux[rel]["id"]
+    reportes = 0
+    for nom, c, listes, etoiles in sauvegarde:
+        for pl in listes:
+            ids = [correspondance.get(i, i) for i in pl["titres"]]
+            _sub(c, "createPlaylist", [("playlistId", pl["id"])] + [("songId", i) for i in ids])
+            reportes += 1
+        for i in etoiles:
+            if i in correspondance:
+                _sub(c, "star", {"id": correspondance[i]})
+    _sortir_du_rapport(dossiers_anciens)
+    return (f"« {artiste} — {album} » remplacé par le FLAC dans {dossier_cible} : {len(correspondance)}/{len(flacs)} titres "
+            f"reliés, {reportes} playlist(s) mises à jour, ancienne version dans la corbeille ({horodatage})")
+
+
+def _nettoyer(dossier: Path) -> None:
+    """Retire les dossiers d'artiste vides sous « Rips CD »."""
+    try:
+        if dossier != ARRIVEE and dossier.is_dir() and not any(dossier.iterdir()):
+            dossier.rmdir()
+    except OSError:
+        pass
+
+
+def _sortir_du_rapport(dossiers: set[str]) -> None:
+    try:
+        r = json.loads(RAPPORT.read_text(encoding="utf-8"))
+        avant = len(r.get("albums", []))
+        r["albums"] = [a for a in r.get("albums", []) if a.get("dossier") not in dossiers]
+        if len(r["albums"]) != avant:
+            tmp = RAPPORT.with_suffix(".tmp")
+            tmp.write_text(json.dumps(r, ensure_ascii=False), encoding="utf-8")
+            tmp.replace(RAPPORT)
+    except Exception:
+        log.exception("rapport qualité")
+
+
+def boucle() -> None:
+    logging.basicConfig(filename=os.environ.get("SONOWALK_RIPS_LOG", "/data/rips.log"), level=logging.INFO,
+                        format="%(asctime)s %(levelname)s %(message)s", datefmt="%d/%m %H:%M:%S")
+    log.info("service démarré, surveille %s", ARRIVEE)
+    echecs = {}
+    while True:
+        for album in _albums_prets():
+            if echecs.get(str(album), 0) >= 3:
+                continue
+            try:
+                log.info("%s", ranger(album))
+            except Exception as e:
+                echecs[str(album)] = echecs.get(str(album), 0) + 1
+                log.exception("échec pour %s (%s)", album, e)
+        time.sleep(120)
+
+
+if __name__ == "__main__":
+    boucle()
