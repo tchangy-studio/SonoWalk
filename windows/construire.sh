@@ -18,3 +18,8 @@ docker run --rm --network bridge --memory 1500m \
     cd /tmp/app && dotnet publish -c Release -o /tmp/out -nologo -v q &&
     cp /tmp/out/SonoWalk-Rip.exe /sortie/SonoWalk-Rip.exe.tmp && mv /sortie/SonoWalk-Rip.exe.tmp /sortie/SonoWalk-Rip.exe'
 ls -la app/telecharger/SonoWalk-Rip.exe
+# manifeste lu par l'appli pour se mettre à jour toute seule
+V=$(sed -n 's#.*<Version>\(.*\)</Version>.*#\1#p' windows/SonoWalkRip.csproj)
+S=$(sha256sum app/telecharger/SonoWalk-Rip.exe | cut -d' ' -f1)
+printf '{"version":"%s","sha256":"%s"}\n' "$V" "$S" > app/telecharger/SonoWalk-Rip.json
+cat app/telecharger/SonoWalk-Rip.json

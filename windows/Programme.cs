@@ -13,6 +13,8 @@ public class Config
     public bool Demarrage { get; set; } = true;
     /// <summary>Décalage du lecteur en échantillons (trouvé tout seul sur un CD connu d'AccurateRip).</summary>
     public int? Decalage { get; set; } = null;
+    /// <summary>Adresse de SonoWalk-Rip.exe sur le serveur SonoWalk : l'appli s'y met à jour seule.</summary>
+    public string AdresseMaj { get; set; } = "";
 
     static string Dossier => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SonoWalk Rip");
     static string Fichier => Path.Combine(Dossier, "config.json");
@@ -40,8 +42,9 @@ public class Config
 static class Programme
 {
     [STAThread]
-    static void Main()
+    static void Main(string[] args)
     {
+        MiseAJour.ApresRelance(args);
         using var seul = new Mutex(true, "SonoWalk-Rip", out var premier);
         if (!premier) { MessageBox.Show("SonoWalk Rip est déjà ouvert (icône près de l'horloge).", "SonoWalk Rip"); return; }
         ApplicationConfiguration.Initialize();
@@ -68,6 +71,7 @@ public class Appli : ApplicationContext
     readonly Config config = Config.Charger();
     Dictionary<string, bool> avant;
     bool enCours;
+    readonly MiseAJour maj;
 
     public Appli()
     {
@@ -83,6 +87,7 @@ public class Appli : ApplicationContext
                 System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(config.SortieMusique) { UseShellExecute = true });
         });
         menu.Items.Add("Paramètres…", null, (_, _) => Parametres());
+        menu.Items.Add("Rechercher une mise à jour", null, async (_, _) => { var r = await maj.Verifier(); Bulle("SonoWalk Rip", r); });
         menu.Items.Add("Éjecter", null, (_, _) => { foreach (var d in Lecteurs()) Ejecter(d); });
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Quitter", null, (_, _) => { icone.Visible = false; Application.Exit(); });
@@ -90,8 +95,30 @@ public class Appli : ApplicationContext
         icone.DoubleClick += (_, _) => Parametres();
         minuteur.Tick += (_, _) => Tour();
         minuteur.Start();
+        // mise à jour automatique : adresse retrouvée dans la marque de téléchargement de l'exe (HostUrl), modifiable
+        if (string.IsNullOrWhiteSpace(config.AdresseMaj) && Origine() is string o) { config.AdresseMaj = o; config.Enregistrer(); }
+        maj = new MiseAJour("SonoWalk Rip")
+        {
+            Manifeste = () => string.IsNullOrWhiteSpace(config.AdresseMaj) ? "" : Path.ChangeExtension(config.AdresseMaj, ".json"),
+            Telechargement = () => config.AdresseMaj,
+            Travail = () => enCours,
+            Quitter = () => ui.Post(_ => { icone.Visible = false; Application.Exit(); }, null),
+        };
+        maj.Info += m => ui.Post(_ => Bulle("SonoWalk Rip", m), null);
+        maj.Demarrer();
         if (string.IsNullOrWhiteSpace(config.SortieMusique)) ui.Post(_ => Parametres(), null);
         else { config.Enregistrer(); Bulle("SonoWalk Rip", "Prêt : mets un CD audio, il sera rippé pour SonoWalk."); }
+    }
+
+    static string Origine()
+    {
+        try
+        {
+            foreach (var l in File.ReadAllLines(Environment.ProcessPath + ":Zone.Identifier"))
+                if (l.StartsWith("HostUrl=") && l.Contains("/telecharger/")) return l[8..].Trim();
+        }
+        catch { }
+        return null;
     }
 
     static IEnumerable<string> Lecteurs() =>
@@ -185,7 +212,7 @@ public class Parametres : Form
     public Parametres(Config c)
     {
         Text = "SonoWalk Rip — Paramètres"; Icon = Programme.Icone();
-        Width = 620; Height = 430; FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; StartPosition = FormStartPosition.CenterScreen;
+        Width = 620; Height = 520; FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; StartPosition = FormStartPosition.CenterScreen;
         var p = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(14), ColumnCount = 3 };
         p.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 130));
         p.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -230,6 +257,9 @@ public class Parametres : Form
         var auto = new CheckBox { Text = "Ripper automatiquement dès qu'un CD audio est inséré", Checked = c.RipAuto, AutoSize = true }; Ligne(auto);
         var ejecter = new CheckBox { Text = "Éjecter le CD à la fin", Checked = c.Ejecter, AutoSize = true }; Ligne(ejecter);
         var demarrage = new CheckBox { Text = "Lancer SonoWalk Rip au démarrage de Windows", Checked = c.Demarrage, AutoSize = true }; Ligne(demarrage);
+        p.Controls.Add(new Label { Text = "Mises à jour", AutoSize = true, Anchor = AnchorStyles.Left }, 0, ligne);
+        var adrMaj = new TextBox { Text = c.AdresseMaj, Dock = DockStyle.Fill }; p.Controls.Add(adrMaj, 1, ligne); p.SetColumnSpan(adrMaj, 2); ligne++;
+        Aide("Adresse de SonoWalk-Rip.exe sur ton serveur SonoWalk (remplie toute seule au premier lancement) : l'appli s'y met à jour seule, jamais pendant un rip.");
         Aide(c.Decalage is int dec ? $"Réglage du lecteur : {dec:+0;-0;0} échantillons (trouvé automatiquement)."
                                    : "Réglage du lecteur : trouvé tout seul au premier CD connu d'AccurateRip (1 à 3 min de plus, une fois).");
         Aide($"SonoWalk Rip {Application.ProductVersion} — Tchangy Studio — cyanrip {Rip.VersionCyanrip} (LGPL)");
@@ -240,6 +270,7 @@ public class Parametres : Form
         {
             var s = sortie.Text.Trim();
             if (s.Length > 0) { try { Directory.CreateDirectory(s); } catch (Exception e) { MessageBox.Show("Dossier inaccessible : " + e.Message, "SonoWalk Rip"); DialogResult = DialogResult.None; return; } }
+            c.AdresseMaj = adrMaj.Text.Trim();
             c.SortieMusique = s; c.RipAuto = auto.Checked; c.Ejecter = ejecter.Checked; c.Demarrage = demarrage.Checked;
             c.Enregistrer();
         };
