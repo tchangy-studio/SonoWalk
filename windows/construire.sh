@@ -1,0 +1,20 @@
+#!/bin/sh
+# Construit « SonoWalk Rip » (rip des CD audio sous Windows) dans un conteneur jetable du SDK .NET officiel,
+# et le dépose dans app/telecharger/ → https://sonowalk.home/telecharger/SonoWalk-Rip.exe
+# Usage (sur le serveur, LXC 108) : sh windows/construire.sh   puis   docker rmi mcr.microsoft.com/dotnet/sdk:8.0
+# cyanrip (LGPL, github.com/cyanreg/cyanrip) est téléchargé une fois dans windows/.outils/, vérifié par empreinte,
+# puis intégré à l'exe.
+set -e
+cd "$(dirname "$0")/.."
+mkdir -p app/telecharger windows/.outils windows/.nuget
+CYANRIP=windows/.outils/cyanrip-win64-v0.9.3.1.exe
+CYANRIP_SHA=ea9075cad63ccecedfacefb8481c13b40d3ffb124a5c8c1bad7b408660a1c08d
+[ -f "$CYANRIP" ] || curl -sSL -o "$CYANRIP" https://github.com/cyanreg/cyanrip/releases/download/v0.9.3.1/cyanrip-win64.exe
+echo "$CYANRIP_SHA  $CYANRIP" | sha256sum -c -
+docker run --rm --network bridge --memory 1500m \
+  -v "$PWD/windows:/src:ro" -v "$PWD/app/telecharger:/sortie" -v "$PWD/windows/.nuget:/root/.nuget/packages" \
+  mcr.microsoft.com/dotnet/sdk:8.0 sh -c '
+    mkdir /tmp/app && cp /src/*.cs /src/*.csproj /src/*.ico /tmp/app/ && cp /src/.outils/cyanrip-win64-v0.9.3.1.exe /tmp/app/cyanrip.exe &&
+    cd /tmp/app && dotnet publish -c Release -o /tmp/out -nologo -v q &&
+    cp /tmp/out/SonoWalk-Rip.exe /sortie/SonoWalk-Rip.exe.tmp && mv /sortie/SonoWalk-Rip.exe.tmp /sortie/SonoWalk-Rip.exe'
+ls -la app/telecharger/SonoWalk-Rip.exe

@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>SonoWalkRip</RootNamespace>
+    <AssemblyName>SonoWalk-Rip</AssemblyName>
+    <ApplicationIcon>sonowalk.ico</ApplicationIcon>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <Version>0.1.0</Version>
+    <Company>Tchangy Studio</Company>
+    <Product>SonoWalk Rip</Product>
+    <Copyright>© 2026 Tchangy Studio</Copyright>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="sonowalk.ico" LogicalName="sonowalk.ico" />
+    <!-- cyanrip (LGPL, github.com/cyanreg/cyanrip) : ajouté par construire.sh au moment de la construction -->
+    <EmbeddedResource Include="cyanrip.exe" LogicalName="cyanrip.exe" Condition="Exists('cyanrip.exe')" />
+  </ItemGroup>
+</Project>

@@ -12,3 +12,6 @@ android/local.properties
 android/signature.properties
 android/*.jks
 app/android/*.apk
+windows/.outils/
+windows/.nuget/
+app/telecharger/
