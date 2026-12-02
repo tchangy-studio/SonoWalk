@@ -203,8 +203,31 @@ public class Parametres : Form
         p.Controls.Add(new Label { Text = "Dossier musique", AutoSize = true, Anchor = AnchorStyles.Left }, 0, ligne);
         var sortie = new TextBox { Text = c.SortieMusique, Dock = DockStyle.Fill }; p.Controls.Add(sortie, 1, ligne);
         var choisir = new Button { Text = "Choisir…", Dock = DockStyle.Fill }; p.Controls.Add(choisir, 2, ligne); ligne++;
-        choisir.Click += (_, _) => { using var o = new FolderBrowserDialog(); if (o.ShowDialog() == DialogResult.OK) sortie.Text = o.SelectedPath; };
-        Aide("Sur le NAS : Médiathèque\\Musique\\_À trier\\Rips CD (le dossier est créé s'il manque).");
+        // La fenêtre « Choisir un dossier » de Windows peut mettre longtemps à s'ouvrir (lecteurs réseau, NAS occupé) :
+        // elle tourne sur son propre fil, la fenêtre des Paramètres reste utilisable et on peut aussi coller le chemin.
+        choisir.Click += (_, _) =>
+        {
+            choisir.Enabled = false; choisir.Text = "Ouverture…";
+            var depart = sortie.Text.Trim();
+            var proprio = new Proprietaire(Handle);
+            var t = new Thread(() =>
+            {
+                string choix = null;
+                try
+                {
+                    using var o = new FolderBrowserDialog { Description = "Dossier où déposer les albums rippés", UseDescriptionForTitle = true, ShowNewFolderButton = true };
+                    try { if (depart.Length > 0 && Directory.Exists(depart)) o.InitialDirectory = depart; } catch { }
+                    if (o.ShowDialog(proprio) == DialogResult.OK) choix = o.SelectedPath;
+                }
+                catch { }
+                BeginInvoke(() => { if (choix != null) sortie.Text = choix; choisir.Text = "Choisir…"; choisir.Enabled = true; });
+            });
+            t.SetApartmentState(ApartmentState.STA);
+            t.IsBackground = true;
+            t.Start();
+        };
+        Aide("Choisis ou colle le chemin du dossier musique de SonoWalk (sur le NAS, par exemple …\\Musique\\_À trier\\Rips CD). " +
+             "Le dossier est créé s'il manque.");
         var auto = new CheckBox { Text = "Ripper automatiquement dès qu'un CD audio est inséré", Checked = c.RipAuto, AutoSize = true }; Ligne(auto);
         var ejecter = new CheckBox { Text = "Éjecter le CD à la fin", Checked = c.Ejecter, AutoSize = true }; Ligne(ejecter);
         var demarrage = new CheckBox { Text = "Lancer SonoWalk Rip au démarrage de Windows", Checked = c.Demarrage, AutoSize = true }; Ligne(demarrage);
@@ -222,4 +245,11 @@ public class Parametres : Form
             c.Enregistrer();
         };
     }
+}
+
+/// <summary>Fenêtre propriétaire pour une boîte de dialogue ouverte depuis un autre fil.</summary>
+class Proprietaire : IWin32Window
+{
+    public Proprietaire(IntPtr h) { Handle = h; }
+    public IntPtr Handle { get; }
 }
