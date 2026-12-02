@@ -236,3 +236,58 @@ dialog.fenetre::backdrop { background: #0008; backdrop-filter: blur(4px); }
 .vignette-gerer.inactif { opacity: .5; }
 .fiche-profil { display: grid; gap: 12px; }
 .ligne-profil.fiche { border: none; background: none; padding: 0; }
+
+/* ---------- Refonte bibliothèque (déc. 2026) : aération, capsules fines, mini-lecteur en verre, barre à icônes ---------- */
+:root, [data-theme="clair"] { --discret: #6B6F7A; --bord-doux: #E6E1D8; --verre: #FFFFFFB8; }
+[data-theme="sombre"] { --discret: #9DA2AE; --bord-doux: #2A2A31; --verre: #1E1E23B8; }
+body { padding-bottom: calc(176px + env(safe-area-inset-bottom)); -webkit-font-smoothing: antialiased; }
+.ecran { gap: 28px; padding-top: calc(32px + env(safe-area-inset-top)); }
+h1 { font-size: 34px; letter-spacing: -.02em; }
+h2 { font-size: 21px; letter-spacing: -.01em; margin-bottom: 16px; }
+.bouton-icone, .avatar { width: 48px; height: 48px; border-radius: 16px; }
+.bouton-icone { border-color: var(--bord-doux); box-shadow: 0 2px 8px #17161A10; }
+.avatar { box-shadow: 0 4px 14px #17161A22; }
+.recherche { height: 52px; border-radius: 26px; padding: 0 20px; border-color: var(--bord-doux); box-shadow: 0 2px 10px #17161A0D; }
+.recherche:focus-within { border-color: var(--accent); }
+
+/* filtres en capsules plus fines */
+.filtres { gap: 10px; }
+.puce { height: 38px; padding: 0 18px; border-radius: 19px; font-size: 14px; font-weight: 400; border-color: var(--bord-doux); transition: background .15s, color .15s; }
+.puce.actif { font-weight: 500; }
+
+/* mixes du jour : plus grands, coins doux, légère ombre */
+.mixes { gap: 14px; padding: 2px 2px 10px; scrollbar-width: thin; }
+.mix { border-radius: 24px; box-shadow: 0 8px 22px #17161A1F; }
+.mix.avec-images { flex: 0 0 210px; height: 190px; padding: 16px; font-size: 24px; }
+.mix.avec-images small { top: 12px; left: 14px; padding: 4px 9px; border-radius: 10px; font-size: 12px; }
+.mix-artistes { font-size: 12px; margin-top: 2px; }
+
+/* vignettes d'albums : bords doux, titre en avant, infos en gris */
+.grille-albums { gap: 26px 18px; }
+.album { gap: 4px; }
+.album img, .album .sans-pochette { border-radius: 20px; box-shadow: 0 6px 18px #17161A1A; margin-bottom: 6px; }
+.album b { font-size: 15px; font-weight: 500; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.album small { font-size: 13px; color: var(--discret); }
+.ligne-artiste { border-color: var(--bord-doux); border-radius: 18px; }
+
+/* mini-lecteur : verre dépoli, coins arrondis, garde l'écran LCD du skin */
+.mini-lecteur { bottom: calc(92px + env(safe-area-inset-bottom)); height: 74px; padding: 8px 10px; gap: 8px; border-radius: 24px; border: 1px solid #FFFFFF80;
+  background: color-mix(in srgb, var(--l-fond, var(--surface)) 72%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(1.6); backdrop-filter: blur(18px) saturate(1.6);
+  box-shadow: 0 12px 34px var(--ombre), inset 0 1px 0 #FFFFFF66; }
+[data-theme="sombre"] .mini-lecteur { border-color: #FFFFFF1F; box-shadow: 0 12px 34px var(--ombre), inset 0 1px 0 #FFFFFF14; }
+.mini-ouvrir img { width: 54px; height: 54px; border-radius: 14px; }
+.mini-lcd { height: 54px; border-radius: max(var(--lcd-rayon, 12px), 12px); }
+.mini-bouton { width: 48px; height: 48px; border-radius: 50%; box-shadow: 0 2px 6px #17161A1A; }
+
+/* barre du bas : icône + titre, verre dépoli, onglet actif en couleur */
+.onglets { height: calc(80px + env(safe-area-inset-bottom)); border-top: 1px solid var(--bord-doux);
+  background: var(--verre); -webkit-backdrop-filter: blur(20px) saturate(1.5); backdrop-filter: blur(20px) saturate(1.5); }
+.onglets button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; font-size: 11px; white-space: nowrap; }
+.onglets button span { overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.onglet-icone { display: grid; place-items: center; width: 52px; height: 30px; border-radius: 15px; transition: background .2s; }
+.onglet-icone svg { width: 24px; height: 24px; stroke-width: 1.7; }
+.onglets button.actif { font-weight: 600; }
+.onglets button.actif .onglet-icone { background: color-mix(in srgb, var(--accent-fond) 22%, transparent); }
+.onglets button.actif .onglet-icone svg { stroke-width: 2.1; }
+@media (max-width: 380px) { .onglets button { font-size: 10px; } .onglet-icone { width: 44px; } }
