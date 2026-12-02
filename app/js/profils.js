@@ -1,6 +1,8 @@
 // SonoWalk — profils gardés sur le serveur (/api) : codes, première installation, Gérer.
 // Chaque profil a son compte Navidrome, créé par le serveur ; la page ne reçoit qu'un jeton Subsonic.
 
+import { peindreAvatar, choixAvatar } from './avatar.js';
+
 const $ = (sel, racine = document) => racine.querySelector(sel);
 export const COULEURS = ['#FF8A3D', '#F2C14E', '#7FD1B9', '#4FB3FF', '#FF8FB1', '#B8E05A', '#C9C3B8', '#A78BFA'];
 
@@ -237,6 +239,7 @@ export async function gerer(toast, apres) {
   };
   // une fiche par personne (comme TchangyFlix) : tous ses réglages, dans sa propre fenêtre
   const ficheDe = (p, rafraichir, fermer) => {
+    const prise = (c) => brouillon.some((x) => x !== p && x.couleur === c);   // couleur déjà portée par un autre profil
     const ligne = el(`<div class="ligne-profil" style="--c:${p.couleur}">
       <span class="pastille"></span><input class="nom" maxlength="30" placeholder="Prénom" aria-label="Prénom">
       <select aria-label="Type"><option value="enfant">Enfant</option><option value="parent">Adulte</option></select>
@@ -245,9 +248,11 @@ export async function gerer(toast, apres) {
         ${[[0, 'aucune'], [500, '500 Mo'], [1000, '1 Go'], [2000, '2 Go'], [4000, '4 Go'], [8000, '8 Go'], [16000, '16 Go'], [32000, '32 Go']]
     .map(([v, n]) => `<option value="${v}">${n}</option>`).join('')}</select></label>
       <div class="options"></div>
-      <div class="couleurs">${COULEURS.map((c) => `<button type="button" style="--s:${c}" class="${c === p.couleur ? 'choisie' : ''}" data-c="${c}" aria-label="Couleur"></button>`).join('')}</div>
+      <div class="couleurs">${COULEURS.map((c) => `<button type="button" style="--s:${c}" class="${c === p.couleur ? 'choisie' : ''}${prise(c) ? ' prise' : ''}" data-c="${c}" aria-label="Couleur${prise(c) ? ' (déjà prise)' : ''}"></button>`).join('')}</div>
+      <div class="zone-avatar"><p class="fiche-titre">Avatar</p></div>
       <button type="button" class="bouton secondaire petit" data-suppr>Supprimer</button></div>`);
-    $('.pastille', ligne).textContent = (p.nom || '?').charAt(0).toUpperCase();
+    peindreAvatar($('.pastille', ligne), p);
+    $('.zone-avatar', ligne).append(choixAvatar(p, rafraichir));
     const nom = $('.nom', ligne); nom.value = p.nom || ''; nom.oninput = () => { p.nom = nom.value; };
     nom.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); nom.blur(); } };
     nom.setAttribute('enterkeyhint', 'done');
@@ -312,8 +317,7 @@ export async function gerer(toast, apres) {
     const liste = $('.liste-gerer', zone);
     const vignettes = brouillon.map((p) => {
       const v = el(`<button type="button" class="profil vignette-gerer${p.actif === false ? ' inactif' : ''}"><span></span><b></b><small></small></button>`);
-      $('span', v).style.background = p.couleur;
-      $('span', v).textContent = (p.nom || '?').charAt(0).toUpperCase();
+      peindreAvatar($('span', v), p);
       $('b', v).textContent = p.nom || 'Sans nom';
       $('small', v).textContent = p.actif === false ? 'Pas activé' : (p.type === 'parent' ? 'Adulte' : 'Enfant');
       v.onclick = () => ouvrirFiche(p);
@@ -321,7 +325,7 @@ export async function gerer(toast, apres) {
     });
     const ajout = el('<button type="button" class="profil gerer"><span>+</span><b>Ajouter</b><small>Nouveau profil</small></button>');
     ajout.onclick = () => {
-      const p = { id: null, nom: '', type: 'enfant', actif: true, hors_ligne_mo: 1000, couleur: COULEURS[brouillon.length % COULEURS.length], code_image: null };
+      const p = { id: null, nom: '', type: 'enfant', actif: true, hors_ligne_mo: 1000, couleur: COULEURS.find((c) => !brouillon.some((x) => x.couleur === c)) || COULEURS[brouillon.length % COULEURS.length], avatar: null, code_image: null };
       brouillon.push(p); ouvrirFiche(p);
     };
     liste.replaceChildren(...vignettes, ajout);

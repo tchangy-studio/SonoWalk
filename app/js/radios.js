@@ -5,6 +5,17 @@ import { api } from './profils.js';
 const $ = (sel) => document.querySelector(sel);
 const sansAccent = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const ETOILE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z"/></svg>';
+// les radios arrivent avec des étiquettes brutes (anglais, français, fautes) : on en tire un seul genre lisible, en français
+const GENRES = [
+  [/g[eé]n[eéa]rali|generalist/, 'Généraliste'], [/news|info|actualit/, 'Info'], [/talk|d[eé]bat|debate/, 'Débats'], [/sport/, 'Sport'],
+  [/kids|enfant|children/, 'Enfants'], [/humour|comedy|rire/, 'Humour'], [/jazz/, 'Jazz'], [/classical|classique|^classics?$|, classics?\b|\bclassic\b(?! rock| hits)/, 'Classique'],
+  [/hip.?hop|\brap\b|urban|rnb|r&b/, 'Rap & RnB'], [/metal|rock/, 'Rock'], [/electro|dance|house|techno|edm|trance/, 'Électro'],
+  [/reggae|\bdub\b/, 'Reggae'], [/oldies|80|90|70|nostalgi|2000|gold|crooner/, 'Nostalgie'], [/chill|lounge|ambient|lofi/, 'Chill'],
+  [/funk|soul|disco|groove|blues/, 'Soul & Funk'], [/world|afro|latino|africa|outre-mer/, 'Musiques du monde'],
+  [/chanson|vari[eé]t|french|fran[cç]ais/, 'Chanson française'], [/pop|hits|top ?40/, 'Hits'],
+  [/culture|drama|science|features/, 'Culture'], [/christian|gospel|catholi|chr[eé]tien/, 'Chrétienne'], [/local/, 'Locale'],
+];
+const genreLisible = (g) => { const t = (g || '').toLowerCase(); const r = GENRES.find(([m]) => m.test(t)); return r ? r[1] : ''; };
 const MAX = 120;      // lignes affichées : au-delà, on invite à chercher
 
 export function initRadios({ etat, toast, jouer }) {
@@ -35,7 +46,7 @@ export function initRadios({ etat, toast, jouer }) {
       img.src = `/api/radios/logo/${s.id}`;      // gardé sur notre serveur
     }
     d.querySelector('b').textContent = s.nom;
-    d.querySelector('small').textContent = [s.genre, s.codec, s.debit ? `${s.debit} kbps` : ''].filter(Boolean).join(' · ');
+    d.querySelector('small').textContent = [genreLisible(s.genre), [(s.codec || '').toUpperCase(), s.debit ? `${s.debit} kbps` : ''].filter(Boolean).join(' ')].filter(Boolean).join(' · ');
     d.querySelector('.radio-jouer').onclick = () => jouer(s);
     const f = d.querySelector('.radio-favori');
     f.setAttribute('aria-pressed', String(favoris.has(s.id)));

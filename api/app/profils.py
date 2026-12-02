@@ -24,6 +24,10 @@ DATA = Path(os.environ.get("SONOWALK_DATA", "/data"))
 BASE = DATA / "sonowalk.db"
 COULEURS = ["#FF8A3D", "#F2C14E", "#7FD1B9", "#4FB3FF", "#FF8FB1", "#B8E05A", "#C9C3B8", "#A78BFA"]
 DUREE_SESSION = 12 * 3600
+# avatars possibles (même liste que app/js/avatar.js) : animal ou objet de musique, ou initiale sur un des 8 dégradés
+_EMOJIS_AVATAR = ("🦊 🐱 🐻 🐼 🐨 🐶 🐰 🦁 🐯 🐸 🐵 🦄 🐧 🐙 🦉 🐢 "
+                  "🎧 📻 🎸 🎹 🥁 🎷 🎺 🎻 💿 🎤 🎵 📼").split()
+AVATARS = {"e:" + e for e in _EMOJIS_AVATAR} | {f"d:{i}" for i in range(8)}
 DUREE_GERER = 20 * 60
 _ph = PasswordHasher()
 _verrou = threading.Lock()
@@ -63,6 +67,8 @@ def initialiser() -> None:
             c.execute("ALTER TABLE profils ADD COLUMN egaliseur TEXT")
         if "hors_ligne_mo" not in colonnes:   # ajouté le 24/11 : place maximale de la musique hors ligne (Mo)
             c.execute("ALTER TABLE profils ADD COLUMN hors_ligne_mo INTEGER")
+        if "avatar" not in colonnes:   # ajouté le 02/12 : avatar choisi dans la fiche (sinon l'initiale)
+            c.execute("ALTER TABLE profils ADD COLUMN avatar TEXT")
         c.execute("DELETE FROM sessions WHERE expire < ?", (int(time.time()),))
     os.chmod(BASE, 0o600)
 
@@ -73,7 +79,8 @@ def _publique(r: sqlite3.Row) -> dict:
             "actif": bool(r["actif"]), "a_code_image": bool(r["code_image"]), "pin_provisoire": bool(r["pin_provisoire"]),
             "theme": r["theme"], "skin": r["skin"],
             "egaliseur": json.loads(r["egaliseur"]) if "egaliseur" in r.keys() and r["egaliseur"] else None,
-            "hors_ligne_mo": _limite_hors_ligne(r)}
+            "hors_ligne_mo": _limite_hors_ligne(r),
+            "avatar": r["avatar"] if "avatar" in r.keys() else None}
 
 
 LIMITES_HORS_LIGNE = (0, 500, 1000, 2000, 4000, 8000, 16000, 32000)   # 0 = pas de musique hors ligne
@@ -309,6 +316,7 @@ def enregistrer_liste(nouvelle: list[dict]) -> list[dict]:
     with _verrou, _cx() as c:
         existants = {r["id"]: r for r in c.execute("SELECT * FROM profils").fetchall()}
         gardes, a_inserer, limites = [], [], {}
+        avatars = {}
         for ordre, p in enumerate(nouvelle):
             nom = (p.get("nom") or "").strip()[:30] or "Joueur"
             type_ = p.get("type") if p.get("type") in ("enfant", "parent") else "enfant"
@@ -320,6 +328,7 @@ def enregistrer_liste(nouvelle: list[dict]) -> list[dict]:
             a_inserer.append((pid, nom, couleur, type_, minutes, int(bool(p.get("actif", True))), ordre,
                               json.dumps(code) if code else None))
             limite = p.get("hors_ligne_mo")
+            avatars[pid] = p.get("avatar") if p.get("avatar") in AVATARS else None
             limites[pid] = int(limite) if isinstance(limite, (int, float)) and int(limite) in LIMITES_HORS_LIGNE else None
         for pid, nom, couleur, type_, minutes, actif, ordre, code in a_inserer:
             if pid in existants:
@@ -334,6 +343,8 @@ def enregistrer_liste(nouvelle: list[dict]) -> list[dict]:
         for pid, limite in limites.items():
             if limite is not None:
                 c.execute("UPDATE profils SET hors_ligne_mo=? WHERE id=?", (limite, pid))
+        for pid, av in avatars.items():
+            c.execute("UPDATE profils SET avatar=? WHERE id=?", (av, pid))
         for pid in set(existants) - set(gardes):
             c.execute("DELETE FROM profils WHERE id=?", (pid,))
             c.execute("DELETE FROM sessions WHERE profil_id=?", (pid,))

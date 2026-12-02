@@ -48,3 +48,8 @@
   box-shadow: 0 0 0 1px #7FD6FF55, 0 2px 6px #00000080; }
 .lecteur[data-skin="chrome-liquide"] .file li.actif .file-pochette { box-shadow: 0 0 0 2px #FFFFFF, 0 0 12px #7FD6FF; }
 .lecteur[data-skin="chrome-liquide"] .file-actions button { border-radius: 14px; font-size: 10px; background: #DDE3EA; }
+/* 02/12 : les boutons de la file (+ PLAYLIST, DIFFUSER, ⋯) étaient mangés par l'arrondi du bas du boîtier */
+.lecteur[data-skin="chrome-liquide"] { padding-bottom: 34px; }
+.lecteur[data-skin="chrome-liquide"] .file { padding-bottom: 18px; }
+.lecteur[data-skin="chrome-liquide"] .file ol { max-height: 230px; }
+.lecteur[data-skin="chrome-liquide"] .file-actions { justify-content: center; padding: 8px 28px 0; }

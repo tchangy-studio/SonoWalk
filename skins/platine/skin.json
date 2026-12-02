@@ -4,7 +4,9 @@
   "description": "Aluminium brossé gris clair, écran LCD pâle, boutons ronds et accents bleus, l'esprit des lecteurs du milieu des années 2000.",
   "auteur": "Tchangy Studio",
   "version": "1.0.0",
-  "polices": ["https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Exo+2:wght@600;800&display=swap"],
+  "polices": [
+    "https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Exo+2:wght@600;800&display=swap"
+  ],
   "css": "skin.css",
-  "apercu": null
+  "apercu": "apercu.png"
 }

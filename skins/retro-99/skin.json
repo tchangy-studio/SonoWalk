@@ -4,7 +4,9 @@
   "description": "Le skin de base : fenêtres en relief, écran LCD vert, égaliseur d'époque.",
   "auteur": "Tchangy Studio",
   "version": "1.0.0",
-  "polices": ["https://fonts.googleapis.com/css2?family=VT323&display=swap"],
+  "polices": [
+    "https://fonts.googleapis.com/css2?family=VT323&display=swap"
+  ],
   "css": null,
-  "apercu": null
+  "apercu": "apercu.png"
 }

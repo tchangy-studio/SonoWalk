@@ -3,6 +3,7 @@ import { Subsonic } from './subsonic.js';
 import { api, demanderCode, demanderImages, installation, codeOublie, gerer, quandFenetre, fenetre } from './profils.js';
 import { initDiffusion } from './diffusion.js';
 import { initRadios } from './radios.js';
+import { peindreAvatar } from './avatar.js';
 import { regrouper, premierArtiste, cleArtiste, estGenerique, plat } from './regroupe.js';
 import { HorsLigne, QUALITES, garderSession, sessionsGardees, profilsGardes, profilsEnCache } from './hors-ligne.js';
 import { Egaliseur, BANDES, NOMS_BANDES, PREREGLAGES, REGLAGE_DEFAUT, normaliser } from './egaliseur.js';
@@ -168,6 +169,40 @@ function habillerMini() {
   const st = getComputedStyle($('#lecteur'));
   const mini = $('#mini-lecteur');
   VARIABLES_SKIN.forEach((v) => mini.style.setProperty(v, st.getPropertyValue(v)));
+  // lisibilité (02/12) : un fond uni pour le verre dépoli, et un écran dont le texte se lit toujours.
+  // Ex. K7 : écran transparent et texte brun foncé, illisible sur le fond anthracite du mini-lecteur.
+  const fond = couleurUnie(st.getPropertyValue('--l-fond'));
+  mini.style.setProperty('--l-fond-uni', fond ? fond.css : '');
+  let ecran = couleurUnie(st.getPropertyValue('--lcd-fond'));
+  if (!ecran || ecran.a < 0.5) {
+    ecran = couleurUnie(st.getPropertyValue('--file-fond')) || fond;
+    if (ecran) mini.style.setProperty('--lcd-fond', ecran.css);
+  }
+  const texte = couleurUnie(st.getPropertyValue('--lcd-texte'));
+  if (ecran && (!texte || contraste(texte, ecran) < 4.5)) {
+    mini.style.setProperty('--lcd-texte', luminance(ecran) > 0.3 ? '#17161A' : '#F4F1EC');
+    mini.style.setProperty('--lcd-lueur', 'none');
+  }
+}
+// première couleur d'une valeur CSS (couleur seule ou dégradé) ; null pour « transparent » ou rien
+function couleurUnie(v) {
+  const m = (v || '').match(/#[0-9a-f]{3,8}\b|rgba?\([^)]*\)|hsla?\([^)]*\)/i);
+  if (!m) return null;
+  const t = document.createElement('i');
+  t.style.color = m[0];
+  document.body.append(t);
+  const n = (getComputedStyle(t).color.match(/[\d.]+/g) || []).map(Number);
+  t.remove();
+  if (n.length < 3) return null;
+  return { r: n[0], g: n[1], b: n[2], a: n.length > 3 ? n[3] : 1, css: `rgb(${n[0]}, ${n[1]}, ${n[2]})` };
+}
+function luminance(c) {
+  const f = (x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; };
+  return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b);
+}
+function contraste(a, b) {
+  const [x, y] = [luminance(a), luminance(b)].sort((m, n) => n - m);
+  return (x + 0.05) / (y + 0.05);
 }
 $('#css-skin').addEventListener('load', habillerMini);
 // ---------- Skin perso (« Créer mon skin ») : couleurs, forme et police choisies par le profil, CSS fabriqué ici ----------
@@ -268,12 +303,14 @@ async function editerSkinPerso() {
 function afficherSkins() {
   const grille = $('#grille-skins');
   const creer = document.createElement('button');
-  creer.className = 'carte-skin';
-  creer.innerHTML = `<b>${skinPerso ? '✎ Modifier mon skin' : '＋ Créer mon skin'}</b><small>Tes couleurs, ta forme de boutons, ta police</small>`;
+  creer.className = 'bouton secondaire';
+  creer.textContent = skinPerso ? '✎ Modifier mon skin' : '＋ Créer';
+  creer.title = 'Tes couleurs, ta forme de boutons, ta police';
   creer.onclick = () => (etat.horsLigne ? toast('Il faut le réseau de la maison.') : editerSkinPerso());
   const imp = document.createElement('button');
-  imp.className = 'carte-skin';
-  imp.innerHTML = '<b>⇪ Importer un skin</b><small>Fichier .zip de skin SonoWalk (skin.json + skin.css + images)</small>';
+  imp.className = 'bouton secondaire';
+  imp.textContent = '⇪ Importer (.zip)';
+  imp.title = 'Fichier .zip de skin SonoWalk (skin.json + skin.css + images)';
   imp.onclick = () => {
     if (etat.horsLigne) { toast('Il faut le réseau de la maison.'); return; }
     const choix = document.createElement('input');
@@ -292,13 +329,17 @@ function afficherSkins() {
     };
     choix.click();
   };
-  grille.replaceChildren(creer, imp, ...etat.skins.map((s) => {
+  let actionsSkins = $('#actions-skins');
+  if (!actionsSkins) { actionsSkins = document.createElement('div'); actionsSkins.id = 'actions-skins'; actionsSkins.className = 'actions-skins'; grille.before(actionsSkins); }
+  actionsSkins.replaceChildren(creer, imp);
+  grille.replaceChildren(...etat.skins.map((s) => {
     const b = document.createElement('button');
     b.className = 'carte-skin';
     b.setAttribute('aria-pressed', String(s.id === (etat.profil.skin || 'retro-99')));
     b.innerHTML = `${s.apercu ? `<img src="skins/${s.id}/${s.apercu}" alt="">` : ''}<b></b><small></small>`;
     b.querySelector('b').textContent = s.nom;
-    b.querySelector('small').textContent = `${s.description}${s.auteur ? ` — ${s.auteur}` : ''}${s.base ? ' · importé' : ''}`;
+    b.querySelector('small').textContent = `${s.description}${s.base ? ' · importé' : ''}`;
+    if (s.id === (etat.profil.skin || 'retro-99')) b.insertAdjacentHTML('beforeend', '<span class="badge-actif">Actif</span>');
     if (s.base && s.apercu) b.querySelector('img')?.setAttribute('src', `${s.base}${s.apercu}`);
     if (s.base && (s.importe_par === etat.profil.id || etat.profil.type === 'parent')) {
       const x = document.createElement('span');
@@ -320,16 +361,21 @@ function afficherSkins() {
 
 // ---------- Profils ----------
 const initiale = (nom) => (nom || '?').trim().charAt(0).toUpperCase();
+const ICONE_CADENAS = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
 function afficherProfils() {
   const liste = $('#liste-profils');
   const boutons = etat.profils.map((p) => {
     const b = document.createElement('button');
     b.className = 'profil' + (p.actif ? '' : ' inactif');
     b.innerHTML = '<span></span><b></b><small></small>';
-    b.querySelector('span').style.background = p.couleur;
-    b.querySelector('span').textContent = initiale(p.nom);
+    const av = b.querySelector('span');
+    peindreAvatar(av, p);
+    // profil protégé par un code : un petit cadenas sur le coin de l'avatar (au lieu d'un texte qui décale les cartes)
+    if (p.actif && (p.type === 'parent' || p.a_code_image)) {
+      av.insertAdjacentHTML('beforeend', `<i class="cadenas" data-garder title="${p.type === 'parent' ? 'Code' : 'Code image'}">${ICONE_CADENAS}</i>`);
+    }
     b.querySelector('b').textContent = p.nom;
-    b.querySelector('small').textContent = p.actif ? (p.type === 'parent' ? 'Code' : (p.a_code_image ? 'Code image' : '')) : 'Pas activé';
+    b.querySelector('small').textContent = p.actif ? '' : 'Pas activé';
     b.onclick = () => choisirProfil(p);
     return b;
   });
@@ -350,7 +396,7 @@ function ouvrirMenuMoi() {
     ${p.type === 'parent' ? `<button type="button" class="menu-moi-item" data-m="gerer"><span>⚙</span>Gérer les profils et la maison</button>
     <a class="menu-moi-item" href="/telecharger/SonoWalk-Rip.exe" download><span>💿</span>SonoWalk Rip pour Windows (rip des CD)</a>` : ''}`;
   const pastille = zone.querySelector('.pastille');
-  pastille.textContent = initiale(p.nom); pastille.style.background = p.couleur;
+  peindreAvatar(pastille, p);
   zone.querySelector('b').textContent = p.nom;
   zone.querySelector('small').textContent = p.type === 'parent' ? 'Adulte' : 'Enfant';
   const d = fenetre('Mon profil', zone);
@@ -414,8 +460,7 @@ async function ouvrirProfil({ profil: p, subsonic }) {
   chargerSkinPerso();
   chargerEq(p.egaliseur);
   const av = $('#avatar');
-  av.textContent = initiale(p.nom);
-  av.style.background = p.couleur;
+  peindreAvatar(av, p);
   etat.historique = [];
   afficher('biblio', { pousser: false });      // l'écran des profils n'est pas un « retour » possible
   chargerAlbums();
@@ -1398,12 +1443,13 @@ function dessinerUpgrade() {
   const filtres = [['a-traiter', 'À traiter'], ['cd', '💿 J’ai le CD'], ['acheter', '🛒 À acheter'], ['ok', '✓ Ça me va']];
   zone.innerHTML = `<p class="discret">Commence par ce que tu écoutes le plus. Un meilleur fichier (CD extrait en FLAC, achat en sans perte)
     déposé dans « à importer » remplacera l’ancien une fois la musique sur le NAS.</p>
-    <nav class="filtres">${filtres.map(([k, n]) => `<button class="puce${upg.filtre === k ? ' actif' : ''}" data-upg-filtre="${k}">${n} (${compte(k)})</button>`).join('')}</nav>
-    <nav class="filtres">${[['ecoutes', 'Les plus écoutés'], ['debit', 'Pire qualité'], ['az', 'A → Z']]
-    .map(([k, n]) => `<button class="puce${upg.tri === k ? ' actif' : ''}" data-upg-tri="${k}">${n}</button>`).join('')}</nav>
+    <nav class="filtres filtres-defile">${filtres.map(([k, n]) => `<button class="puce${upg.filtre === k ? ' actif' : ''}" data-upg-filtre="${k}">${n} (${compte(k)})</button>`).join('')}</nav>
+    <div class="upg-tri"><span class="discret petit">${liste.length} album${liste.length > 1 ? 's' : ''}</span>
+      <label>Trier par <select data-upg-tri>${[['ecoutes', 'Les plus écoutés'], ['debit', 'Pire qualité'], ['az', 'A → Z']]
+    .map(([k, n]) => `<option value="${k}"${upg.tri === k ? ' selected' : ''}>${n}</option>`).join('')}</select></label></div>
     <div class="liste-upgrade"></div>`;
   zone.querySelectorAll('[data-upg-filtre]').forEach((b) => { b.onclick = () => { upg.filtre = b.dataset.upgFiltre; upg.montres = 60; dessinerUpgrade(); }; });
-  zone.querySelectorAll('[data-upg-tri]').forEach((b) => { b.onclick = () => { upg.tri = b.dataset.upgTri; upg.montres = 60; dessinerUpgrade(); }; });
+  $('[data-upg-tri]', zone).onchange = (e) => { upg.tri = e.target.value; upg.montres = 60; dessinerUpgrade(); };
   const conteneur = $('.liste-upgrade', zone);
   conteneur.replaceChildren(...liste.slice(0, upg.montres).map(ligneUpgrade));
   if (liste.length > upg.montres) {
@@ -1427,9 +1473,9 @@ function ligneUpgrade(a) {
   if (a.albumId) { $('.upg-texte', d).onclick = () => ouvrirAlbum(a.albumId); $('.upg-texte', d).style.cursor = 'pointer'; }
   const actions = $('.upg-actions', d);
   if (upg.peut) {
-    Object.entries({ cd: '💿 J’ai le CD', acheter: '🛒 À acheter', ok: '✓ Ça me va' }).forEach(([k, n]) => {
+    Object.entries({ cd: '💿 J’ai le CD', acheter: '🛒 Acheter', ok: '✓ Ça me va' }).forEach(([k, n]) => {
       const b = document.createElement('button');
-      b.className = `puce${a.statut === k ? ' actif' : ''}`; b.textContent = n;
+      b.className = `upg-action${a.statut === k ? ' actif' : ''}`; b.textContent = n; b.title = STATUTS_UPG[k];
       b.onclick = async () => {
         const statut = a.statut === k ? null : k;
         const r = await api('/api/upgrade/statut', { methode: 'PUT', json: { dossier: a.dossier, statut } });
@@ -1443,8 +1489,8 @@ function ligneUpgrade(a) {
   }
   if (a.statut === 'acheter' || upg.filtre === 'acheter') {
     const q = encodeURIComponent(`${a.artiste || artiste} ${a.album || reste.join(' ')}`);
-    actions.insertAdjacentHTML('beforeend', `<a class="puce" href="https://www.qobuz.com/fr-fr/search?q=${q}" target="_blank" rel="noopener">Qobuz ↗</a>
-      <a class="puce" href="https://bandcamp.com/search?q=${q}" target="_blank" rel="noopener">Bandcamp ↗</a>`);
+    actions.insertAdjacentHTML('beforeend', `<a class="upg-action" href="https://www.qobuz.com/fr-fr/search?q=${q}" target="_blank" rel="noopener">Qobuz ↗</a>
+      <a class="upg-action" href="https://bandcamp.com/search?q=${q}" target="_blank" rel="noopener">Bandcamp ↗</a>`);
   }
   return d;
 }
@@ -1577,15 +1623,21 @@ async function afficherHorsLigne() {
   const p = await hl.place();
   const cols = await hl.collections();
   const pct = p.limite ? Math.min(100, Math.round((p.profil / p.limite) * 100)) : 100;
-  zone.innerHTML = `<div class="hl-place"><div class="hl-jauge"><i style="width:${pct}%"></i></div>
-    <p><b>${mo(p.profil)}</b> utilisés sur ${p.limite ? mo(p.limite) : '0 Mo'} pour ${echapper(etat.profil.nom)}
-    ${p.libre !== null ? `· ${mo(p.libre)} libres sur le téléphone` : ''}</p></div>
-    <label class="hl-qualite">Qualité des téléchargements <select id="hl-qualite">${Object.entries(QUALITES)
-    .map(([k, q]) => `<option value="${k}">${q.nom}</option>`).join('')}</select></label>
-    <p class="discret" id="hl-cours"></p><p class="discret" id="hl-attente"></p><div class="hl-liste"></div>
-    <p class="discret">La place maximale de chaque profil se règle dans Gérer. Pour garder un album : ouvre-le et touche « Hors ligne ».
-    Pour garder la file d’attente : bouton ⋯ du lecteur.</p>`;
-  const q = $('#hl-qualite'); q.value = hl.qualite; q.onchange = () => { hl.qualite = q.value; toast('Qualité enregistrée pour les prochains téléchargements'); };
+  zone.innerHTML = `<section class="hl-carte">
+      <div class="hl-chiffres"><b>${mo(p.profil)}</b><span>sur ${p.limite ? mo(p.limite) : '0 Mo'}</span></div>
+      <div class="hl-jauge"><i style="width:${pct}%"></i></div>
+      <p class="discret petit">Place de ${echapper(etat.profil.nom)} (réglée dans Gérer)${p.libre !== null ? ` · ${mo(p.libre)} libres sur le téléphone` : ''}</p>
+    </section>
+    <section><h2>Qualité des téléchargements</h2><div class="hl-qualites">${Object.entries(QUALITES_COURTES)
+    .map(([k, [n, d]]) => `<button class="hl-q${k === hl.qualite ? ' actif' : ''}" data-q="${k}" aria-pressed="${k === hl.qualite}"><b>${n}</b><small>${d}</small></button>`).join('')}</div></section>
+    <p class="discret" id="hl-cours"></p><p class="discret" id="hl-attente"></p><div class="hl-liste"></div>`;
+  zone.querySelectorAll('[data-q]').forEach((b) => {
+    b.onclick = () => {
+      hl.qualite = b.dataset.q;
+      zone.querySelectorAll('[data-q]').forEach((x) => { x.classList.toggle('actif', x === b); x.setAttribute('aria-pressed', String(x === b)); });
+      toast('Qualité enregistrée pour les prochains téléchargements');
+    };
+  });
   const n = hl.nombreEnAttente();
   $('#hl-attente').textContent = n ? `${n} écoute(s) ou playlist(s) attendent le réseau de la maison.` : '';
   if (hl.enCours) $('#hl-cours').textContent = `Téléchargement : ${hl.enCours.nom} — ${hl.enCours.fait}/${hl.enCours.total}${hl.enCours.erreur ? ` (${hl.enCours.erreur})` : ''}`;
@@ -1600,8 +1652,25 @@ async function afficherHorsLigne() {
     l.querySelector('button').onclick = async () => { if (confirm(`Retirer « ${c.nom} » du téléphone ?`)) { await hl.oublier(c.id); afficherHorsLigne(); } };
     return l;
   }));
-  if (!cols.length) $('.hl-liste', zone).innerHTML = '<p class="discret">Rien de gardé sur ce téléphone pour l’instant.</p>';
+  if (cols.length) {
+    zone.insertAdjacentHTML('beforeend', '<p class="discret petit">Pour garder un album : ouvre-le et touche « Hors ligne ». Pour garder la file d’attente : bouton ⋯ du lecteur.</p>');
+  } else {
+    $('.hl-liste', zone).innerHTML = `<div class="hl-vide">${ILLU_HORS_LIGNE}<h3>Aucun morceau hors ligne</h3>
+      <p>Rien de gardé sur ce téléphone pour l’instant. Pour écouter sans connexion, ouvre un album et touche « Hors ligne », ou utilise le menu ⋯ du lecteur.</p>
+      <button class="bouton accent" data-hl-biblio>Parcourir la bibliothèque</button></div>`;
+    $('[data-hl-biblio]', zone).onclick = () => afficher('biblio');
+  }
 }
+const QUALITES_COURTES = { leger: ['Éco', 'MP3 192 kbps · ~1,5 Mo/min'], bon: ['Bonne', 'MP3 320 kbps · ~2,4 Mo/min'], original: ['Originale', 'FLAC si dispo · lourd'] };
+const ILLU_HORS_LIGNE = `<svg class="hl-illu" viewBox="0 0 200 140" aria-hidden="true">
+  <path d="M52 112a27 27 0 0 1-5-53.6A40 40 0 0 1 124 42a31 31 0 0 1 30 30.5A20 20 0 0 1 150 112z" fill="var(--surface)" stroke="var(--bord)" stroke-width="3"/>
+  <rect x="80" y="46" width="40" height="68" rx="8" fill="var(--fond)" stroke="var(--texte)" stroke-width="3"/>
+  <path d="M103 64v20M103 64l8 3" stroke="var(--accent-fond)" stroke-width="4" stroke-linecap="round" fill="none"/>
+  <circle cx="97" cy="85" r="6" fill="var(--accent-fond)"/>
+  <path d="M142 40v14M152 36v14M142 40l10-4" stroke="var(--texte)" stroke-width="2.5" stroke-linecap="round" fill="none"/>
+  <circle cx="139" cy="55" r="4" fill="var(--texte)"/><circle cx="149" cy="51" r="4" fill="var(--texte)"/>
+  <circle cx="130" cy="106" r="14" fill="var(--accent)"/>
+  <path d="M130 99v12M125 106l5 5 5-5" stroke="#FFFFFF" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 async function ouvrirAlbumOuFile(c) {
   if (c.type === 'album') return ouvrirAlbum(c.id);
   const titres = await hl.titresDe(c);
