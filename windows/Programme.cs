@@ -101,7 +101,7 @@ public class Appli : ApplicationContext
     {
         try
         {
-            return CdAudio.EstMusique(new DriveInfo(lettre));   // y compris les CD « enrichis » (CD-Extra)
+            return SonoWalkRip.CdAudio.EstMusique(new DriveInfo(lettre));   // y compris les CD « enrichis » (CD-Extra)
         }
         catch { return false; }
     }
