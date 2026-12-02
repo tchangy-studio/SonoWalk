@@ -191,9 +191,11 @@ export async function gerer(toast, apres) {
   let brouillon = r.data.profils.map((p) => ({ ...p }));
   const zone = el(`<div class="gerer"><p class="discret">Chaque profil a son compte Navidrome (créé automatiquement), ses playlists,
     son thème et son skin, sur tous les appareils. Les enfants peuvent avoir un code image, ou aucun code.</p>
-    <div class="liste-gerer"></div>
-    <div class="rangee"><button type="button" class="bouton secondaire" data-ajout>+ Ajouter un profil</button>
-    <button type="button" class="bouton secondaire" data-cle>Nouvelle clé de secours</button></div>
+    <div class="liste-gerer grille-profils"></div>
+    <p class="discret">Touche une personne pour ouvrir sa fiche. Les changements sont pris en compte avec « Enregistrer ».</p>
+    <details class="gerer-diffusion"><summary>Sécurité</summary>
+      <p class="discret">La clé de secours permet de retrouver l’accès si tous les codes adultes sont oubliés.</p>
+      <div class="rangee"><button type="button" class="bouton secondaire petit" data-cle>Nouvelle clé de secours</button></div></details>
     <details class="gerer-diffusion"><summary>Diffusion — Home Assistant</summary>
       <p class="discret">Pour lister les enceintes et télés connues de Home Assistant dans « Diffuser ».
       Jeton : profil Home Assistant → Sécurité → Jetons d’accès longue durée.</p>
@@ -201,7 +203,7 @@ export async function gerer(toast, apres) {
       <input data-ha-jeton type="password" placeholder="Jeton d’accès longue durée" aria-label="Jeton Home Assistant" autocomplete="off">
       <div class="rangee"><button type="button" class="bouton secondaire petit" data-ha-effacer>Délier</button>
       <button type="button" class="bouton petit" data-ha-ok>Relier</button></div></details>
-    <details class="gerer-rip"><summary>Rip des CD — Windows</summary>
+    <details class="gerer-rip gerer-diffusion"><summary>Rip des CD — Windows</summary>
       <p class="discret">SonoWalk Rip : une petite appli près de l’horloge du PC. Un CD audio inséré est rippé en FLAC
       (titres et pochette MusicBrainz, vérification AccurateRip), déposé sur le NAS, puis éjecté.</p>
       <div class="rangee"><a class="bouton petit" href="/telecharger/SonoWalk-Rip.exe" download>Télécharger SonoWalk Rip (Windows, 76 Mo)</a></div></details>
@@ -233,67 +235,97 @@ export async function gerer(toast, apres) {
     if (rep.data.erreurs && rep.data.erreurs.length) toast(`Compte Navidrome non créé — ${rep.data.erreurs[0]}`);
     return true;
   };
+  // une fiche par personne (comme TchangyFlix) : tous ses réglages, dans sa propre fenêtre
+  const ficheDe = (p, rafraichir, fermer) => {
+    const ligne = el(`<div class="ligne-profil" style="--c:${p.couleur}">
+      <span class="pastille"></span><input class="nom" maxlength="30" placeholder="Prénom" aria-label="Prénom">
+      <select aria-label="Type"><option value="enfant">Enfant</option><option value="parent">Adulte</option></select>
+      <label class="coche"><input type="checkbox" data-actif> Actif</label>
+      <label class="hl-limite">Hors ligne <select data-hl aria-label="Place pour la musique hors ligne">
+        ${[[0, 'aucune'], [500, '500 Mo'], [1000, '1 Go'], [2000, '2 Go'], [4000, '4 Go'], [8000, '8 Go'], [16000, '16 Go'], [32000, '32 Go']]
+    .map(([v, n]) => `<option value="${v}">${n}</option>`).join('')}</select></label>
+      <div class="options"></div>
+      <div class="couleurs">${COULEURS.map((c) => `<button type="button" style="--s:${c}" class="${c === p.couleur ? 'choisie' : ''}" data-c="${c}" aria-label="Couleur"></button>`).join('')}</div>
+      <button type="button" class="bouton secondaire petit" data-suppr>Supprimer</button></div>`);
+    $('.pastille', ligne).textContent = (p.nom || '?').charAt(0).toUpperCase();
+    const nom = $('.nom', ligne); nom.value = p.nom || ''; nom.oninput = () => { p.nom = nom.value; };
+    nom.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); nom.blur(); } };
+    nom.setAttribute('enterkeyhint', 'done');
+    const type = $('select', ligne); type.value = p.type || 'enfant'; type.onchange = () => { p.type = type.value; rafraichir(); };
+    const hl = $('[data-hl]', ligne);
+    hl.value = String(p.hors_ligne_mo ?? (p.type === 'parent' ? 4000 : 1000));
+    hl.onchange = () => { p.hors_ligne_mo = Number(hl.value); };
+    const actif = $('[data-actif]', ligne); actif.checked = p.actif !== false; actif.onchange = () => { p.actif = actif.checked; };
+    const opts = $('.options', ligne);
+    if (p.type === 'enfant') {
+      const code = el(`<span class="code-image">Code : <b></b></span>`);
+      $('b', code).innerHTML = p.code_image ? p.code_image.map((k) => IMAGES[k]).join('') : 'aucun';
+      const b = el(`<button type="button" class="bouton secondaire petit">${p.code_image ? 'Changer' : 'Définir'}</button>`);
+      b.onclick = async () => { const c = await demanderImages({ titre: `Code image de ${p.nom || 'l’enfant'}`, texte: 'Choisis 3 images. Ce code reste visible ici.' }); if (c) { p.code_image = c.code; rafraichir(); } };
+      opts.append(code, b);
+      if (p.code_image) { const s = el('<button type="button" class="bouton secondaire petit">Sans code</button>'); s.onclick = () => { p.code_image = null; rafraichir(); }; opts.append(s); }
+    } else {
+      if (p.a_pin) {
+        const c = el('<button type="button" class="bouton secondaire petit">Changer le code</button>');
+        c.onclick = async () => {
+          const ancien = await demanderCode({ titre: 'Code actuel', texte: `Code actuel de ${p.nom}.`, verifier: async (x) => ({ ok: x }) });
+          if (!ancien) return;
+          const nouveau = await demanderCode({ titre: 'Nouveau code', texte: `Choisis le nouveau code de ${p.nom}.` });
+          if (!nouveau) return;
+          const rep = await api('/api/pin/changer', { methode: 'POST', json: { profil: p.id, ancien: ancien.code, nouveau: nouveau.code } });
+          toast(rep.ok ? `Nouveau code enregistré pour ${p.nom}.` : (rep.data.detail || 'Code actuel incorrect.'));
+        };
+        opts.append(c);
+      }
+      const t = el(`<button type="button" class="bouton secondaire petit">${p.a_pin ? 'Code provisoire (oubli)' : 'Définir un code provisoire'}</button>`);
+      t.onclick = async () => {
+        const c = await demanderCode({ titre: 'Code provisoire', texte: `Code provisoire pour ${p.nom || 'ce profil'} : il devra le remplacer par le sien à sa première connexion.` });
+        if (!c || !(await enregistrer())) return;
+        const cible = brouillon.find((x) => x.nom === (p.nom || '').trim() && x.type === 'parent') || p;
+        const rep = await api('/api/gerer/pin-provisoire', { methode: 'POST', json: { profil: cible.id, pin: c.code } });
+        if (rep.ok) { cible.a_pin = true; cible.pin_provisoire = true; rafraichir(); toast('Code provisoire défini.'); } else toast(rep.data.detail || 'Code refusé.');
+      };
+      opts.append(t);
+      if (p.pin_provisoire) opts.append(el('<span class="etiquette">Code provisoire</span>'));
+      else if (!p.a_pin) opts.append(el('<span class="etiquette">Sans code</span>'));
+    }
+    ligne.querySelectorAll('.couleurs button').forEach((b) => { b.onclick = () => { p.couleur = b.dataset.c; rafraichir(); }; });
+    $('[data-suppr]', ligne).onclick = () => { if (!confirm(`Supprimer le profil de ${p.nom || 'ce profil'} ? (ses playlists restent dans Navidrome)`)) return; brouillon.splice(brouillon.indexOf(p), 1); fermer(); };
+    ligne.classList.add('fiche');
+    return ligne;
+  };
+  const ouvrirFiche = (p) => {
+    const boite = el('<div class="fiche-profil"></div>');
+    let d = null;
+    const fermer = () => d && d.close();
+    const ok = el('<div class="rangee"><button type="button" class="bouton">Terminé</button></div>');
+    ok.querySelector('button').onclick = () => {
+      if (!(p.nom || '').trim()) { toast('Donne un prénom à ce profil.'); return; }
+      fermer();
+    };
+    const rafraichir = () => boite.replaceChildren(ficheDe(p, rafraichir, fermer), ok);
+    rafraichir();
+    d = fenetre(p.nom ? `Fiche de ${p.nom}` : 'Nouveau profil', boite);
+    d.addEventListener('close', () => dessiner());
+  };
   const dessiner = () => {
     const liste = $('.liste-gerer', zone);
-    liste.replaceChildren(...brouillon.map((p, i) => {
-      const ligne = el(`<div class="ligne-profil" style="--c:${p.couleur}">
-        <span class="pastille"></span><input class="nom" maxlength="30" placeholder="Prénom" aria-label="Prénom">
-        <select aria-label="Type"><option value="enfant">Enfant</option><option value="parent">Adulte</option></select>
-        <label class="coche"><input type="checkbox" data-actif> Actif</label>
-        <label class="hl-limite">Hors ligne <select data-hl aria-label="Place pour la musique hors ligne">
-          ${[[0, 'aucune'], [500, '500 Mo'], [1000, '1 Go'], [2000, '2 Go'], [4000, '4 Go'], [8000, '8 Go'], [16000, '16 Go'], [32000, '32 Go']]
-    .map(([v, n]) => `<option value="${v}">${n}</option>`).join('')}</select></label>
-        <div class="options"></div>
-        <div class="couleurs">${COULEURS.map((c) => `<button type="button" style="--s:${c}" class="${c === p.couleur ? 'choisie' : ''}" data-c="${c}" aria-label="Couleur"></button>`).join('')}</div>
-        <button type="button" class="bouton secondaire petit" data-suppr>Supprimer</button></div>`);
-      $('.pastille', ligne).textContent = (p.nom || '?').charAt(0).toUpperCase();
-      const nom = $('.nom', ligne); nom.value = p.nom || ''; nom.oninput = () => { p.nom = nom.value; };
-      nom.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); nom.blur(); } };
-      nom.setAttribute('enterkeyhint', 'done');
-      const type = $('select', ligne); type.value = p.type || 'enfant'; type.onchange = () => { p.type = type.value; dessiner(); };
-      const hl = $('[data-hl]', ligne);
-      hl.value = String(p.hors_ligne_mo ?? (p.type === 'parent' ? 4000 : 1000));
-      hl.onchange = () => { p.hors_ligne_mo = Number(hl.value); };
-      const actif = $('[data-actif]', ligne); actif.checked = p.actif !== false; actif.onchange = () => { p.actif = actif.checked; };
-      const opts = $('.options', ligne);
-      if (p.type === 'enfant') {
-        const code = el(`<span class="code-image">Code : <b></b></span>`);
-        $('b', code).innerHTML = p.code_image ? p.code_image.map((k) => IMAGES[k]).join('') : 'aucun';
-        const b = el(`<button type="button" class="bouton secondaire petit">${p.code_image ? 'Changer' : 'Définir'}</button>`);
-        b.onclick = async () => { const c = await demanderImages({ titre: `Code image de ${p.nom || 'l’enfant'}`, texte: 'Choisis 3 images. Ce code reste visible ici.' }); if (c) { p.code_image = c.code; dessiner(); } };
-        opts.append(code, b);
-        if (p.code_image) { const s = el('<button type="button" class="bouton secondaire petit">Sans code</button>'); s.onclick = () => { p.code_image = null; dessiner(); }; opts.append(s); }
-      } else {
-        if (p.a_pin) {
-          const c = el('<button type="button" class="bouton secondaire petit">Changer le code</button>');
-          c.onclick = async () => {
-            const ancien = await demanderCode({ titre: 'Code actuel', texte: `Code actuel de ${p.nom}.`, verifier: async (x) => ({ ok: x }) });
-            if (!ancien) return;
-            const nouveau = await demanderCode({ titre: 'Nouveau code', texte: `Choisis le nouveau code de ${p.nom}.` });
-            if (!nouveau) return;
-            const rep = await api('/api/pin/changer', { methode: 'POST', json: { profil: p.id, ancien: ancien.code, nouveau: nouveau.code } });
-            toast(rep.ok ? `Nouveau code enregistré pour ${p.nom}.` : (rep.data.detail || 'Code actuel incorrect.'));
-          };
-          opts.append(c);
-        }
-        const t = el(`<button type="button" class="bouton secondaire petit">${p.a_pin ? 'Code provisoire (oubli)' : 'Définir un code provisoire'}</button>`);
-        t.onclick = async () => {
-          const c = await demanderCode({ titre: 'Code provisoire', texte: `Code provisoire pour ${p.nom || 'ce profil'} : il devra le remplacer par le sien à sa première connexion.` });
-          if (!c || !(await enregistrer())) return;
-          const cible = brouillon.find((x) => x.nom === (p.nom || '').trim() && x.type === 'parent') || p;
-          const rep = await api('/api/gerer/pin-provisoire', { methode: 'POST', json: { profil: cible.id, pin: c.code } });
-          if (rep.ok) { cible.a_pin = true; cible.pin_provisoire = true; dessiner(); toast('Code provisoire défini.'); } else toast(rep.data.detail || 'Code refusé.');
-        };
-        opts.append(t);
-        if (p.pin_provisoire) opts.append(el('<span class="etiquette">Code provisoire</span>'));
-        else if (!p.a_pin) opts.append(el('<span class="etiquette">Sans code</span>'));
-      }
-      ligne.querySelectorAll('.couleurs button').forEach((b) => { b.onclick = () => { p.couleur = b.dataset.c; dessiner(); }; });
-      $('[data-suppr]', ligne).onclick = () => { brouillon.splice(i, 1); dessiner(); };
-      return ligne;
-    }));
+    const vignettes = brouillon.map((p) => {
+      const v = el(`<button type="button" class="profil vignette-gerer${p.actif === false ? ' inactif' : ''}"><span></span><b></b><small></small></button>`);
+      $('span', v).style.background = p.couleur;
+      $('span', v).textContent = (p.nom || '?').charAt(0).toUpperCase();
+      $('b', v).textContent = p.nom || 'Sans nom';
+      $('small', v).textContent = p.actif === false ? 'Pas activé' : (p.type === 'parent' ? 'Adulte' : 'Enfant');
+      v.onclick = () => ouvrirFiche(p);
+      return v;
+    });
+    const ajout = el('<button type="button" class="profil gerer"><span>+</span><b>Ajouter</b><small>Nouveau profil</small></button>');
+    ajout.onclick = () => {
+      const p = { id: null, nom: '', type: 'enfant', actif: true, hors_ligne_mo: 1000, couleur: COULEURS[brouillon.length % COULEURS.length], code_image: null };
+      brouillon.push(p); ouvrirFiche(p);
+    };
+    liste.replaceChildren(...vignettes, ajout);
   };
-  $('[data-ajout]', zone).onclick = () => { brouillon.push({ id: null, nom: '', type: 'enfant', actif: true, hors_ligne_mo: 1000, couleur: COULEURS[brouillon.length % COULEURS.length], code_image: null }); dessiner(); };
   $('[data-cle]', zone).onclick = async () => {
     if (!confirm('Créer une nouvelle clé de secours ? L’ancienne ne marchera plus.')) return;
     const rep = await api('/api/gerer/cle-secours', { methode: 'POST' });

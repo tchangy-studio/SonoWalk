@@ -339,6 +339,26 @@ function afficherProfils() {
   g.onclick = ouvrirGerer;
   liste.replaceChildren(...boutons, g);
 }
+// Menu du profil (clic sur l'avatar) : changer de profil, Gérer (adultes), outils — accessible de partout
+function ouvrirMenuMoi() {
+  const p = etat.profil;
+  if (!p) return;
+  const zone = document.createElement('div');
+  zone.className = 'menu-moi';
+  zone.innerHTML = `<div class="menu-moi-tete"><span class="pastille"></span><div><b></b><small></small></div></div>
+    <button type="button" class="menu-moi-item" data-m="profils"><span>⇄</span>Changer de profil</button>
+    ${p.type === 'parent' ? `<button type="button" class="menu-moi-item" data-m="gerer"><span>⚙</span>Gérer les profils et la maison</button>
+    <a class="menu-moi-item" href="/telecharger/SonoWalk-Rip.exe" download><span>💿</span>SonoWalk Rip pour Windows (rip des CD)</a>` : ''}`;
+  const pastille = zone.querySelector('.pastille');
+  pastille.textContent = initiale(p.nom); pastille.style.background = p.couleur;
+  zone.querySelector('b').textContent = p.nom;
+  zone.querySelector('small').textContent = p.type === 'parent' ? 'Adulte' : 'Enfant';
+  const d = fenetre('Mon profil', zone);
+  zone.querySelector('[data-m="profils"]').onclick = () => { d.close(); actions_profils(); };
+  const g = zone.querySelector('[data-m="gerer"]');
+  if (g) g.onclick = () => { d.close(); ouvrirGerer(); };
+}
+let actions_profils = () => {};
 async function ouvrirGerer() {
   const adultes = etat.profils.filter((p) => p.type === 'parent');
   const ok = await demanderCode({
@@ -1449,6 +1469,7 @@ document.addEventListener('click', (ev) => {
     return chargerAlbums();
   }
   const actions = {
+    'menu-moi': () => ouvrirMenuMoi(),
     theme: basculerTheme,
     profils: async () => { viderRetour(); sauverReprise(); audio.pause(); etat.profil = null; etat.file = []; etat.index = -1; etat.diffusion = null; if (!etat.horsLigne) api('/api/deconnexion', { methode: 'POST' }); await chargerProfils(); afficherProfils(); afficher('profils', { pousser: false }); },
     retour,
@@ -1494,6 +1515,7 @@ document.addEventListener('click', (ev) => {
       d.querySelector('[data-fermer]').onclick = () => d.close(); d.showModal();
     },
   };
+  actions_profils = actions.profils;
   actions[el.dataset.action]?.();
 });
 $('#recherche').addEventListener('input', (e) => rechercher(e.target.value));

@@ -221,3 +221,18 @@ dialog.fenetre::backdrop { background: #0008; backdrop-filter: blur(4px); }
 .ligne-artiste .pastille { overflow: hidden; }
 .ligne-artiste .pastille img { width: 100%; height: 100%; object-fit: cover; }
 .ligne-artiste .pastille:has(img) { border-radius: 8px; background: none; }
+
+/* Menu du profil (avatar) et Gérer en vignettes + fiche par personne */
+.menu-moi { display: grid; gap: 6px; }
+.menu-moi-tete { display: flex; align-items: center; gap: 12px; padding: 4px 2px 10px; border-bottom: 1px solid var(--bord); margin-bottom: 4px; }
+.menu-moi-tete .pastille { width: 48px; height: 48px; border-radius: 16px; display: grid; place-items: center; font: 700 22px 'Space Grotesk', sans-serif; color: #17161A; }
+.menu-moi-tete b { display: block; font-size: 18px; }
+.menu-moi-tete small { color: var(--discret); }
+.menu-moi-item { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 10px; border: none; border-radius: 12px; background: none; color: var(--texte); font: inherit; text-align: left; text-decoration: none; cursor: pointer; }
+.menu-moi-item:hover, .menu-moi-item:focus-visible { background: var(--surface); }
+.menu-moi-item span { width: 28px; text-align: center; font-size: 18px; }
+.liste-gerer.grille-profils { max-height: none; overflow: visible; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); }
+.vignette-gerer span, .liste-gerer .profil.gerer span { width: 72px; height: 72px; border-radius: 22px; font-size: 28px; }
+.vignette-gerer.inactif { opacity: .5; }
+.fiche-profil { display: grid; gap: 12px; }
+.ligne-profil.fiche { border: none; background: none; padding: 0; }
