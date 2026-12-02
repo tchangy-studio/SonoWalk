@@ -1,95 +1,299 @@
-/* Skin « K7 » — Tchangy Studio. Cassette animée : se sert des valeurs du son posées par l'appli
-   (--basses, --mediums, --aigus, --battement, --avance de 0 à 1) et de la classe .en-lecture. Création originale. */
+/* Skin « K7 » — Tchangy Studio (version skeuomorphe vintage).
+   Compatible avec --basses, --mediums, --aigus, --battement, --avance et .en-lecture. */
 .lecteur[data-skin="k7"] {
-  --l-fond: linear-gradient(180deg, #3C3C42 0%, #26262A 100%);
-  --l-bord-clair: #5A5A62; --l-bord-sombre: #101012; --l-rayon: 10px;
-  --l-titre: #F1E3C3; --l-police-titre: 'Exo 2', sans-serif;
-  --lcd-fond: transparent; --lcd-texte: #2A1E10; --lcd-police: 'Share Tech Mono', monospace; --lcd-lueur: none; --lcd-rayon: 8px;
-  --spectre-bas: #E8742A; --spectre-milieu: #D23B2A; --spectre-haut: #2A1E10;
-  --b-fond: linear-gradient(180deg, #EEEFF1, #B5B8BF); --b-texte: #2B2B2E; --b-rayon: 4px; --b-bord: 1px solid #6D7078;
-  --b-principal: linear-gradient(180deg, #FF8A3D, #D9561B);
-  --file-fond: #F1E3C3; --file-texte: #2A1E10; --file-actif-fond: #D9561B; --file-actif-texte: #FFFFFF;
+  --l-fond:
+    radial-gradient(circle at 12px 12px, #111 0 3px, #3A3A40 3.5px 5px, transparent 5.5px),
+    radial-gradient(circle at calc(100% - 12px) 12px, #111 0 3px, #3A3A40 3.5px 5px, transparent 5.5px),
+    radial-gradient(circle at 12px calc(100% - 12px), #111 0 3px, #3A3A40 3.5px 5px, transparent 5.5px),
+    radial-gradient(circle at calc(100% - 12px) calc(100% - 12px), #111 0 3px, #3A3A40 3.5px 5px, transparent 5.5px),
+    repeating-linear-gradient(0deg, rgba(255,255,255,.018) 0 1px, transparent 1px 3px),
+    linear-gradient(180deg, #323237 0%, #1F1F23 55%, #17171A 100%);
+  --l-bord-clair: #4E4E56;
+  --l-bord-sombre: #0B0B0D;
+  --l-rayon: 12px;
+  --l-titre: #F4E6C4;
+  --l-police-titre: 'Exo 2', sans-serif;
+  --lcd-fond: transparent;
+  --lcd-texte: #261A0E;
+  --lcd-police: 'Share Tech Mono', monospace;
+  --lcd-lueur: none;
+  --lcd-rayon: 8px;
+  --spectre-bas: #E8742A;
+  --spectre-milieu: #C83825;
+  --spectre-haut: #261A0E;
+  --b-fond: linear-gradient(180deg, #EAE6DC 0%, #C6C1B5 100%);
+  --b-texte: #22201E;
+  --b-rayon: 5px;
+  --b-bord: 1px solid #141416;
+  --b-principal: linear-gradient(180deg, #FF8E42 0%, #D9541A 100%);
+  --file-fond: #EFE2C2;
+  --file-texte: #261A0E;
+  --file-actif-fond: #D9541A;
+  --file-actif-texte: #FFFFFF;
   --basses: 0; --aigus: 0; --battement: 0; --avance: 0;
-  padding: 12px 14px 16px; box-shadow: inset 0 1px 0 #6A6A72, 0 12px 30px #00000088;
+  padding: 14px 14px 18px;
+  border: 1px solid #0C0C0E;
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,.22),
+    inset 0 -2px 4px rgba(0,0,0,.6),
+    0 14px 32px rgba(0,0,0,.55);
 }
-.lecteur[data-skin="k7"] .lecteur-titre { font-weight: 800; font-size: 15px; letter-spacing: .4em; justify-content: center; }
-.lecteur[data-skin="k7"] .voyant { background: #5A2A10; box-shadow: none; }
-.lecteur[data-skin="k7"].en-lecture .voyant { background: #FF8A3D; box-shadow: 0 0 calc(4px + 16px * var(--basses)) #FF8A3D; }
 
-/* la cassette : étiquette crème à bandes orange et rouge, fenêtre sombre en bas avec deux bobines */
+.lecteur[data-skin="k7"] .lecteur-titre {
+  font-weight: 800;
+  font-size: 15px;
+  letter-spacing: .38em;
+  justify-content: center;
+  text-shadow: 0 1px 2px rgba(0,0,0,.75);
+}
+
+.lecteur[data-skin="k7"] .voyant {
+  background: radial-gradient(circle at 35% 35%, #7A3B18, #3A1808);
+  box-shadow: inset 0 1px 2px rgba(0,0,0,.8), 0 0 0 2px #141416;
+}
+.lecteur[data-skin="k7"].en-lecture .voyant {
+  background: radial-gradient(circle at 35% 35%, #FFD09B, #FF6A1A);
+  box-shadow:
+    0 0 0 2px #141416,
+    0 0 calc(5px + 16px * var(--basses)) #FF7A2A;
+}
+
+/* Fenêtre cassette : reflet vitré, étiquette crème vintage, fenêtre fumée et graduations */
 .lecteur[data-skin="k7"] .lcd {
-  position: relative; padding: 10px 14px 88px; border: 3px solid #17171A; border-radius: 10px;
+  position: relative;
+  container-type: inline-size;
+  padding: 10px 14px 88px;
+  border: 3px solid #121215;
+  border-radius: 10px;
   background:
-    linear-gradient(180deg, #D9D2C0, #C9C0AA) center bottom 14px / 64% 58px no-repeat,
-    linear-gradient(180deg, #F1E3C3 0 46%, #E8742A 46% 51%, #D23B2A 51% 56%, #F1E3C3 56% 100%);
-  box-shadow: inset 0 0 0 6px #2B2B2E, 0 2px 0 #5A5A62;
-  --r1: calc(15px + 14px * (1 - var(--avance)));      /* rayon de la bande enroulée : gauche se vide, droite se remplit */
+    /* Reflet de vitre diagonal */
+    linear-gradient(125deg, rgba(255,255,255,.18) 0%, rgba(255,255,255,.04) 28%, transparent 28.5%),
+    /* Graduations centrales de la fenêtre K7 */
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='90' height='14' viewBox='0 0 90 14'%3E%3Cg stroke='%23E8DEC4' stroke-opacity='.55' stroke-width='1.2'%3E%3Cline x1='15' y1='2' x2='15' y2='12'/%3E%3Cline x1='27' y1='4' x2='27' y2='10'/%3E%3Cline x1='39' y1='2' x2='39' y2='12'/%3E%3Cline x1='51' y1='2' x2='51' y2='12'/%3E%3Cline x1='63' y1='4' x2='63' y2='10'/%3E%3Cline x1='75' y1='2' x2='75' y2='12'/%3E%3C/g%3E%3C/svg%3E") center bottom 35px / 90px 14px no-repeat,
+    /* Fenêtre fumée sombre derrière les bobines */
+    linear-gradient(180deg, #16110E 0%, #2B211A 50%, #1B1510 100%) center bottom 14px / 68% 58px no-repeat,
+    /* Étiquette papier crème + double bande orange/rouge */
+    linear-gradient(180deg,
+      #F6ECD2 0 46%,
+      #E8742A 46% 51%,
+      #C43624 51% 56%,
+      #EDE0BE 56% 100%);
+  box-shadow:
+    inset 0 0 0 6px #232327,
+    inset 0 8px 14px rgba(0,0,0,.28),
+    0 2px 0 rgba(255,255,255,.12);
+  --r1: calc(15px + 14px * (1 - var(--avance)));
   --r2: calc(15px + 14px * var(--avance));
 }
 .lecteur[data-skin="k7"] .lcd > * { position: relative; z-index: 1; }
-.lecteur[data-skin="k7"] .lcd::before, .lecteur[data-skin="k7"] .lcd::after {
-  content: ''; position: absolute; z-index: 0; width: 60px; height: 60px; bottom: 13px; border-radius: 50%;
-  animation: k7-tourne 2.4s linear infinite; animation-play-state: paused;
+.lecteur[data-skin="k7"] .lcd > .lcd-haut { position: static; }
+
+/* Bobines animées : moyeu métallique 6 dents + bande magnétique marron satinée */
+.lecteur[data-skin="k7"] .lcd::before,
+.lecteur[data-skin="k7"] .lcd::after {
+  content: '';
+  position: absolute;
+  z-index: 0;
+  width: 60px;
+  height: 60px;
+  bottom: 13px;
+  border-radius: 50%;
+  animation: k7-tourne 2.4s linear infinite;
+  animation-play-state: paused;
   --r: var(--r1);
   background:
-    radial-gradient(circle, #F1E3C3 0 4px, #1D1D20 4px 6px, transparent 6.5px),
-    radial-gradient(circle, transparent 0 13px, #3A2818 13px 14px, #5A4230 14px calc(var(--r) - 1px), #2A1C10 calc(var(--r) - 1px) var(--r), #D1C9B5 var(--r) 29px, transparent 30px),
-    conic-gradient(#ECECEF 0 18deg, transparent 18deg 120deg, #ECECEF 120deg 138deg, transparent 138deg 240deg, #ECECEF 240deg 258deg, transparent 258deg),
-    radial-gradient(circle, #9A9AA2 0 13px, #D1C9B5 13px 29px, transparent 30px);
+    /* Trou central */
+    radial-gradient(circle, #17120E 0 5.5px, #524E4A 5.5px 6.8px, transparent 7px),
+    /* Anneau moyeu + bande magnétique enroulée (transparent au-delà de --r) */
+    radial-gradient(circle,
+      transparent 0 10px,
+      #D8D3C8 10px 12.5px,
+      #19100A 12.5px 14px,
+      #422B1B 14px 17px,
+      #593C27 17px 19px,
+      #3B2617 19px calc(var(--r) - 2px),
+      #6C4B32 calc(var(--r) - 2px) calc(var(--r) - 1px),
+      #160E09 calc(var(--r) - 1px) var(--r),
+      transparent calc(var(--r) + 0.5px)),
+    /* 6 dents du moyeu (confinées dans 20x20px pour ne jamais déborder hors de --r) */
+    repeating-conic-gradient(#ECE8DE 0 18deg, #2A2624 18deg 60deg) center / 20px 20px no-repeat;
 }
 .lecteur[data-skin="k7"] .lcd::before { left: calc(34% - 30px); }
 .lecteur[data-skin="k7"] .lcd::after { left: calc(66% - 30px); --r: var(--r2); }
-.lecteur[data-skin="k7"].en-lecture .lcd::before, .lecteur[data-skin="k7"].en-lecture .lcd::after { animation-play-state: running; }
-/* lecture : la bande sort par le bas de la bobine de gauche et file vers la droite : les deux bobines tournent dans le sens inverse des aiguilles d une montre */
+.lecteur[data-skin="k7"].en-lecture .lcd::before,
+.lecteur[data-skin="k7"].en-lecture .lcd::after { animation-play-state: running; }
 @keyframes k7-tourne { to { transform: rotate(-360deg); } }
-.lecteur[data-skin="k7"] .lcd-temps { font: 800 34px 'Exo 2', sans-serif; letter-spacing: .05em; }
-.lecteur[data-skin="k7"] .lcd-infos { font-size: 12px; opacity: .75; }
-.lecteur[data-skin="k7"] .lcd-defile { font-size: 15px; }
-.lecteur[data-skin="k7"] .lcd-pochette:not([hidden]) { display: block; flex: none; width: 42px; height: 42px; border-radius: 3px; object-fit: cover; box-shadow: 0 1px 3px #00000066; }
-.lecteur[data-skin="k7"] .spectre { display: none; }
 
-/* VU-mètres à aiguille de part et d'autre des touches : BASSES à gauche, AIGUS à droite.
-   L'aiguille part de 0 (à gauche) et entre dans le rouge sur les passages forts. */
-.lecteur[data-skin="k7"] .commandes { gap: 4px; align-items: center; }
-.lecteur[data-skin="k7"] .commandes::before, .lecteur[data-skin="k7"] .commandes::after {
-  flex: none; width: 52px; height: 36px; border: 2px solid #111; border-radius: 6px 6px 2px 2px;
-  display: grid; place-items: end center; padding-bottom: 1px; font: 800 7px 'Exo 2', sans-serif; letter-spacing: .08em; color: #6B5A3A;
-  --n: 0;
-  background:
-    conic-gradient(from calc(-60deg + 120deg * var(--n)) at 50% 100%, #1A1A1A 0 1.4deg, transparent 1.4deg),
-    radial-gradient(circle at 50% 100%, #FFF5D8 0 52%, transparent 52% 68%, #FFF5D8 68%),
-    conic-gradient(from -60deg at 50% 100%, #8A7A5A 0 1deg, transparent 1deg 15deg, #8A7A5A 15deg 16deg, transparent 16deg 30deg,
-      #8A7A5A 30deg 31deg, transparent 31deg 45deg, #8A7A5A 45deg 46deg, transparent 46deg 60deg, #8A7A5A 60deg 61deg, transparent 61deg 84deg,
-      #C0392B 84deg 120deg, transparent 120deg),
-    radial-gradient(circle at 50% 100%, #FFF5D8 0 58%, #FFF5D8 100%);
-}
-.lecteur[data-skin="k7"] .commandes::before { content: 'BASSES'; --n: clamp(0, (var(--basses) - 0.55) / 0.45, 1); }
-.lecteur[data-skin="k7"] .commandes::after { content: 'AIGUS'; --n: clamp(0, (var(--aigus) - 0.2) / 0.5, 1); }
-.lecteur[data-skin="k7"] .commandes button { width: 40px; height: 40px; box-shadow: inset 0 1px 0 #FFFFFF, 0 3px 0 #4A4A50; }
-.lecteur[data-skin="k7"] .commandes .principal { transform: scale(calc(1 + var(--battement) * .12)); transition: transform .05s; }
-.lecteur[data-skin="k7"] .commandes .principal svg { fill: #FFFFFF; }
-.lecteur[data-skin="k7"] .commandes .bascule { width: 36px; font-size: 10px; }
-.lecteur[data-skin="k7"] .commandes .bascule[aria-pressed="true"] { background: linear-gradient(180deg, #FF8A3D, #D9561B); color: #FFFFFF; }
-.lecteur[data-skin="k7"] .progression, .lecteur[data-skin="k7"] .volume input, .lecteur[data-skin="k7"] .eq-bande input { accent-color: #E8742A; }
-.lecteur[data-skin="k7"] .volume { font: 800 11px 'Exo 2', sans-serif; letter-spacing: .2em; color: #F1E3C3; }
-.lecteur[data-skin="k7"] .egaliseur { background: #F1E3C3; color: #2A1E10; border: 3px solid #17171A; }
-.lecteur[data-skin="k7"] .eq-bouton[aria-pressed="true"] { background: #D9561B; color: #FFFFFF; }
-.lecteur[data-skin="k7"] .file { background: linear-gradient(180deg, #3C3C42, #26262A); border-radius: 8px; padding: 8px; }
-.lecteur[data-skin="k7"] .file ol { border: 3px solid #17171A; border-radius: 6px; font: 13px/1.35 'Share Tech Mono', monospace; }
-.lecteur[data-skin="k7"] .file-pochette { display: block; flex: none; width: 30px; height: 30px; border-radius: 3px; object-fit: cover; }
-.lecteur[data-skin="k7"] .file li button { align-items: center; gap: 8px; }
-.lecteur[data-skin="k7"] .file li button span:first-of-type { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.lecteur[data-skin="k7"] .file-actions button { border-radius: 4px; font: 800 10px 'Exo 2', sans-serif; letter-spacing: .1em; }
-
-/* la bande entre les deux bobines : un trait qui part du bas de la bobine de gauche et rejoint le bas de celle de droite ;
-   il penche selon ce qui reste enroulé de chaque côté (--r1, --r2) */
-.lecteur[data-skin="k7"] .lcd { container-type: inline-size; }
-.lecteur[data-skin="k7"] .lcd > .lcd-haut { position: static; }
+/* Bande tendue entre les deux bobines */
 .lecteur[data-skin="k7"] .lcd-haut::after {
-  content: ''; position: absolute; z-index: 0; height: 2px; background: #3A2818; border-radius: 1px;
+  content: '';
+  position: absolute;
+  z-index: 0;
+  height: 2px;
+  background: #4E3524;
+  border-radius: 1px;
   --dx: calc(0.32 * (100cqw + 28px));
-  left: 34%; bottom: calc(43px - var(--r1) - 1px); width: var(--dx);
+  left: 34%;
+  bottom: calc(43px - var(--r1) - 1px);
+  width: var(--dx);
   transform-origin: 0 50%;
   transform: rotate(calc(-1 * atan2(calc(var(--r1) - var(--r2)), var(--dx))));
 }
-@media (prefers-reduced-motion: reduce) { .lecteur[data-skin="k7"] .lcd::before, .lecteur[data-skin="k7"] .lcd::after { animation: none; } }
+
+.lecteur[data-skin="k7"] .lcd-temps { font: 800 34px 'Exo 2', sans-serif; letter-spacing: .04em; color: #2A1E10; }
+.lecteur[data-skin="k7"] .lcd-infos { font-size: 12px; opacity: .78; }
+.lecteur[data-skin="k7"] .lcd-defile { font-size: 15px; font-weight: 600; }
+.lecteur[data-skin="k7"] .lcd-pochette:not([hidden]) {
+  display: block; flex: none; width: 42px; height: 42px;
+  border-radius: 3px; object-fit: cover;
+  box-shadow: 0 2px 5px rgba(0,0,0,.45);
+}
+.lecteur[data-skin="k7"] .spectre { display: none; }
+
+/* VU-mètres rétroéclairés ambre */
+.lecteur[data-skin="k7"] .commandes { gap: 5px; align-items: center; }
+.lecteur[data-skin="k7"] .commandes::before,
+.lecteur[data-skin="k7"] .commandes::after {
+  flex: none;
+  width: 54px;
+  height: 38px;
+  border: 2px solid #0E0E10;
+  border-radius: 6px 6px 3px 3px;
+  display: grid;
+  place-items: end center;
+  padding-bottom: 2px;
+  font: 800 7px 'Exo 2', sans-serif;
+  letter-spacing: .08em;
+  color: #5C4724;
+  box-shadow: inset 0 2px 6px rgba(0,0,0,.45), 0 1px 0 rgba(255,255,255,.15);
+  --n: 0;
+  background:
+    /* Reflet vitré supérieur */
+    linear-gradient(180deg, rgba(255,255,255,.32) 0 32%, transparent 34%),
+    /* Pivot noir de l'aiguille */
+    radial-gradient(circle at 50% 100%, #1C1A18 0 4px, transparent 4.5px),
+    /* Aiguille */
+    conic-gradient(from calc(-60deg + 120deg * var(--n)) at 50% 100%, #1A1410 0 1.6deg, transparent 1.6deg),
+    /* Masque central pour les graduations */
+    radial-gradient(circle at 50% 100%, #FCE9B0 0 50%, transparent 50% 68%, transparent 68%),
+    /* Graduations + zone rouge */
+    conic-gradient(from -60deg at 50% 100%,
+      #78633B 0 1.2deg, transparent 1.2deg 15deg,
+      #78633B 15deg 16.2deg, transparent 16.2deg 30deg,
+      #78633B 30deg 31.2deg, transparent 31.2deg 45deg,
+      #78633B 45deg 46.2deg, transparent 46.2deg 60deg,
+      #78633B 60deg 61.2deg, transparent 61.2deg 84deg,
+      #C0392B 84deg 120deg, transparent 120deg),
+    /* Fond rétroéclairé ambre */
+    radial-gradient(circle at 50% 95%, #FFF5CC 0%, #F4D78B 65%, #D8B160 100%);
+}
+.lecteur[data-skin="k7"] .commandes::before { content: 'BASSES'; --n: clamp(0, (var(--basses) - 0.55) / 0.45, 1); }
+.lecteur[data-skin="k7"] .commandes::after  { content: 'AIGUS';  --n: clamp(0, (var(--aigus) - 0.2) / 0.5, 1); }
+
+/* Touches de transport 3D façon platine hi-fi */
+.lecteur[data-skin="k7"] .commandes button {
+  width: 40px;
+  height: 40px;
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,.85),
+    inset 0 -2px 2px rgba(0,0,0,.22),
+    0 3px 0 #141416,
+    0 5px 8px rgba(0,0,0,.45);
+  transition: transform .06s, box-shadow .06s;
+}
+.lecteur[data-skin="k7"] .commandes button:active {
+  transform: translateY(2px);
+  box-shadow: inset 0 2px 4px rgba(0,0,0,.35), 0 1px 0 #141416;
+}
+.lecteur[data-skin="k7"] .commandes .principal {
+  transform: scale(calc(1 + var(--battement) * .12));
+  box-shadow:
+    inset 0 1px 0 rgba(255,220,180,.75),
+    inset 0 -2px 3px rgba(120,30,0,.45),
+    0 3px 0 #141416,
+    0 5px 10px rgba(0,0,0,.5);
+}
+.lecteur[data-skin="k7"] .commandes .principal svg { fill: #2A1608; }
+.lecteur[data-skin="k7"] .commandes .bascule { width: 36px; font-size: 10px; }
+.lecteur[data-skin="k7"] .commandes .bascule[aria-pressed="true"] {
+  background: linear-gradient(180deg, #FF8E42, #D9541A);
+  color: #FFFFFF;
+}
+
+/* Faders vintage rainurés (progression + volume) */
+.lecteur[data-skin="k7"] :is(.progression, .volume input) {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+.lecteur[data-skin="k7"] :is(.progression, .volume input)::-webkit-slider-runnable-track {
+  height: 8px;
+  border-radius: 4px;
+  background: linear-gradient(180deg, #0D0D0F, #1E1E22);
+  border: 1px solid #09090B;
+  box-shadow: inset 0 2px 4px rgba(0,0,0,.9), 0 1px 0 rgba(255,255,255,.1);
+}
+.lecteur[data-skin="k7"] :is(.progression, .volume input)::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 24px;
+  height: 16px;
+  margin-top: -5px;
+  border-radius: 3px;
+  border: 1px solid #0C0C0E;
+  background:
+    repeating-linear-gradient(90deg, transparent 0 4px, #E8742A 4px 5.5px, transparent 5.5px 7px) center / 14px 9px no-repeat,
+    linear-gradient(180deg, #54545C 0%, #2C2C32 55%, #1E1E22 100%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 2px 5px rgba(0,0,0,.7);
+}
+.lecteur[data-skin="k7"] :is(.progression, .volume input)::-moz-range-track {
+  height: 8px;
+  border-radius: 4px;
+  background: linear-gradient(180deg, #0D0D0F, #1E1E22);
+  border: 1px solid #09090B;
+}
+.lecteur[data-skin="k7"] :is(.progression, .volume input)::-moz-range-thumb {
+  width: 24px;
+  height: 16px;
+  border-radius: 3px;
+  border: 1px solid #0C0C0E;
+  background:
+    repeating-linear-gradient(90deg, transparent 0 4px, #E8742A 4px 5.5px, transparent 5.5px 7px) center / 14px 9px no-repeat,
+    linear-gradient(180deg, #54545C 0%, #2C2C32 55%, #1E1E22 100%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 2px 5px rgba(0,0,0,.7);
+}
+.lecteur[data-skin="k7"] .volume { font: 800 11px 'Exo 2', sans-serif; letter-spacing: .2em; color: #F4E6C4; }
+
+/* Égaliseur & file d'attente façon papier inséré */
+.lecteur[data-skin="k7"] .egaliseur { background: #EFE2C2; color: #261A0E; border: 3px solid #121215; }
+.lecteur[data-skin="k7"] .eq-bouton[aria-pressed="true"] { background: #D9541A; color: #FFFFFF; }
+.lecteur[data-skin="k7"] .file {
+  background: linear-gradient(180deg, #2B2B30, #1D1D21);
+  border: 1px solid #101012;
+  border-radius: 8px;
+  padding: 8px;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.08);
+}
+.lecteur[data-skin="k7"] .file ol {
+  background: linear-gradient(180deg, #E5D5B0 0%, #F2E5C6 8%, #EFE2C2 92%, #DFCFA8 100%);
+  border: 3px solid #121215;
+  border-radius: 6px;
+  box-shadow: inset 0 3px 8px rgba(0,0,0,.25);
+  font: 13px/1.35 'Share Tech Mono', monospace;
+}
+.lecteur[data-skin="k7"] .file-pochette { display: block; flex: none; width: 30px; height: 30px; border-radius: 3px; object-fit: cover; box-shadow: 0 1px 2px rgba(0,0,0,.35); }
+.lecteur[data-skin="k7"] .file li button { align-items: center; gap: 8px; }
+.lecteur[data-skin="k7"] .file li button span:first-of-type { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lecteur[data-skin="k7"] .file-actions button {
+  border-radius: 4px;
+  font: 800 10px 'Exo 2', sans-serif;
+  letter-spacing: .1em;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.75), 0 2px 0 #141416;
+}
+
+.lecteur[data-skin="k7"] .eq-bande input { accent-color: #E8742A; }
+
+@media (prefers-reduced-motion: reduce) {
+  .lecteur[data-skin="k7"] .lcd::before,
+  .lecteur[data-skin="k7"] .lcd::after { animation: none; }
+}
