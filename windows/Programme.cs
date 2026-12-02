@@ -71,6 +71,7 @@ public class Appli : ApplicationContext
     readonly Config config = Config.Charger();
     Dictionary<string, bool> avant;
     bool enCours;
+    string dernier = "";
     readonly MiseAJour maj;
 
     public Appli()
@@ -81,6 +82,7 @@ public class Appli : ApplicationContext
         menu.Items.Add(etat);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Ripper le CD maintenant", null, (_, _) => { foreach (var l in CdAudio()) Lancer(l); });
+        menu.Items.Add("Voir le journal du dernier rip", null, (_, _) => { if (File.Exists(Rip.Journal)) System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("notepad.exe", $"\"{Rip.Journal}\"") { UseShellExecute = true }); });
         menu.Items.Add("Ouvrir le dossier des rips", null, (_, _) =>
         {
             if (Directory.Exists(config.SortieMusique))
@@ -142,7 +144,7 @@ public class Appli : ApplicationContext
             foreach (var (l, audio) in maintenant)
                 if (audio && !(avant.TryGetValue(l, out var a) && a)) Lancer(l);
         avant = maintenant;
-        if (!enCours) Etat(maintenant.Values.Any(v => v) ? "CD audio prêt" : "Prêt — en attente d'un CD audio");
+        if (!enCours) Etat((maintenant.Values.Any(v => v) ? "CD audio prêt" : "Prêt — en attente d'un CD audio") + (dernier != "" ? " | dernier rip : " + dernier : ""));
     }
 
     void Etat(string t)
@@ -170,16 +172,21 @@ public class Appli : ApplicationContext
         };
         try
         {
+            Rip.NouveauJournal();
+            Rip.Noter($"rip du lecteur {lettre} vers {config.SortieMusique}");
             var r = await Task.Run(() => Rip.Ripper(config, lettre, suivi, null));
             titre = r.Titre;
+            Rip.Noter($"résultat : {(r.Ok ? "ok" : "ERREUR")} — {r.Message}");
+            dernier = r.Ok ? "✅ " + r.Titre : "⚠️ erreur : " + r.Message;
             Bulle(r.Ok ? "✅ Rip terminé" : "⚠️ Rip en erreur", $"{r.Titre} : {r.Message}");
             if (r.Depose && config.Ejecter) Ejecter(lettre);
         }
-        catch (Exception e) { Bulle("⚠️ Rip impossible", e.Message); }
+        catch (Exception e) { Rip.Noter("exception : " + e); dernier = "⚠️ " + e.Message; Bulle("⚠️ Rip impossible", e.Message); }
         finally
         {
             enCours = false;
-            Etat("Dernier rip : " + titre);
+            Rip.PublierJournal(config);
+            Etat("Dernier rip : " + dernier);
         }
     }
 

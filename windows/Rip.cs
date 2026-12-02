@@ -19,6 +19,25 @@ public static class Rip
 
     static string Local => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SonoWalk Rip");
 
+    /// <summary>Journal du dernier rip (commandes, sortie complète de cyanrip, résultat) : %LOCALAPPDATA%\SonoWalk Rip\journal.txt</summary>
+    public static string Journal => Path.Combine(Local, "journal.txt");
+
+    public static void Noter(string texte)
+    {
+        try { Directory.CreateDirectory(Local); File.AppendAllText(Journal, $"[{DateTime.Now:dd/MM HH:mm:ss}] {texte}{Environment.NewLine}"); } catch { }
+    }
+
+    public static void NouveauJournal()
+    {
+        try { Directory.CreateDirectory(Local); File.WriteAllText(Journal, $"SonoWalk Rip {System.Reflection.Assembly.GetEntryAssembly()?.GetName().Version}{Environment.NewLine}"); } catch { }
+    }
+
+    /// <summary>Copie du journal à côté des rips (sur le NAS) : lisible depuis le serveur pour le dépannage.</summary>
+    public static void PublierJournal(Config config)
+    {
+        try { if (Directory.Exists(config.SortieMusique)) File.Copy(Journal, Path.Combine(config.SortieMusique, "_journal SonoWalk Rip.txt"), true); } catch { }
+    }
+
     /// <summary>cyanrip.exe, sorti de l'appli à la première utilisation.</summary>
     public static string Outil()
     {
@@ -51,6 +70,7 @@ public static class Rip
         var tout = new StringBuilder();
         int pistes = 0;
         using var p = new Process { StartInfo = psi };
+        Noter($"> cyanrip {string.Join(' ', psi.ArgumentList)}   (dossier : {dossier})");
         p.Start();
         demarre?.Invoke(p);
         async Task Lire(StreamReader r)
@@ -80,6 +100,7 @@ public static class Rip
         }
         await Task.WhenAll(Lire(p.StandardOutput), Lire(p.StandardError));
         await p.WaitForExitAsync();
+        Noter($"code de sortie {p.ExitCode}{Environment.NewLine}{tout}");
         return (p.ExitCode, tout.ToString());
     }
 
