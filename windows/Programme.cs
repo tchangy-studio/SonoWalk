@@ -101,8 +101,7 @@ public class Appli : ApplicationContext
     {
         try
         {
-            var d = new DriveInfo(lettre);
-            return d.IsReady && Directory.EnumerateFiles(d.RootDirectory.FullName, "*.cda").Any();
+            return CdAudio.EstMusique(new DriveInfo(lettre));   // y compris les CD « enrichis » (CD-Extra)
         }
         catch { return false; }
     }

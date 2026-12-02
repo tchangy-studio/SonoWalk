@@ -149,7 +149,7 @@ public static class Rip
         var ex = Exacts.Match(sortie);
         var verif = ex.Success ? $", {ex.Groups[1].Value}/{ex.Groups[2].Value} vérifiés AccurateRip" : "";
         var msg = code == 0
-            ? $"{nb} titres en FLAC{verif}. SonoWalk le verra d'ici 15 min (dans « _À trier »)."
+            ? $"{nb} titres en FLAC{verif}. SonoWalk le range tout seul (et remplace l'ancienne version s'il y en a une)."
             : $"{nb} titres en FLAC, mais avec des erreurs de lecture (CD rayé ?){verif}. Vérifie l'album dans SonoWalk.";
         return new(code == 0, true, titre, msg);
     }
@@ -159,6 +159,7 @@ public static class Rip
         Directory.CreateDirectory(cible);
         foreach (var f in Directory.GetFiles(source))
         {
+            if (f.EndsWith(".bin", StringComparison.OrdinalIgnoreCase)) continue;   // partie données d'un CD enrichi
             var d = Path.Combine(cible, Path.GetFileName(f));
             File.Copy(f, d + ".partiel", true);
             File.Move(d + ".partiel", d, true);
