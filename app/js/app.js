@@ -1095,7 +1095,8 @@ function lireFile(titres, index) {
   afficher('lecteur');
 }
 // File en cours gardée d'avance sur l'appareil (03/12) : si le serveur ou le wifi coupe, la musique continue.
-// Une seule « File en cours » dans Hors ligne : une nouvelle file prend sa place. En données mobiles : les 2 titres suivants.
+// Une seule « File en cours » dans Hors ligne : une nouvelle file prend sa place. En données mobiles : les 2 titres suivants,
+// en gardant ceux déjà téléchargés de la même file.
 // (L'appli Android fait la même chose dans son propre cache.)
 // Appelé à chaque titre lancé (nouvelle file, file reprise après un rechargement, titre ajouté, titre suivant) :
 // seuls les titres qui manquent sont téléchargés ; ceux qui ne sont plus dans la file laissent la place.
@@ -1110,7 +1111,14 @@ function garderFileEnCours(titres, index) {
     const mobile = !!c && (c.saveData || c.type === 'cellular' || /^(slow-)?[23]g$/.test(c.effectiveType || ''));
     const debut = Math.max(0, morceaux.indexOf(titres[index]));
     const ordre = morceaux.slice(debut).concat(morceaux.slice(0, debut));
-    const choix = mobile ? ordre.slice(0, 3) : ordre.slice(0, 200);
+    // données mobiles : les 2 suivants en plus de ceux déjà gardés de cette file (elle grossit au fil de l'écoute,
+    // jusqu'à la place du profil) ; une nouvelle file, elle, remplace l'ancienne
+    let choix = ordre.slice(0, 200);
+    if (mobile) {
+      const deja = await hl.idsGardes().catch(() => new Set());
+      const suivants = new Set(ordre.slice(0, 3).map((t) => t.id));
+      choix = morceaux.filter((t) => suivants.has(t.id) || deja.has(t.id));
+    }
     const cle = choix.map((t) => t.id).join('|');
     if (cle === fileGardee) return;
     fileGardee = cle;
