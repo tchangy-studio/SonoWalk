@@ -31,7 +31,9 @@ val boutiqueCle = rootProject.file("boutique.properties")
 val cleBoutique: String = Properties().apply { if (boutiqueCle.exists()) boutiqueCle.inputStream().use { load(it) } }.getProperty("cle", "")
 val boutiqueChiffree = layout.buildDirectory.dir("boutique-chiffree")
 val chiffrerBoutique by tasks.registering {
-    inputs.dir(boutiqueSources).optional(true)
+    if (boutiqueSources.isDirectory) inputs.dir(boutiqueSources)
+    inputs.property("sources", boutiqueSources.path)
+    inputs.property("cle", cleBoutique.hashCode())
     outputs.dir(boutiqueChiffree)
     doLast {
         val sortie = boutiqueChiffree.get().asFile
