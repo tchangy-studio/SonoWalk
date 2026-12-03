@@ -49,6 +49,14 @@ import kotlinx.coroutines.launch
  */
 @UnstableApi
 class ServiceLecture : MediaLibraryService() {
+    companion object {
+        /** Android Auto, l'Assistant, les montres et casques Google, et les commandes du système (Bluetooth, touches média). */
+        private val CONTROLEURS_ADMIS = setOf(
+            "com.google.android.projection.gearhead", "com.google.android.carassistant",
+            "com.google.android.googlequicksearchbox", "com.google.android.wearable.app",
+            "com.google.android.apps.wearables.maestro.companion", "com.android.systemui", "com.android.bluetooth",
+            "android.media.session.MediaController")
+    }
     private lateinit var lecteur: ExoPlayer
     private lateinit var session: MediaLibrarySession
     private lateinit var biblio: Bibliotheque
@@ -209,6 +217,12 @@ class ServiceLecture : MediaLibraryService() {
     private fun dePage(items: List<MediaItem>) = items.isNotEmpty() && items.all { it.requestMetadata.mediaUri != null }
 
     private inner class Rappels : MediaLibrarySession.Callback {
+        // audit sécurité du 03/12 : sans ce filtre, n'importe quelle appli du téléphone pouvait parcourir la bibliothèque
+        // (et lire les adresses du serveur) ou faire jouer n'importe quoi
+        override fun onConnect(s: MediaSession, c: MediaSession.ControllerInfo): MediaSession.ConnectionResult =
+            if (c.packageName == packageName || c.isTrusted || c.packageName in CONTROLEURS_ADMIS) super.onConnect(s, c)
+            else MediaSession.ConnectionResult.reject()
+
         override fun onGetLibraryRoot(s: MediaLibrarySession, b: MediaSession.ControllerInfo, p: LibraryParams?): ListenableFuture<LibraryResult<MediaItem>> =
             com.google.common.util.concurrent.Futures.immediateFuture(LibraryResult.ofItem(biblio.dossier(Bibliotheque.RACINE, "SonoWalk"), p))
 

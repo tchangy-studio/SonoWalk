@@ -345,7 +345,7 @@ function afficherSkins() {
     const b = document.createElement('button');
     b.className = 'carte-skin';
     b.setAttribute('aria-pressed', String(s.id === (etat.profil.skin || 'retro-99')));
-    b.innerHTML = `${s.apercu ? `<img src="skins/${s.id}/${s.apercu}" alt="">` : ''}<b></b><small></small>`;
+    b.innerHTML = `${s.apercu ? `<img src="skins/${echapper(s.id)}/${echapper(encodeURI(s.apercu))}" alt="">` : ''}<b></b><small></small>`;
     b.querySelector('b').textContent = s.nom;
     b.querySelector('small').textContent = `${s.description}${s.base ? ' · importé' : ''}`;
     if (s.id === (etat.profil.skin || 'retro-99')) b.insertAdjacentHTML('beforeend', '<span class="badge-actif">Actif</span>');

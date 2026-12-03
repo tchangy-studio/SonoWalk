@@ -202,8 +202,26 @@ class Relais(private val context: Context, private val locale: Locale, private v
                 && !k.equals("Accept-Encoding", true) && !k.equals("Content-Length", true)) c.setRequestProperty(k, v)
         }
         val ck = enteteCookies()
-        if (ck.isNotEmpty()) c.setRequestProperty("Cookie", ck)
+        if (ck.isNotEmpty() && memeServeur(url)) {
+            c.setRequestProperty("Cookie", ck)
+            c.instanceFollowRedirects = false      // un renvoi ailleurs emporterait les cookies
+        }
         return c
+    }
+
+    /** L'adresse vise-t-elle bien le serveur SonoWalk choisi (même protocole, hôte et port) ? (audit du 03/12) */
+    private fun memeServeur(url: String): Boolean = runCatching {
+        val a = URL(url); val b = URL(serveur)
+        a.protocol == b.protocol && a.host.equals(b.host, true) && (if (a.port < 0) a.defaultPort else a.port) == (if (b.port < 0) b.defaultPort else b.port)
+    }.getOrDefault(false)
+
+    private fun adresseLocale(h: String): Boolean {
+        val n = h.lowercase()
+        if (!n.contains('.') || n.endsWith(".local") || n.endsWith(".home") || n.endsWith(".lan") || n.endsWith(".internal")) return true
+        val p = n.split('.').map { it.toIntOrNull() ?: return false }
+        if (p.size != 4) return false
+        return p[0] == 10 || p[0] == 127 || (p[0] == 192 && p[1] == 168) || (p[0] == 172 && p[1] in 16..31) ||
+            (p[0] == 100 && p[1] in 64..127) || (p[0] == 169 && p[1] == 254)
     }
 
     /** POST, PUT, DELETE de la page (le contenu arrive en base64). */
@@ -214,6 +232,9 @@ class Relais(private val context: Context, private val locale: Locale, private v
                 .put("corps", android.util.Base64.encodeToString(radios.favori(j.optString("id"), j.optBoolean("garde")).toByteArray(), android.util.Base64.NO_WRAP)).toString()
         }
         if (serveur.isBlank()) return JSONObject().put("erreur", "aucun serveur").toString()
+        val chemin = a.optString("chemin")
+        if (!chemin.startsWith("/") || chemin.startsWith("//") || !memeServeur(serveur + chemin))
+            return JSONObject().put("erreur", "adresse refusée").toString()
         return try {
             val e = a.optJSONObject("entetes")
             val entetes = e?.keys()?.asSequence()?.associateWith { e.getString(it) } ?: emptyMap()
@@ -269,7 +290,10 @@ class Relais(private val context: Context, private val locale: Locale, private v
                 c.disconnect()
                 if (ok) {
                     changerServeur(base)
-                    return JSONObject().put("ok", true).put("adresse", base).toString()
+                    val o = JSONObject().put("ok", true).put("adresse", base)
+                    if (base.startsWith("http://") && !adresseLocale(Uri.parse(base).host.orEmpty()))
+                        o.put("avertissement", "Attention : ce serveur est joint sans chiffrement (http) hors de la maison. Préfère une adresse en https://.")
+                    return o.toString()
                 }
                 derniere = "Un serveur répond, mais ce n’est pas SonoWalk."
             } catch (e: javax.net.ssl.SSLException) {

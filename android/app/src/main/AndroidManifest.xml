@@ -30,6 +30,9 @@
             </intent-filter>
         </activity>
 
+        <!-- Pochettes du serveur sans le jeton Subsonic dans l'adresse (Android Auto, notification, écran verrouillé) -->
+        <provider android:name=".FournisseurPochettes" android:authorities="studio.tchangy.sonowalk.pochettes" android:exported="true" />
+
         <service android:name=".ServiceLecture" android:exported="true" android:foregroundServiceType="mediaPlayback">
             <intent-filter>
                 <action android:name="androidx.media3.session.MediaLibraryService" />

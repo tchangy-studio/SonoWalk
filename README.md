@@ -65,6 +65,20 @@ docker compose up -d
 Les profils, leurs codes, leur thème et leur skin sont gardés sur le serveur (`sonowalk-api`) :
 ajoutés une fois, ils sont là sur tous les appareils.
 
+## Sécurité et vie privée
+
+SonoWalk est fait pour le réseau de la maison.
+- **Rien n'est envoyé à Tchangy Studio** : pas de compte, pas de statistiques, pas de traceur.
+- **Ce que le serveur demande à Internet** : les pochettes et photos d'artistes manquantes (Deezer, iTunes, MusicBrainz,
+  Cover Art Archive, avec le nom de l'artiste et de l'album), la liste des radios (Radio Browser) et, pour la version web,
+  les polices de caractères (Google Fonts).
+- **Réservé au réseau de la maison**, même si le serveur est publié sur Internet : la première installation et l'appli
+  de la télé (`/api/recepteur/`). La session de la télé n'ouvre que ces routes-là.
+- **Publier le serveur sur Internet** (pour l'écouter dehors) : seulement en **https**, derrière un reverse proxy
+  (Caddy, Nginx Proxy Manager, Tailscale…). Sans ça, la liste des profils (les prénoms, enfants compris) est visible
+  de tous, et les codes passent en clair. Ne publie jamais le port de Navidrome (4533).
+- Fais l'installation (premier adulte et son code) **avant** de publier le serveur.
+
 ## Analyse de la qualité
 
 ```sh

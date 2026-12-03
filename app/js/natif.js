@@ -429,7 +429,7 @@ export async function afficherBoutique(grille, { appliquer, toast }) {
   g.replaceChildren(...produits.map((p) => {
     const b = document.createElement('button');
     b.className = 'carte-skin carte-boutique' + (p.possede ? ' possede' : '');
-    b.innerHTML = `${p.apercu ? `<img src="boutique/${encodeURIComponent(p.id)}/${p.apercu}" alt="">` : ''}<b></b><small></small>
+    b.innerHTML = `${p.apercu ? `<img src="boutique/${encodeURIComponent(p.id)}/${echap(encodeURI(p.apercu))}" alt="">` : ''}<b></b><small></small>
       <span class="prix">${p.possede ? 'Installé' : echap(p.prix || '—')}</span>${p.nouveau && !p.possede ? '<span class="badge-nouveau">Nouveau</span>' : ''}`;
     b.querySelector('b').textContent = p.nom;
     b.querySelector('small').textContent = p.description || '';

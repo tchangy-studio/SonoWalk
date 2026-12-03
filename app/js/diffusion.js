@@ -136,7 +136,7 @@ export function initDiffusion({ etat, audio, toast, apresChangement }) {
     $('[data-fermer]', zone).onclick = () => d.close();
     $('[data-rechercher]', zone).onclick = () => { d.close(); ouvrir(true); };
     const r = await api(`/api/diffusion/appareils${forcer ? '?forcer=true' : ''}`);
-    if (!r.ok) { $('[data-ha]', zone).innerHTML = `<p class="erreur">${r.data.detail || 'Serveur injoignable.'}</p>`; $('[data-autour]', zone).replaceChildren(); return; }
+    if (!r.ok) { const pe = document.createElement('p'); pe.className = 'erreur'; pe.textContent = r.data.detail || 'Serveur injoignable.'; $('[data-ha]', zone).replaceChildren(pe); $('[data-autour]', zone).replaceChildren(); return; }
     const ha = $('[data-ha]', zone), aut = $('[data-autour]', zone);
     if (!r.data.ha_configure) ha.innerHTML = '<p class="discret">Pas encore relié : un adulte peut le faire dans Gérer → Diffusion.</p>';
     else if (r.data.erreur_ha) { ha.replaceChildren(el('<p class="erreur"></p>')); $('p', ha).textContent = r.data.erreur_ha; }

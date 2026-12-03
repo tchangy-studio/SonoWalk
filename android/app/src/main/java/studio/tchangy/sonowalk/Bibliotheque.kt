@@ -24,7 +24,7 @@ class Bibliotheque(private val context: Context) {
     fun uriPochette(cle: String?): Uri? = when {
         cle == null -> null
         cle.startsWith("tel:") -> Uri.parse("content://media/external/audio/albumart/${cle.removePrefix("tel:")}")
-        cle.startsWith("srv:") && reglages.serveurConfigure -> Uri.parse(serveur.pochette(cle.removePrefix("srv:"), 300))
+        cle.startsWith("srv:") && reglages.serveurConfigure -> FournisseurPochettes.uri(cle.removePrefix("srv:"))   // jamais l'adresse avec le jeton
         else -> null
     }
 

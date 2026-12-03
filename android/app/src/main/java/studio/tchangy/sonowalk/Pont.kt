@@ -35,7 +35,11 @@ class Pont(private val a: MainActivity) {
                     "boutique" -> a.achats.boutique()
                     "acheter" -> a.achats.acheter(a, j.optString("id"))
                     "chercherServeurs" -> a.relais.chercher()
-                    "essayerServeur" -> withContext(Dispatchers.IO) { a.relais.essayer(j.optString("adresse")) }
+                    "essayerServeur" -> withContext(Dispatchers.IO) { a.relais.essayer(j.optString("adresse")) }.also { r ->
+                        runCatching { JSONObject(r).optString("avertissement") }.getOrNull()?.takeIf { it.isNotBlank() }?.let { m ->
+                            a.principal.post { android.widget.Toast.makeText(a, m, android.widget.Toast.LENGTH_LONG).show() }
+                        }
+                    }
                     else -> JSONObject().put("erreur", "inconnu").toString()
                 }
             }.getOrElse { JSONObject().put("erreur", it.message ?: "erreur").toString() }
@@ -107,7 +111,10 @@ class Pont(private val a: MainActivity) {
     }
 
     private fun element(o: JSONObject, cle: String): MediaItem {
-        val pochette = o.optString("pochette").takeIf { it.isNotBlank() }?.let { a.relais.reel(it) }
+        // l'adresse de pochette de la page porte le jeton Subsonic : on ne la donne pas aux autres applis (audit du 03/12)
+        val pochette = o.optString("pochette").takeIf { it.isNotBlank() }?.let { p ->
+            FournisseurPochettes.depuisPage(p) ?: a.relais.reel(p).takeIf { u -> u.getQueryParameter("t") == null && u.getQueryParameter("p") == null }
+        }
         val extras = Bundle().apply {
             putString("cle", cle); putString("js", o.optString("js")); putString("uri", o.optString("uri"))
             putString("pochette", o.optString("cle").ifBlank { null })

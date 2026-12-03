@@ -3,6 +3,7 @@
 Les profils, codes et préférences sont gardés ici, pas dans le navigateur : un profil ajouté une fois
 se retrouve sur tous les appareils. Chaque profil a son compte Navidrome, créé automatiquement.
 """
+import ipaddress
 import json
 import secrets
 import pathlib
@@ -32,6 +33,36 @@ app = FastAPI(title="SonoWalk", docs_url=None, redoc_url=None, openapi_url=None)
 COOKIE, COOKIE_GERER = "sw_session", "sw_gerer"
 _verrou_comptes = threading.Lock()
 _recherches_photos = threading.BoundedSemaphore(6)
+_CGNAT = ipaddress.ip_network("100.64.0.0/10")      # Tailscale et consorts
+
+
+def _ip_locale(ip: str) -> bool:
+    try:
+        a = ipaddress.ip_address(ip.strip())
+    except ValueError:
+        return False
+    a = getattr(a, "ipv4_mapped", None) or a
+    return a.is_private or a.is_loopback or a.is_link_local or (a.version == 4 and a in _CGNAT)
+
+
+def _client_local(request: Request) -> bool:
+    """Requête venue du réseau de la maison ? L'appelant direct doit être local ; derrière nginx (local), on regarde aussi
+    la dernière adresse ajoutée à X-Forwarded-For (celle que nginx a vue, pas une valeur posée par le client)."""
+    pair = request.client.host if request.client else ""
+    if not _ip_locale(pair):
+        return False
+    chaine = [x for x in request.headers.get("x-forwarded-for", "").split(",") if x.strip()]
+    return not chaine or _ip_locale(chaine[-1])
+
+
+@app.middleware("http")
+async def _reseau_local_seulement(request: Request, suite):
+    # audit sécurité du 03/12 : l'appli de la télé et l'installation d'un serveur neuf ne s'utilisent que depuis la maison,
+    # même si le serveur est publié sur Internet
+    chemin = request.url.path
+    if (chemin.startswith("/api/recepteur/") or chemin == "/api/installation") and not _client_local(request):
+        return JSONResponse({"detail": "Réservé au réseau de la maison."}, status_code=403)
+    return await suite(request)
 
 
 @app.on_event("startup")
@@ -199,11 +230,24 @@ _TYPES_SKIN = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
                ".json": "application/json", ".bmp": "image/bmp", ".txt": "text/plain", ".cur": "application/octet-stream"}
 
 
+def _css_decode(css: str) -> str:
+    """Le CSS tel que le navigateur le lira : échappements (\\68ttps, \\@import…) décodés, pour que le contrôle ne soit pas contourné."""
+    def hexa(m):
+        n = int(m.group(1), 16)
+        return chr(n) if 0 < n <= 0x10FFFF else "\ufffd"
+    css = re.sub(r"\\([0-9a-fA-F]{1,6})[ \t\r\n\f]?", hexa, css)
+    return re.sub(r"\\(.)", r"\1", css, flags=re.S)
+
+
 def _css_skin_sur(css: str, sid: str, ancien: str) -> str:
     css = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
-    if re.search(r"@import|expression\s*\(|javascript:|behavior\s*:", css, re.I):
+    lu = _css_decode(css)      # images intégrées (data:image/…, SVG compris) : autorisées, on ne contrôle pas leur contenu
+    lu = re.sub(r"url\(\s*\"\s*data:image/[^\"]*\"\s*\)", "url(data:image)", lu, flags=re.I)
+    lu = re.sub(r"url\(\s*'\s*data:image/[^']*'\s*\)", "url(data:image)", lu, flags=re.I)
+    lu = re.sub(r"url\(\s*data:image/[^)]*\)", "url(data:image)", lu, flags=re.I)
+    if re.search(r"@import|expression\s*\(|javascript:|behavior\s*:|-moz-binding", lu, re.I):
         raise ValueError("Le CSS du skin contient @import ou du script : refusé.")
-    if re.search(r"url\(\s*['\"]?\s*(https?:|//|data:text)", css, re.I):
+    if re.search(r"https?:|(^|[\s(\'\",])//|data:(?!image)", lu, re.I):
         raise ValueError("Le CSS du skin va chercher des fichiers ailleurs : tout doit être dans le .zip.")
     if ancien:
         css = css.replace(f'data-skin="{ancien}"', f'data-skin="{sid}"').replace(f"data-skin='{ancien}'", f'data-skin="{sid}"')
@@ -274,6 +318,8 @@ async def skins_importer(request: Request, p: dict = Depends(joueur)):
             continue
         rel = n[len(racine):]
         if ".." in rel or rel.startswith("/") or _Path(rel).suffix.lower() not in _TYPES_SKIN:
+            continue
+        if not re.fullmatch(r"[\w .()/-]{1,120}", rel):     # pas de guillemets ni de balises dans un nom de fichier
             continue
         fichiers[rel] = z.read(n)
     css_nom = str(info.get("css") or "skin.css")
@@ -760,13 +806,13 @@ _sessions_tele: dict[str, str] = {}
 
 def _profil_tele(p: dict) -> dict:
     s = _sessions_tele.get(p["id"])
-    if not s or not pf.session(s):
+    if not s or not pf.session(s, gerer=pf.TELE):
         s = _sessions_tele[p["id"]] = pf.session_tele(p["id"])
     return {"id": p["id"], "nom": p["nom"], "couleur": p.get("couleur") or "", "s": s}
 
 
 def _tele(s: str) -> dict:
-    p = pf.session(s)
+    p = pf.session(s, gerer=pf.TELE)
     if not p:
         raise HTTPException(401, "Choisis d'abord ton profil.")
     return p

@@ -30,6 +30,8 @@ _EMOJIS_AVATAR = ("🦊 🐱 🐻 🐼 🐨 🐶 🐰 🦁 🐯 🐸 🐵 🦄 �
 AVATARS = {"e:" + e for e in _EMOJIS_AVATAR} | {f"d:{i}" for i in range(8)} | {f"p:{i}" for i in range(12)} \
     | {f"i:{f}-{n:02d}" for f in ("perso", "animal", "musique") for n in range(1, 13)}   # i: avatars illustrés (app/avatars)
 DUREE_GERER = 20 * 60
+# genre de session (colonne `gerer`) : 0 = profil, 1 = Gérer, 2 = appli de la télé (routes /api/recepteur/ seulement)
+TELE = 2
 _ph = PasswordHasher()
 _verrou = threading.Lock()
 
@@ -164,14 +166,14 @@ def _verifier_hash(h: str | None, valeur: str) -> bool:
 
 
 # ---------------------------------------------------------------- sessions
-def _nouvelle_session(c, pid: str, gerer: bool) -> str:
+def _nouvelle_session(c, pid: str, gerer: bool | int) -> str:
     jeton = secrets.token_urlsafe(32)
     c.execute("INSERT INTO sessions (jeton, profil_id, gerer, expire) VALUES (?,?,?,?)",
-              (jeton, pid, int(gerer), int(time.time()) + (DUREE_GERER if gerer else DUREE_SESSION)))
+              (jeton, pid, int(gerer), int(time.time()) + (DUREE_GERER if int(gerer) == 1 else DUREE_SESSION)))
     return jeton
 
 
-def session(jeton: str | None, gerer: bool = False) -> dict | None:
+def session(jeton: str | None, gerer: bool | int = False) -> dict | None:
     if not jeton:
         return None
     with _cx() as c:
@@ -181,16 +183,17 @@ def session(jeton: str | None, gerer: bool = False) -> dict | None:
         p = _profil(c, s["profil_id"])
         if not p or not p["actif"]:
             return None
-        if gerer:   # la session Gérer se prolonge tant qu'on s'en sert
+        if int(gerer) == 1:   # la session Gérer se prolonge tant qu'on s'en sert
             c.execute("UPDATE sessions SET expire=? WHERE jeton=?", (int(time.time()) + DUREE_GERER, jeton))
         return _publique(p)
 
 
 def session_tele(pid: str) -> str:
     """Session de profil pour l'appli de la télé (Freebox Player) : ouverte par le serveur quand ce profil diffuse vers
-    elle, ou après le code saisi à la télécommande. Même durée qu'une session du téléphone."""
+    elle, ou après le code saisi à la télécommande. Même durée qu'une session du téléphone, mais elle n'ouvre que les
+    routes de la télé (/api/recepteur/) : ce n'est pas une session de profil complète (audit sécurité du 03/12)."""
     with _verrou, _cx() as c:
-        return _nouvelle_session(c, pid, gerer=False)
+        return _nouvelle_session(c, pid, gerer=TELE)
 
 
 def fermer_session(jeton: str | None) -> None:

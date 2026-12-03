@@ -31,4 +31,4 @@ Ces données ne sont pas incluses dans la sauvegarde Google de l'appareil.
 SonoWalk ne collecte aucune donnée, y compris pour les enfants. Les profils enfants n'existent que sur le serveur de la famille.
 
 ## Contact
-Tchangy Studio — [adresse de contact à compléter par Jérémy]
+Tchangy Studio — tchangystudio@gmail.com
