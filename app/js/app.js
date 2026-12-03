@@ -1093,6 +1093,28 @@ function lireFile(titres, index) {
   }
   lireIndex(index);
   afficher('lecteur');
+  garderFileEnCours(titres, index);
+}
+// File en cours gardée d'avance sur l'appareil (03/12) : si le serveur ou le wifi coupe, la musique continue.
+// Une seule « File en cours » dans Hors ligne : une nouvelle file prend sa place. En données mobiles : les 2 titres suivants.
+// (L'appli Android fait la même chose dans son propre cache.)
+let minuterieFileGardee = 0;
+function garderFileEnCours(titres, index) {
+  if (NATIF || etat.horsLigne || !etat.profil || etat.profil.local) return;
+  const morceaux = titres.filter((t) => t && !t.radio && t.id);
+  if (!morceaux.length) return;
+  clearTimeout(minuterieFileGardee);
+  minuterieFileGardee = setTimeout(async () => {          // la musique d'abord, les téléchargements ensuite
+    const c = navigator.connection;
+    const mobile = !!c && (c.saveData || c.type === 'cellular' || /^(slow-)?[23]g$/.test(c.effectiveType || ''));
+    const debut = Math.max(0, morceaux.indexOf(titres[index]));
+    const ordre = morceaux.slice(debut).concat(morceaux.slice(0, debut));
+    const choix = mobile ? ordre.slice(0, 3) : ordre.slice(0, 200);
+    try {
+      await hl.oublier('file-en-cours').catch(() => {});
+      await hl.garder({ type: 'file', id: 'file-en-cours', nom: 'File en cours', artiste: `gardée automatiquement · ${choix.length} titres`, titres: choix });
+    } catch { /* hors ligne non autorisé pour ce profil, ou place maximale atteinte */ }
+  }, 4000);
 }
 // titres tels que l'appli Android les attend (adresse du son, pochette, et le titre complet pour le retrouver)
 async function fileNative() {
