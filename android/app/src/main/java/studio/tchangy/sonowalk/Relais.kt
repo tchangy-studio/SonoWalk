@@ -104,7 +104,7 @@ class Relais(private val context: Context, private val locale: Locale, private v
             // skin de la boutique : seulement s'il a été acheté
             chemin.startsWith("/skins/") && achats?.estEnVente(chemin.split('/')[2]) == true -> {
                 val id = chemin.split('/')[2]
-                if (id in achats.possedes) actif("/boutique/" + chemin.removePrefix("/skins/")) ?: texte(404, "") else texte(404, "")
+                if (id in achats.possedes) skinAchete(id, chemin.removePrefix("/skins/$id/")) ?: texte(404, "") else texte(404, "")
             }
             chemin.startsWith("/boutique/") -> if (chemin == "/boutique/catalogue.json" || chemin.substringAfterLast('/').startsWith("apercu")) actif(chemin) ?: texte(404, "") else texte(404, "")
             chemin.startsWith("/skins/") -> actif(chemin, silencieux = true) ?: if (serveur.isNotBlank()) serveurGet(r, complet) else texte(404, "")
@@ -138,6 +138,59 @@ class Relais(private val context: Context, private val locale: Locale, private v
 
     /** Profil « Ce téléphone » ouvert : les radios et leurs favoris restent sur le téléphone. */
     @Volatile var sansServeur = false
+
+    /** Fichier d'un skin acheté, déchiffré (dans l'APK, il est chiffré avec sa propre clé). */
+    fun octetsSkinAchete(id: String, rel: String): ByteArray? {
+        val p = "web/boutique/$id/" + Uri.decode(rel).replace("..", "")
+        runCatching { context.assets.open("$p.enc").use { it.readBytes() } }.getOrNull()?.let { return Boutique.dechiffrer(id, rel, it) }
+        return runCatching { context.assets.open(p).use { it.readBytes() } }.getOrNull()      // aperçu, ou compilation sans chiffrement
+    }
+    private fun skinAchete(id: String, rel: String): WebResourceResponse? {
+        val o = octetsSkinAchete(id, rel) ?: return null
+        return WebResourceResponse(type(rel), if (rel.endsWith(".css") || rel.endsWith(".json")) "utf-8" else null, 200, "OK",
+            mapOf("Cache-Control" to "no-store"), ByteArrayInputStream(o))
+    }
+
+    private fun fichiersAssets(dossier: String): List<String> {
+        val l = mutableListOf<String>()
+        fun parcourir(d: String) {
+            val enfants = context.assets.list(d) ?: return
+            if (enfants.isEmpty()) { l += d; return }
+            enfants.forEach { parcourir("$d/$it") }
+        }
+        parcourir(dossier)
+        return l.filter { it != dossier }.map { it.removePrefix("$dossier/") }
+    }
+
+    /**
+     * Profil adulte ouvert sur le serveur : les skins achetés avec ce compte Google y sont apportés une fois,
+     * pour toute la famille (page web, télé, autres téléphones). Le serveur les range chiffrés.
+     */
+    fun synchroniserBoutique() {
+        val a = achats ?: return
+        if (serveur.isBlank() || sansServeur) return
+        val possedes = a.possedes.filter { a.estEnVente(it) }
+        if (possedes.isEmpty()) return
+        val deja = runCatching {
+            val c = ouvrir("$serveur/api/skins/boutique", "GET", null)
+            val j = if (c.responseCode == 200) JSONObject(c.inputStream.bufferedReader().readText()) else null
+            c.disconnect()
+            j?.optJSONArray("ids")?.let { x -> (0 until x.length()).map { x.optString(it) }.toSet() }
+        }.getOrNull() ?: return
+        for (id in possedes.filter { it !in deja }) runCatching {
+            val fichiers = JSONObject()
+            for (f in fichiersAssets("web/boutique/$id")) {
+                val rel = f.removeSuffix(".enc")
+                octetsSkinAchete(id, rel)?.let { fichiers.put(rel, android.util.Base64.encodeToString(it, android.util.Base64.NO_WRAP)) }
+            }
+            val corps = JSONObject().put("id", id).put("commande", a.commande(id)).put("fichiers", fichiers).toString().toByteArray()
+            val c = ouvrir("$serveur/api/skins/boutique", "POST", mapOf("Content-Type" to "application/json"))
+            c.doOutput = true
+            c.outputStream.use { it.write(corps) }
+            c.responseCode
+            c.disconnect()
+        }
+    }
 
     /** Liste des skins : celle du serveur (skins importés compris) ou celle de l'APK, plus les skins achetés. */
     private fun indexSkins(r: WebResourceRequest, complet: String): WebResourceResponse {

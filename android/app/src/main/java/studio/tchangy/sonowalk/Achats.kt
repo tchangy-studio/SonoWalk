@@ -41,6 +41,7 @@ class Achats(private val context: Context) {
         }.getOrDefault(emptyList())
     }
     fun catalogue(): List<JSONObject> = cat
+    fun commande(id: String): String = runCatching { JSONObject(prefs.getString("commandes", "{}") ?: "{}").optString(id) }.getOrDefault("")
     fun estEnVente(id: String) = cat.any { it.optString("id") == id }
 
     private suspend fun connecte(): BillingClient? {
@@ -67,8 +68,9 @@ class Achats(private val context: Context) {
         val r = c.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.INAPP).build())
         if (r.billingResult.responseCode != BillingClient.BillingResponseCode.OK) return
         val l = mutableSetOf<String>()
-        for (p in r.purchasesList) traiter(c, p)?.let { l += it }
-        prefs.edit().putStringSet("possedes", l).apply()
+        val commandes = JSONObject()
+        for (p in r.purchasesList) traiter(c, p)?.let { ids -> l += ids; ids.forEach { commandes.put(it, p.orderId ?: p.purchaseToken.take(24)) } }
+        prefs.edit().putStringSet("possedes", l).putString("commandes", commandes.toString()).apply()
     }
 
     private suspend fun traiter(c: BillingClient, p: Purchase): Collection<String>? {

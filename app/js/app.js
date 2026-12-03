@@ -149,7 +149,8 @@ async function chargerSkins() {
   } catch { etat.skins = []; }
   if (!etat.horsLigne && etat.profil) {
     const r = await api('/api/skins/importes');
-    if (r.ok) etat.skins = etat.skins.filter((s) => !s.base).concat(r.data.skins);
+    // skins du serveur (importés, boutique) : ils remplacent un skin du même nom (un skin acheté présent des deux côtés)
+    if (r.ok) { const vus = new Set(r.data.skins.map((s) => s.id)); etat.skins = etat.skins.filter((s) => !s.base && !vus.has(s.id)).concat(r.data.skins); }
   }
 }
 function appliquerSkin(id) {
@@ -347,10 +348,10 @@ function afficherSkins() {
     b.setAttribute('aria-pressed', String(s.id === (etat.profil.skin || 'retro-99')));
     b.innerHTML = `${s.apercu ? `<img src="skins/${echapper(s.id)}/${echapper(encodeURI(s.apercu))}" alt="">` : ''}<b></b><small></small>`;
     b.querySelector('b').textContent = s.nom;
-    b.querySelector('small').textContent = `${s.description}${s.base ? ' · importé' : ''}`;
+    b.querySelector('small').textContent = `${s.description}${s.boutique ? ' · boutique' : s.base ? ' · importé' : ''}`;
     if (s.id === (etat.profil.skin || 'retro-99')) b.insertAdjacentHTML('beforeend', '<span class="badge-actif">Actif</span>');
     if (s.base && s.apercu) b.querySelector('img')?.setAttribute('src', `${s.base}${s.apercu}`);
-    if (s.base && (s.importe_par === etat.profil.id || etat.profil.type === 'parent')) {
+    if (s.base && !s.boutique && (s.importe_par === etat.profil.id || etat.profil.type === 'parent')) {
       const x = document.createElement('span');
       x.textContent = 'Retirer'; x.className = 'discret'; x.style.cssText = 'text-decoration:underline;align-self:flex-end';
       x.onclick = async (ev) => {
@@ -480,7 +481,7 @@ async function ouvrirProfil({ profil: p, subsonic }) {
   if (subsonic) garderSession({ profil: p, subsonic }); else etat.horsLigne = false;
   document.body.classList.toggle('mode-telephone', !subsonic);
   if (NATIF) {
-    natif.session(subsonic ? { ...subsonic, profil: p.nom, skin: p.skin } : null);
+    natif.session(subsonic ? { ...subsonic, profil: p.nom, skin: p.skin, type: p.type } : null);
     localStorage.setItem('sonowalk.android.source', subsonic ? 'serveur' : 'telephone');
   }
   hl.contexte(p, etat.api);

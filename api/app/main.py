@@ -350,7 +350,7 @@ async def skins_importer(request: Request, p: dict = Depends(joueur)):
 
 @app.get("/api/skins/importes")
 def skins_importes(p: dict = Depends(joueur)):
-    liste = []
+    liste = bq.liste()          # skins de la boutique apportés par l'appli Android d'un parent : pour toute la famille
     if _SKINS_IMPORTES.exists():
         for d in sorted(_SKINS_IMPORTES.iterdir()):
             try:
@@ -359,6 +359,66 @@ def skins_importes(p: dict = Depends(joueur)):
                 continue
             liste.append({**f, "base": f"/api/skins/{d.name}/"})
     return {"skins": liste}
+
+
+# ---------------------------------------------------------------- skins de la boutique (03/12)
+# Achetés dans l'appli Android avec le compte Google du parent ; l'appli les apporte ici quand un profil adulte s'y
+# connecte. Rangés chiffrés (une clé par skin) et servis seulement aux profils connectés. Voir app/boutique.py.
+from . import boutique as bq
+bq.initialiser()
+
+
+@app.get("/api/skins/boutique")
+def skins_boutique(p: dict = Depends(joueur)):
+    return {"ids": bq.ids()}
+
+
+@app.post("/api/skins/boutique")
+def skins_boutique_recevoir(corps: dict = Body(...), p: dict = Depends(joueur)):
+    import base64
+    if p.get("type") != "parent":
+        raise HTTPException(403, "Seul un profil adulte apporte les skins achetés.")
+    sid = str(corps.get("id") or "")
+    if not bq.ID_VALIDE.fullmatch(sid):
+        raise HTTPException(400, "Identifiant de skin invalide.")
+    fichiers, total = {}, 0
+    for rel, b64 in (corps.get("fichiers") or {}).items():
+        rel = str(rel)
+        if ".." in rel or rel.startswith("/") or _Path(rel).suffix.lower() not in _TYPES_SKIN or not re.fullmatch(r"[\w .()/-]{1,120}", rel):
+            continue
+        try:
+            data = base64.b64decode(str(b64), validate=True)
+        except ValueError:
+            raise HTTPException(400, "Fichier du skin illisible.")
+        total += len(data)
+        if total > 8 * 1024 * 1024:
+            raise HTTPException(413, "Skin trop gros (8 Mo au plus).")
+        fichiers[rel] = data
+    try:
+        info = json.loads(fichiers.get("skin.json", b"{}").decode("utf-8"))
+    except ValueError:
+        raise HTTPException(400, "skin.json illisible.")
+    css_nom = str(info.get("css") or "skin.css")
+    try:
+        css = _css_skin_sur(fichiers.get(css_nom, b"").decode("utf-8", "replace"), sid, str(info.get("id") or sid))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    polices = [u for u in (info.get("polices") or []) if isinstance(u, str) and u.startswith("https://fonts.googleapis.com/")]
+    fiche = {"nom": str(info.get("nom") or sid)[:40], "description": str(info.get("description") or "")[:200],
+             "auteur": "Tchangy Studio", "version": str(info.get("version") or "1"), "polices": polices,
+             "apercu": info.get("apercu") if info.get("apercu") in fichiers else None}
+    bq.recevoir(sid, fiche, fichiers, css_nom, css, str(corps.get("commande") or ""), p["id"])
+    log.info("skin de la boutique reçu : %s (apporté par %s)", sid, p["nom"])
+    return {"ok": True, "id": sid}
+
+
+@app.get("/api/skins/boutique/{sid}/{chemin:path}")
+def skin_boutique_fichier(sid: str, chemin: str, p: dict = Depends(joueur)):
+    data = bq.fichier(sid, chemin) if bq.ID_VALIDE.fullmatch(sid) and ".." not in chemin else None
+    if data is None:
+        raise HTTPException(404, "Inconnu.")
+    return Response(data, media_type=_TYPES_SKIN.get(_Path(chemin).suffix.lower(), "application/octet-stream"),
+                    headers={"Cache-Control": "private, max-age=3600"})
 
 
 @app.get("/api/skins/{sid}/{chemin:path}")

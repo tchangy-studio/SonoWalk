@@ -33,7 +33,9 @@ class Pont(private val a: MainActivity) {
                     "requete" -> withContext(Dispatchers.IO) { a.relais.requete(j) }
                     "garder" -> withContext(Dispatchers.IO) { a.relais.telecharger(j) }
                     "boutique" -> a.achats.boutique()
-                    "acheter" -> a.achats.acheter(a, j.optString("id"))
+                    "acheter" -> a.achats.acheter(a, j.optString("id")).also {
+                        if (it.contains("\"ok\"")) launch(Dispatchers.IO) { a.relais.synchroniserBoutique() }
+                    }
                     "chercherServeurs" -> a.relais.chercher()
                     "essayerServeur" -> withContext(Dispatchers.IO) { a.relais.essayer(j.optString("adresse")) }.also { r ->
                         runCatching { JSONObject(r).optString("avertissement") }.getOrNull()?.takeIf { it.isNotBlank() }?.let { m ->
@@ -75,6 +77,7 @@ class Pont(private val a: MainActivity) {
         reglages.serveurType = "sonowalk"
         reglages.utilisateur = j.optString("utilisateur"); reglages.jeton = j.optString("t"); reglages.sel = j.optString("s")
         reglages.profilNom = j.optString("profil")
+        if (j.optString("type") == "parent") a.portee.launch(Dispatchers.IO) { a.relais.synchroniserBoutique() }
         j.optString("skin").takeIf { it.isNotBlank() }?.let { reglages.skin = it }
     }
 

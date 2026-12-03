@@ -1,4 +1,6 @@
 import java.util.Properties
+import java.util.Base64
+import java.security.SecureRandom
 
 plugins {
     id("com.android.application")
@@ -21,6 +23,42 @@ val copierPage by tasks.registering(Sync::class) {
     from(rootProject.file("boutique")) { into("boutique") }
 }
 
+// Skins de la boutique : leurs sources sont dans un dépôt privé à part (jamais dans ce dépôt, qui sera public).
+// Ils entrent dans l'APK chiffrés (AES-GCM, une clé par skin dérivée de la clé de l'appli, android/boutique.properties
+// hors dépôt) ; seul l'aperçu reste lisible pour la vitrine. Sans dépôt privé : boutique vide.
+val boutiqueSources = file(System.getenv("SONOWALK_BOUTIQUE") ?: rootProject.file("../../sonowalk-boutique").path)
+val boutiqueCle = rootProject.file("boutique.properties")
+val cleBoutique: String = Properties().apply { if (boutiqueCle.exists()) boutiqueCle.inputStream().use { load(it) } }.getProperty("cle", "")
+val boutiqueChiffree = layout.buildDirectory.dir("boutique-chiffree")
+val chiffrerBoutique by tasks.registering {
+    inputs.dir(boutiqueSources).optional(true)
+    outputs.dir(boutiqueChiffree)
+    doLast {
+        val sortie = boutiqueChiffree.get().asFile
+        sortie.deleteRecursively()
+        if (!boutiqueSources.isDirectory || cleBoutique.isEmpty()) return@doLast
+        val m = Base64.getDecoder().decode(cleBoutique)
+        val sel = "studio.tchangy.sonowalk".toByteArray()
+        val app = ByteArray(m.size) { (m[it].toInt() xor sel[it % sel.size].toInt()).toByte() }
+        boutiqueSources.listFiles()?.filter { it.isDirectory && !it.name.startsWith(".") }?.forEach { skin ->
+            val id = skin.name
+            val mac = javax.crypto.Mac.getInstance("HmacSHA256").apply { init(javax.crypto.spec.SecretKeySpec(app, "HmacSHA256")) }
+            val cle = javax.crypto.spec.SecretKeySpec(mac.doFinal("skin|$id".toByteArray()), "AES")
+            skin.walkTopDown().filter { it.isFile && !it.name.startsWith(".") }.forEach { f ->
+                val rel = f.relativeTo(skin).invariantSeparatorsPath
+                val cible = File(sortie, "web/boutique/$id/$rel")
+                cible.parentFile.mkdirs()
+                if (rel.startsWith("apercu")) { f.copyTo(cible, true); return@forEach }
+                val nonce = ByteArray(12).also { SecureRandom().nextBytes(it) }
+                val c = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+                c.init(javax.crypto.Cipher.ENCRYPT_MODE, cle, javax.crypto.spec.GCMParameterSpec(128, nonce))
+                c.updateAAD("$id/$rel".toByteArray())
+                File(cible.path + ".enc").writeBytes(nonce + c.doFinal(f.readBytes()))
+            }
+        }
+    }
+}
+
 android {
     namespace = "studio.tchangy.sonowalk"
     compileSdk = 36
@@ -28,8 +66,9 @@ android {
         applicationId = "studio.tchangy.sonowalk"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.2.1"
+        versionCode = 4
+        buildConfigField("String", "CLE_BOUTIQUE", "\"$cleBoutique\"")
+        versionName = "0.2.2"
     }
     signingConfigs {
         if (cle.exists()) create("maison") {
@@ -48,6 +87,8 @@ android {
         }
     }
     sourceSets["main"].assets.srcDir(pageWeb)
+    sourceSets["main"].assets.srcDir(boutiqueChiffree)
+    buildFeatures { buildConfig = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -57,7 +98,7 @@ android {
     dependenciesInfo { includeInApk = false; includeInBundle = false }
 }
 
-tasks.named("preBuild") { dependsOn(copierPage) }
+tasks.named("preBuild") { dependsOn(copierPage, chiffrerBoutique) }
 
 dependencies {
     val media3 = "1.5.1"
