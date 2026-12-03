@@ -4,6 +4,13 @@ export const AVATARS = {
   animaux: ['🦊', '🐱', '🐻', '🐼', '🐨', '🐶', '🐰', '🦁', '🐯', '🐸', '🐵', '🦄', '🐧', '🐙', '🦉', '🐢'],
   musique: ['🎧', '📻', '🎸', '🎹', '🥁', '🎷', '🎺', '🎻', '💿', '🎤', '🎵', '📼'],
 };
+// avatars illustrés (planches fournies par Jérémy, découpées en ronds) : app/avatars/<famille>-NN.webp
+export const IMAGES_AVATAR = {
+  personnages: Array.from({ length: 12 }, (_, i) => `perso-${String(i + 1).padStart(2, '0')}`),
+  animaux: Array.from({ length: 12 }, (_, i) => `animal-${String(i + 1).padStart(2, '0')}`),
+  musique: Array.from({ length: 12 }, (_, i) => `musique-${String(i + 1).padStart(2, '0')}`),
+};
+const IMAGES_OK = new Set(Object.values(IMAGES_AVATAR).flat());
 export const DEGRADES = [
   'linear-gradient(135deg, #FF8A3D, #E0457B)', 'linear-gradient(135deg, #4FB3FF, #A78BFA)', 'linear-gradient(135deg, #7FD1B9, #2F80ED)',
   'linear-gradient(135deg, #F2C14E, #FF6B3D)', 'linear-gradient(135deg, #B8E05A, #1FA59A)', 'linear-gradient(135deg, #FF8FB1, #7C5CFF)',
@@ -61,9 +68,13 @@ export function svgPersonnage(i) {
 export function peindreAvatar(el, p) {
   const gardes = [...el.querySelectorAll(':scope > [data-garder]')];
   const a = p.avatar || '';
-  el.classList.remove('av-emoji', 'av-degrade', 'av-perso');
+  el.classList.remove('av-emoji', 'av-degrade', 'av-perso', 'av-image');
   el.style.background = p.couleur;
-  if (a.startsWith('p:') && PERSONNAGES[Number(a.slice(2))]) {
+  if (a.startsWith('i:') && IMAGES_OK.has(a.slice(2))) {
+    el.innerHTML = `<img src="avatars/${a.slice(2)}.webp" alt="" draggable="false">`;
+    el.classList.add('av-image');
+    el.style.background = 'transparent';
+  } else if (a.startsWith('p:') && PERSONNAGES[Number(a.slice(2))]) {
     el.innerHTML = svgPersonnage(Number(a.slice(2)));
     el.classList.add('av-perso');
     el.style.background = `color-mix(in srgb, ${p.couleur} 40%, #FFFFFF)`;
@@ -85,14 +96,14 @@ export function peindreAvatar(el, p) {
 export function choixAvatar(p, change) {
   const boite = document.createElement('div');
   boite.className = 'choix-avatar';
-  const ongletDe = (a) => (a.startsWith('p:') ? 'personnages' : a.startsWith('e:') ? (AVATARS.musique.includes(a.slice(2)) ? 'musique' : 'animaux') : a.startsWith('d:') ? 'degrades' : 'initiale');
+  const ongletDe = (a) => (a.startsWith('i:') ? (a.slice(2).startsWith('perso') ? 'personnages' : a.slice(2).startsWith('animal') ? 'animaux' : 'musique')
+    : a.startsWith('p:') ? 'personnages' : a.startsWith('e:') ? (AVATARS.musique.includes(a.slice(2)) ? 'musique' : 'animaux') : a.startsWith('d:') ? 'degrades' : 'initiale');
   let onglet = ongletDe(p.avatar || '');
   const dessiner = () => {
     const onglets = [['initiale', 'Initiale'], ['personnages', '🧑 Personnages'], ['animaux', '🦊 Animaux'], ['musique', '🎵 Musique'], ['degrades', '🎨 Dégradés']];
     let valeurs;
-    if (onglet === 'animaux' || onglet === 'musique') valeurs = AVATARS[onglet].map((e) => `e:${e}`);
+    if (IMAGES_AVATAR[onglet]) valeurs = IMAGES_AVATAR[onglet].map((n) => `i:${n}`);
     else if (onglet === 'degrades') valeurs = DEGRADES.map((_, i) => `d:${i}`);
-    else if (onglet === 'personnages') valeurs = PERSONNAGES.map((_, i) => `p:${i}`);
     else valeurs = [''];
     boite.innerHTML = `<div class="choix-avatar-onglets">${onglets.map(([k, n]) => `<button type="button" class="puce${k === onglet ? ' actif' : ''}" data-o="${k}">${n}</button>`).join('')}</div>
       <div class="choix-avatar-grille"></div>`;
@@ -102,7 +113,7 @@ export function choixAvatar(p, change) {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'avatar-choix' + ((p.avatar || '') === v ? ' choisi' : '');
-      b.setAttribute('aria-label', v.startsWith('p:') ? `Personnage ${Number(v.slice(2)) + 1}` : v ? `Avatar ${v.slice(2)}` : 'Initiale');
+      b.setAttribute('aria-label', v ? `Avatar ${v.slice(2)}` : 'Initiale');
       peindreAvatar(b, { ...p, avatar: v || null });
       b.onclick = () => { p.avatar = v || null; change(); };
       grille.append(b);
