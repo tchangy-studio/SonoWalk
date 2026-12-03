@@ -412,7 +412,15 @@ async function ouvrirGerer() {
     verifier: async (code) => { const r = await api('/api/gerer/ouvrir', { methode: 'POST', json: { pin: code } }); return r.ok ? { ok: true } : { erreur: r.data.detail }; },
     oubli: adultes.length === 1 ? () => codeOublie(adultes[0], toast) : null,
   });
-  if (ok) gerer(toast, async () => { await chargerProfils(); afficherProfils(); });
+  if (ok) gerer(toast, async () => { await chargerProfils(); afficherProfils(); rafraichirMoi(); });
+}
+// après Gérer : le profil ouvert reprend son nom, sa couleur et son avatar tels qu'enregistrés (sinon l'ancien restait affiché)
+function rafraichirMoi() {
+  if (!etat.profil) return;
+  const neuf = etat.profils.find((p) => p.id === etat.profil.id);
+  if (!neuf) return;
+  for (const k of ['nom', 'couleur', 'avatar', 'type']) etat.profil[k] = neuf[k];
+  peindreAvatar($('#avatar'), etat.profil);
 }
 async function choisirProfil(p) {
   if (!p.actif) { toast(`Le profil de ${p.nom} n’est pas activé (Gérer).`); return; }
