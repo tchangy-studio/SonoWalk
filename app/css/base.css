@@ -445,3 +445,14 @@ body:has(#ecran-biblio:not([hidden]) #grille-albums > .ligne-artiste.artiste:fir
 .piste-texte .defile > span { animation: defile-titre var(--duree, 6s) ease-in-out infinite alternate; }
 @keyframes defile-titre { 0%, 18% { transform: translateX(0); } 82%, 100% { transform: translateX(var(--ecart, 0)); } }
 @media (prefers-reduced-motion: reduce) { .piste-texte .defile > span { animation: none; } .piste-texte .defile { text-overflow: ellipsis; } }
+/* index A-Z : fondu au défilement, fond pilule, place réservée à droite, bulle de lettre (03/12) */
+#index-az { width: 24px; right: 3px; opacity: 0; pointer-events: none; transition: opacity .25s;
+  background: color-mix(in srgb, var(--fond) 85%, transparent); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px);
+  border-radius: 99px; box-shadow: 0 1px 6px #17161A14; }
+#index-az.visible { opacity: 1; pointer-events: auto; }
+#index-az.actif { background: color-mix(in srgb, var(--surface) 92%, transparent); }
+#grille-albums > .ligne-artiste.artiste { margin-right: 12px; }
+#index-bulle { position: fixed; right: 46px; top: 50%; z-index: 6; width: 64px; height: 64px; margin-top: -32px; border-radius: 50%;
+  display: grid; place-items: center; background: var(--accent); color: #FFFFFF; font: 700 30px 'Space Grotesk', sans-serif;
+  box-shadow: 0 8px 24px var(--ombre); opacity: 0; transform: scale(.6); transition: opacity .15s, transform .15s; pointer-events: none; }
+#index-bulle.visible { opacity: 1; transform: scale(1); }

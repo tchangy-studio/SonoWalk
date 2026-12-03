@@ -618,7 +618,16 @@ const lettreIndex = (nom) => { const c = (nom || '').trim().normalize('NFD').rep
   barre.id = 'index-az';
   barre.setAttribute('aria-label', 'Aller à la lettre');
   barre.innerHTML = ['#', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].map((l) => `<span data-l="${l}">${l}</span>`).join('');
-  document.body.append(barre);
+  const bulle = document.createElement('div');
+  bulle.id = 'index-bulle';
+  document.body.append(barre, bulle);
+  // la barre n'apparaît qu'une fois « Tes mixes du jour » sorti de l'écran (03/12 : elle passait sur la carte « Tes classiques »)
+  const majVisible = () => {
+    const mixes = document.querySelector('#ecran-biblio .mixes');
+    barre.classList.toggle('visible', !!mixes && mixes.getBoundingClientRect().bottom < 0);
+  };
+  window.addEventListener('scroll', majVisible, { passive: true });
+  majVisible();
   const aller = (x, y) => {
     const s = document.elementFromPoint(x, y)?.closest('#index-az span');
     if (!s) return;
@@ -626,12 +635,16 @@ const lettreIndex = (nom) => { const c = (nom || '').trim().normalize('NFD').rep
     const ordre = '#ABCDEFGHIJKLMNOPQRSTUVWXYZ';
     const cible = lignes.find((r) => ordre.indexOf(r.dataset.lettre) >= ordre.indexOf(s.dataset.l)) || lignes[lignes.length - 1];
     if (!cible) return;
-    window.scrollTo(0, cible.getBoundingClientRect().top + window.scrollY - 90);
+    window.scrollTo(0, cible.getBoundingClientRect().top + window.scrollY - 16);
     barre.querySelectorAll('span').forEach((x2) => x2.classList.toggle('vise', x2 === s));
+    // bulle avec la lettre en gros, à gauche du doigt
+    bulle.textContent = s.dataset.l;
+    bulle.style.top = `${s.getBoundingClientRect().top + s.offsetHeight / 2}px`;
+    bulle.classList.add('visible');
   };
   barre.addEventListener('pointerdown', (e) => { barre.setPointerCapture(e.pointerId); barre.classList.add('actif'); aller(e.clientX, e.clientY); });
   barre.addEventListener('pointermove', (e) => { if (barre.classList.contains('actif')) aller(e.clientX, e.clientY); });
-  const fin = () => { barre.classList.remove('actif'); barre.querySelectorAll('.vise').forEach((x2) => x2.classList.remove('vise')); };
+  const fin = () => { barre.classList.remove('actif'); bulle.classList.remove('visible'); barre.querySelectorAll('.vise').forEach((x2) => x2.classList.remove('vise')); };
   barre.addEventListener('pointerup', fin); barre.addEventListener('pointercancel', fin);
 })();
 let defilementArtistes = 0;      // où l'on était dans la liste des artistes, pour y revenir
