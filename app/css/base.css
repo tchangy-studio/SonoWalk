@@ -473,10 +473,19 @@ body:has(#ecran-biblio:not([hidden]) #grille-albums > .ligne-artiste.artiste:fir
 .natif-serveur input { font: inherit; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--bord); background: var(--fond); color: var(--texte); }
 .natif-actions { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; margin-top: 10px; }
 .natif-version { margin: 10px 4px 0; text-align: center; }
+.natif-chercher { width: 100%; margin: 4px 0 10px; }
+.natif-trouves { display: grid; gap: 8px; margin-bottom: 12px; }
+.natif-trouve { display: grid; text-align: left; gap: 2px; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--bord); background: var(--surface); color: var(--texte); font: inherit; }
+.natif-trouve small { color: var(--discret, #6B6760); }
+.natif-installer { display: block; margin: 16px auto 0; background: none; border: none; color: var(--accent-fond, var(--accent)); text-decoration: underline; font: inherit; }
+.natif-onglets { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.natif-guide h3 { margin: 6px 0; }
+.natif-etapes { padding-left: 20px; display: grid; gap: 8px; line-height: 1.4; }
+.natif-commande { white-space: pre-wrap; word-break: break-all; background: #17161A; color: #7CFC5A; padding: 12px; border-radius: 12px;
+  font: 13px/1.4 'Share Tech Mono', ui-monospace, monospace; user-select: all; }
 /* musique du téléphone, sans serveur : pas de hors ligne ni d'« À upgrader » (les radios, elles, marchent) */
 body.mode-telephone #onglets [data-ecran="hors-ligne"],
 body.mode-telephone #onglets [data-ecran="upgrade"], body.mode-telephone #garder-album { display: none; }
-
 /* boutique de skins (appli Android) */
 .boutique { margin-top: 26px; }
 .boutique h2 { margin-bottom: 4px; }

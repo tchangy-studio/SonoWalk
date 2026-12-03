@@ -20,6 +20,10 @@ class ErreurNavidrome(Exception):
     pass
 
 
+class AdminRequis(ErreurNavidrome):
+    """Navidrome a déjà un administrateur : il faut ses identifiants une fois (installation à côté d'un Navidrome existant)."""
+
+
 def _appel(methode: str, chemin: str, corps: dict | None = None, jeton: str | None = None):
     entetes = {"Content-Type": "application/json"}
     if jeton:
@@ -64,6 +68,21 @@ def creer_service(admin_utilisateur: str, admin_mot_de_passe: str) -> dict:
     """Crée le compte de service de SonoWalk à partir du compte administrateur de la maison."""
     jeton = connexion(admin_utilisateur, admin_mot_de_passe)
     return creer_utilisateur(jeton, "SonoWalk (service)", admin=True, identifiant=f"sonowalk-service-{secrets.token_hex(2)}")
+
+
+def premier_admin() -> dict:
+    """Navidrome tout neuf (aucun compte) : SonoWalk crée lui-même son administrateur, avec un mot de passe aléatoire
+    gardé par SonoWalk (commande « navidrome-admin » de app.outils pour le retrouver). Personne n'a rien à taper."""
+    mot_de_passe = secrets.token_urlsafe(18)
+    try:
+        rep = _appel("POST", "/auth/createAdmin", {"username": "admin", "password": mot_de_passe})
+    except ErreurNavidrome as e:
+        if "ne répond pas" in str(e):
+            raise
+        raise AdminRequis("Navidrome a déjà un administrateur : indique son identifiant et son mot de passe (une seule fois).") from e
+    if not rep.get("token"):
+        raise AdminRequis("Navidrome a déjà un administrateur : indique son identifiant et son mot de passe (une seule fois).")
+    return {"utilisateur": "admin", "mot_de_passe": mot_de_passe, "jeton": rep["token"]}
 
 
 def jeton_subsonic(mot_de_passe: str) -> dict:

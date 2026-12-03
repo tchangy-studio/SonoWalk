@@ -4,6 +4,7 @@ Les profils, codes et préférences sont gardés ici, pas dans le navigateur : u
 se retrouve sur tous les appareils. Chaque profil a son compte Navidrome, créé automatiquement.
 """
 import json
+import secrets
 import pathlib
 import re
 import urllib.parse
@@ -67,6 +68,8 @@ def _erreur(e: Exception):
         return JSONResponse({"detail": str(e), "attente": e.attente}, status_code=403)
     if isinstance(e, PermissionError):
         return JSONResponse({"detail": str(e)}, status_code=409)
+    if isinstance(e, nd.AdminRequis):
+        return JSONResponse({"detail": str(e), "admin_requis": True}, status_code=428)
     if isinstance(e, nd.ErreurNavidrome):
         return JSONResponse({"detail": str(e)}, status_code=502)
     return JSONResponse({"detail": str(e)}, status_code=400)
@@ -123,7 +126,12 @@ def installation(response: Response, corps: dict = Body(...)):
         if not str(corps.get("nom") or "").strip():
             raise ValueError("Indique un prénom.")
         if not pf.reglage("navidrome_service"):
-            svc = nd.creer_service(str(corps.get("nd_utilisateur") or ""), str(corps.get("nd_mot_de_passe") or ""))
+            if corps.get("nd_utilisateur"):          # Navidrome déjà là, avec son administrateur
+                svc = nd.creer_service(str(corps.get("nd_utilisateur") or ""), str(corps.get("nd_mot_de_passe") or ""))
+            else:                                    # installation neuve : SonoWalk crée l'administrateur lui-même
+                adm = nd.premier_admin()
+                pf.definir_reglage("navidrome_admin", json.dumps({"utilisateur": adm["utilisateur"], "mot_de_passe": adm["mot_de_passe"]}))
+                svc = nd.creer_utilisateur(adm["jeton"], "SonoWalk (service)", admin=True, identifiant=f"sonowalk-service-{secrets.token_hex(2)}")
             pf.definir_reglage("navidrome_service", json.dumps(svc))
         profil, cle, jeton = pf.installer(corps.get("nom"), corps.get("pin"), corps.get("couleur"))
         erreurs = _creer_comptes_manquants()

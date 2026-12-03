@@ -139,27 +139,33 @@ export function montrerCle(cle) {
 }
 
 // ---------- Première installation ----------
-export function installation(toast) {
+export function installation(toast, avecAdmin = false) {
   return new Promise((resoudre) => {
+    // Installation neuve : SonoWalk crée lui-même l'administrateur de Navidrome, il n'y a que le prénom et le code à donner.
+    // Si un Navidrome existait déjà avec son administrateur, ses identifiants sont demandés une fois (puis pas gardés).
     const zone = el(`<form class="formulaire" novalidate>
-      <p class="discret">Première mise en route. SonoWalk crée lui-même un compte Navidrome pour chaque profil :
-      il lui faut une fois le compte <b>administrateur Navidrome</b> (celui créé sur navidrome.home). Ce mot de passe sert
-      à créer le compte de service de SonoWalk, puis il n’est pas gardé.</p>
+      <p class="discret">Première mise en route : ton prénom, puis ton code à 4 chiffres. C’est tout.</p>
       <label>Ton prénom<input name="nom" required autocomplete="off" maxlength="30"></label>
-      <label>Administrateur Navidrome<input name="nd_utilisateur" required autocomplete="username"></label>
-      <label>Mot de passe Navidrome<input name="nd_mot_de_passe" type="password" required autocomplete="current-password"></label>
+      <div class="admin-navidrome"${avecAdmin ? '' : ' hidden'}>
+        <p class="discret">Ton Navidrome a déjà un administrateur. SonoWalk en a besoin une seule fois pour créer son propre compte,
+        puis ce mot de passe n’est pas gardé.</p>
+        <label>Administrateur Navidrome<input name="nd_utilisateur" autocomplete="username"></label>
+        <label>Mot de passe Navidrome<input name="nd_mot_de_passe" type="password" autocomplete="current-password"></label>
+      </div>
       <button type="submit" class="bouton">Choisir mon code</button><p class="erreur" role="alert"></p></form>`);
     const d = fenetre('Bienvenue dans SonoWalk', zone);
     d.addEventListener('cancel', (e) => e.preventDefault());
     zone.addEventListener('submit', async (ev) => {
       ev.preventDefault();
       const f = Object.fromEntries(new FormData(zone));
-      if (!f.nom.trim() || !f.nd_utilisateur || !f.nd_mot_de_passe) { $('.erreur', zone).textContent = 'Tous les champs sont nécessaires.'; return; }
+      if (!f.nom.trim() || (avecAdmin && (!f.nd_utilisateur || !f.nd_mot_de_passe))) { $('.erreur', zone).textContent = 'Tous les champs sont nécessaires.'; return; }
+      if (!avecAdmin) { delete f.nd_utilisateur; delete f.nd_mot_de_passe; }
       d.close();
       const choix = await demanderCode({ titre: 'Ton code', texte: `Choisis le code à 4 chiffres de ${f.nom.trim()}. Il protège l’espace Gérer.` });
-      if (!choix) { resoudre(installation(toast)); return; }
+      if (!choix) { resoudre(installation(toast, avecAdmin)); return; }
       const r = await api('/api/installation', { methode: 'POST', json: { ...f, nom: f.nom.trim(), pin: choix.code } });
-      if (!r.ok) { toast(r.data.detail || 'Installation impossible.'); resoudre(installation(toast)); return; }
+      if (!r.ok && r.data.admin_requis) { toast(r.data.detail); resoudre(installation(toast, true)); return; }
+      if (!r.ok) { toast(r.data.detail || 'Installation impossible.'); resoudre(installation(toast, avecAdmin)); return; }
       await montrerCle(r.data.cle_secours);
       resoudre(r.data);
     });

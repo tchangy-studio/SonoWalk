@@ -1,0 +1,5 @@
+*
+!app
+!skins
+!deploy/installation/nginx.conf
+app/android

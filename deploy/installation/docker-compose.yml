@@ -1,0 +1,46 @@
+# SonoWalk — installation neuve (images toutes prêtes, rien à compiler)
+# Utilisé par installer.sh (Linux, Raspberry Pi), installer.ps1 (Windows) et par le « Projet » d'un NAS (voir NAS.md).
+# Réglages dans .env, à côté de ce fichier :
+#   MUSIQUE_DIR=/chemin/vers/la/musique   (lu seulement, jamais modifié)
+#   SONOWALK_PORT=8090
+#   SONOWALK_URL_LAN=http://192.168.1.20:8090   (adresse du serveur sur le réseau, pour les télés et enceintes)
+name: sonowalk
+services:
+  navidrome:
+    image: deluan/navidrome:0.64.2
+    restart: unless-stopped
+    environment:
+      ND_MUSICFOLDER: /music
+      ND_SCANNER_SCHEDULE: "@every 15m"
+      ND_LOGLEVEL: warn
+      ND_ENABLESHARING: "true"
+      ND_DEFAULTLANGUAGE: fr
+      ND_SUBSONIC_DEFAULTREPORTREALPATH: "true"
+    volumes:
+      - navidrome-data:/data
+      - "${MUSIQUE_DIR:?indique le dossier de la musique dans .env}:/music:ro"
+
+  sonowalk-api:
+    image: ${SONOWALK_IMAGES:-ghcr.io/tchangy-studio}/sonowalk-api:${SONOWALK_VERSION:-latest}
+    restart: unless-stopped
+    environment:
+      SONOWALK_NAVIDROME: http://navidrome:4533
+      SONOWALK_API_PORT: "8095"
+      SONOWALK_URL_LAN: ${SONOWALK_URL_LAN:-}
+    volumes:
+      - sonowalk-data:/data
+    depends_on:
+      - navidrome
+
+  sonowalk:
+    image: ${SONOWALK_IMAGES:-ghcr.io/tchangy-studio}/sonowalk-web:${SONOWALK_VERSION:-latest}
+    restart: unless-stopped
+    ports:
+      - "${SONOWALK_PORT:-8090}:80"
+    depends_on:
+      - navidrome
+      - sonowalk-api
+
+volumes:
+  navidrome-data:
+  sonowalk-data:

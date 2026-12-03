@@ -43,7 +43,9 @@ Un projet [Tchangy Studio](https://github.com/tchangy-studio).
 
 ## Installation
 
-Prérequis : Docker, et la musique du NAS montée sur la machine.
+**Nouvelle installation, sans rien configurer** (NAS, PC Windows, Raspberry Pi) : voir [deploy/installation](deploy/installation/LISEZMOI.md) — l’appli Android guide pas à pas.
+
+Installation « maison » (celle de Tchangy Studio) — prérequis : Docker, et la musique du NAS montée sur la machine.
 
 ```sh
 git clone https://github.com/tchangy-studio/SonoWalk.git

@@ -4,6 +4,9 @@ import android.content.Context
 import android.net.Uri
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.io.File
@@ -274,6 +277,34 @@ class Relais(private val context: Context, private val locale: Locale, private v
             } catch (e: IOException) { /* adresse suivante */ }
         }
         return JSONObject().put("erreur", derniere).toString()
+    }
+
+    /** Cherche les serveurs SonoWalk sur le réseau du téléphone (port 8090, celui de l'installation). */
+    suspend fun chercher(): String = kotlinx.coroutines.coroutineScope {
+        val cm = context.getSystemService(android.net.ConnectivityManager::class.java)
+        val lp = cm?.getLinkProperties(cm.activeNetwork)
+        val moi = lp?.linkAddresses?.map { it.address }?.firstOrNull { it is java.net.Inet4Address && !it.isLoopbackAddress }
+            ?: return@coroutineScope JSONObject().put("erreur", "Le téléphone n’est relié à aucun réseau wifi.").toString()
+        val o = moi.address
+        val limite = kotlinx.coroutines.sync.Semaphore(48)
+        val trouves = (1..254).filter { it != (o[3].toInt() and 0xff) }.map { n ->
+            async(kotlinx.coroutines.Dispatchers.IO) {
+                limite.acquire()
+                try {
+                    val ip = "${o[0].toInt() and 0xff}.${o[1].toInt() and 0xff}.${o[2].toInt() and 0xff}.$n"
+                    val c = URL("http://$ip:8090/api/profils").openConnection() as HttpURLConnection
+                    c.connectTimeout = 700; c.readTimeout = 2500
+                    try {
+                        if (c.responseCode != 200) null
+                        else JSONObject(c.inputStream.bufferedReader().readText()).takeIf { it.has("profils") }?.let { j ->
+                            JSONObject().put("adresse", "$ip:8090").put("installe", j.optBoolean("installe", true))
+                                .put("profils", JSONArray(j.getJSONArray("profils").let { a -> (0 until a.length()).map { a.getJSONObject(it).optString("nom") } }))
+                        }
+                    } finally { c.disconnect() }
+                } catch (e: Exception) { null } finally { limite.release() }
+            }
+        }.awaitAll().filterNotNull()
+        JSONObject().put("serveurs", JSONArray(trouves)).put("reseau", "${o[0].toInt() and 0xff}.${o[1].toInt() and 0xff}.${o[2].toInt() and 0xff}.x").toString()
     }
 
     // ------------------------------------------------------------------ outils

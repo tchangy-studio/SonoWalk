@@ -34,6 +34,7 @@ class Pont(private val a: MainActivity) {
                     "garder" -> withContext(Dispatchers.IO) { a.relais.telecharger(j) }
                     "boutique" -> a.achats.boutique()
                     "acheter" -> a.achats.acheter(a, j.optString("id"))
+                    "chercherServeurs" -> a.relais.chercher()
                     "essayerServeur" -> withContext(Dispatchers.IO) { a.relais.essayer(j.optString("adresse")) }
                     else -> JSONObject().put("erreur", "inconnu").toString()
                 }
@@ -46,6 +47,15 @@ class Pont(private val a: MainActivity) {
     @JavascriptInterface fun version(): String = runCatching { a.packageManager.getPackageInfo(a.packageName, 0).versionName }.getOrNull() ?: ""
     @JavascriptInterface fun serveur(): String = a.relais.serveur
     @JavascriptInterface fun oublierServeur() = a.relais.changerServeur("")
+    /** Feuille de partage d'Android (envoyer les instructions d'installation sur le PC, par mail, message…). */
+    @JavascriptInterface
+    fun partager(titre: String, texte: String) {
+        a.principal.post {
+            val i = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(android.content.Intent.EXTRA_SUBJECT, titre).putExtra(android.content.Intent.EXTRA_TEXT, texte)
+            runCatching { a.startActivity(android.content.Intent.createChooser(i, titre)) }
+        }
+    }
     @JavascriptInterface fun skin(id: String) { if (id.isNotBlank()) reglages.skin = id }
     @JavascriptInterface fun barres(couleur: String, clair: Boolean) { a.principal.post { a.barres(couleur, clair) } }
 

@@ -61,6 +61,7 @@ export const natif = NATIF ? {
   serveur: () => P.serveur(),                       // adresse du serveur choisi, '' si aucun
   permission: () => appel('permission'),            // accès à la musique du téléphone
   essayerServeur: (adresse) => appel('essayerServeur', { adresse }),
+  chercherServeurs: () => appel('chercherServeurs'),
   oublierServeur: () => P.oublierServeur(),
   session: (s) => P.session(JSON.stringify(s || {})),      // pour Android Auto : profil ouvert et son jeton Subsonic
   skin: (id) => P.skin(String(id || '')),
@@ -226,26 +227,28 @@ export function garderProfilTelephone(p) {
 const echap = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 // Adresse du serveur : « 192.168.1.20:8090 », « sonowalk.home », « https://musique.exemple.fr »…
+// ou recherche sur le réseau ; et pour qui n'a pas encore de serveur, le guide d'installation.
 export function demanderServeur({ fenetre, toast }) {
   return new Promise((fini) => {
     const actuel = natif.serveur();
     const z = document.createElement('div');
     z.className = 'natif-serveur';
-    z.innerHTML = `<p class="discret">Adresse du serveur SonoWalk de la maison, telle que tu l’ouvres dans le navigateur.</p>
+    z.innerHTML = `<button type="button" class="bouton accent natif-chercher" data-chercher>Chercher sur le réseau</button>
+      <div class="natif-trouves"></div>
+      <p class="discret">Ou tape l’adresse du serveur, telle que tu l’ouvres dans le navigateur :</p>
       <label class="champ"><span>Adresse</span><input type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false"
         placeholder="192.168.1.20:8090" value="${echap(actuel.replace(/^https?:\/\//, ''))}"></label>
       <p class="discret petit" data-etat></p>
       <div class="natif-actions">
         ${actuel ? '<button type="button" class="bouton secondaire" data-oublier>Oublier ce serveur</button>' : ''}
-        <button type="button" class="bouton accent" data-essayer>Se connecter</button>
-      </div>`;
+        <button type="button" class="bouton" data-essayer>Se connecter</button>
+      </div>
+      <button type="button" class="lien natif-installer" data-installer>Je n’ai pas encore de serveur SonoWalk</button>`;
     const d = fenetre(actuel ? 'Serveur SonoWalk' : 'Se connecter à un serveur', z);
     const champ = z.querySelector('input');
     const etat = z.querySelector('[data-etat]');
-    const essayer = async () => {
-      const a = champ.value.trim();
-      if (!a) { champ.focus(); return; }
-      etat.textContent = 'Recherche du serveur…';
+    const brancher = async (a) => {
+      etat.textContent = 'Connexion…';
       const r = await natif.essayerServeur(a);
       if (!r?.ok) { etat.textContent = r?.erreur || 'Aucun serveur SonoWalk à cette adresse.'; return; }
       d.close();
@@ -254,8 +257,34 @@ export function demanderServeur({ fenetre, toast }) {
       fini(true);
       setTimeout(() => location.reload(), 600);
     };
+    const essayer = () => { const a = champ.value.trim(); if (a) brancher(a); else champ.focus(); };
     z.querySelector('[data-essayer]').onclick = essayer;
     champ.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); essayer(); } });
+    const zoneTrouves = z.querySelector('.natif-trouves');
+    const bChercher = z.querySelector('[data-chercher]');
+    bChercher.onclick = async () => {
+      bChercher.disabled = true;
+      bChercher.textContent = 'Recherche sur le réseau…';
+      zoneTrouves.innerHTML = '';
+      const r = await natif.chercherServeurs();
+      bChercher.disabled = false;
+      bChercher.textContent = 'Chercher à nouveau';
+      const l = r?.serveurs || [];
+      if (!l.length) {
+        zoneTrouves.innerHTML = `<p class="discret petit">${echap(r?.erreur || `Aucun serveur SonoWalk trouvé sur ce réseau (${r?.reseau || 'wifi'}). Le téléphone et le serveur doivent être sur le même wifi.`)}</p>`;
+        return;
+      }
+      zoneTrouves.replaceChildren(...l.map((s) => {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'natif-trouve';
+        b.innerHTML = '<b></b><small></small>';
+        b.querySelector('b').textContent = s.adresse;
+        b.querySelector('small').textContent = s.installe ? (s.profils.length ? s.profils.join(', ') : 'Aucun profil') : 'Tout neuf : à mettre en route';
+        b.onclick = () => brancher(s.adresse);
+        return b;
+      }));
+    };
+    z.querySelector('[data-installer]').onclick = () => { d.close(); guideInstallation({ fenetre, toast }).then(fini); };
     z.querySelector('[data-oublier]')?.addEventListener('click', () => {
       if (!confirm('Oublier ce serveur ? La musique du téléphone reste disponible.')) return;
       natif.oublierServeur();
@@ -264,6 +293,70 @@ export function demanderServeur({ fenetre, toast }) {
       location.reload();
     });
     d.addEventListener('close', () => fini(false), { once: true });
+  });
+}
+
+// ---------- Installer un serveur SonoWalk (guide pas à pas, sans rien avoir à chercher) ----------
+const DEPOT = 'https://raw.githubusercontent.com/tchangy-studio/SonoWalk/main/deploy/installation';
+const GUIDES = {
+  nas: {
+    nom: 'NAS', titre: 'Sur un NAS (UGREEN, Synology, QNAP…)',
+    etapes: [
+      'Ouvre l’appli Docker du NAS (UGREEN : Docker ; Synology : Container Manager ; QNAP : Container Station).',
+      'Crée un « Projet » nommé sonowalk et colle le fichier de configuration (bouton ci-dessous pour l’envoyer sur ton ordinateur).',
+      'Dans ce fichier, mets le chemin de ta musique sur le NAS à la place de ${MUSIQUE_DIR…} (exemple : /volume1/Musique).',
+      'Démarre le projet, attends une minute, puis reviens ici et touche « C’est installé ».',
+    ],
+    commande: '', fichier: `${DEPOT}/NAS.md`,
+  },
+  windows: {
+    nom: 'PC Windows', titre: 'Sur le PC de la maison (Windows)',
+    etapes: [
+      'Installe Docker Desktop (gratuit) depuis docker.com et lance-le.',
+      'Ouvre PowerShell et colle la commande ci-dessous (bouton « Envoyer » pour la recevoir sur le PC).',
+      'Choisis le dossier de ta musique dans la fenêtre qui s’ouvre. C’est tout : SonoWalk démarre tout seul.',
+      'Laisse le PC allumé quand tu veux écouter, puis reviens ici et touche « C’est installé ».',
+    ],
+    commande: `irm ${DEPOT}/installer.ps1 | iex`,
+  },
+  linux: {
+    nom: 'Raspberry Pi / Linux', titre: 'Sur un Raspberry Pi ou un ordinateur Linux',
+    etapes: [
+      'Il faut Docker (sur un Raspberry Pi : curl -fsSL https://get.docker.com | sh).',
+      'Dans le terminal, colle la commande ci-dessous et indique le dossier de ta musique quand elle le demande.',
+      'Attends le message « SonoWalk est prêt ! », puis reviens ici et touche « C’est installé ».',
+    ],
+    commande: `curl -fsSL ${DEPOT}/installer.sh | sh`,
+  },
+};
+export function guideInstallation({ fenetre, toast }) {
+  return new Promise((fini) => {
+    let choix = 'nas';
+    const z = document.createElement('div');
+    z.className = 'natif-guide';
+    const d = fenetre('Installer SonoWalk à la maison', z);
+    const dessiner = () => {
+      const g = GUIDES[choix];
+      z.innerHTML = `<p class="discret">Le serveur garde toute ta musique, les profils de la famille, les radios et la diffusion vers la télé.
+        Il tourne chez toi : rien ne part ailleurs. Il faut une machine allumée à la maison :</p>
+        <div class="natif-onglets">${Object.entries(GUIDES).map(([k, x]) => `<button type="button" class="puce${k === choix ? ' actif' : ''}" data-g="${k}">${x.nom}</button>`).join('')}</div>
+        <h3>${echap(g.titre)}</h3>
+        <ol class="natif-etapes">${g.etapes.map((e) => `<li>${echap(e)}</li>`).join('')}</ol>
+        ${g.commande ? `<pre class="natif-commande">${echap(g.commande)}</pre>` : ''}
+        <div class="natif-actions">
+          <button type="button" class="bouton secondaire" data-envoyer>${g.commande ? 'Envoyer la commande' : 'Envoyer le guide'}</button>
+          ${g.commande ? '<button type="button" class="bouton secondaire" data-copier>Copier</button>' : ''}
+          <button type="button" class="bouton accent" data-fait>C’est installé</button>
+        </div>`;
+      z.querySelectorAll('[data-g]').forEach((b) => { b.onclick = () => { choix = b.dataset.g; dessiner(); }; });
+      z.querySelector('[data-envoyer]').onclick = () => P.partager('Installer SonoWalk',
+        `${g.titre}\n\n${g.etapes.map((e, i) => `${i + 1}. ${e}`).join('\n')}\n\n${g.commande || `Guide et fichier de configuration : ${g.fichier}\nFichier : ${DEPOT}/docker-compose.yml`}\n`);
+      z.querySelector('[data-copier]')?.addEventListener('click', async () => {
+        try { await navigator.clipboard.writeText(g.commande); toast('Commande copiée'); } catch { toast('Copie impossible : utilise « Envoyer »'); }
+      });
+      z.querySelector('[data-fait]').onclick = () => { d.close(); demanderServeur({ fenetre, toast }).then(fini); setTimeout(() => document.querySelector('.natif-chercher')?.click(), 300); };
+    };
+    dessiner();
   });
 }
 

@@ -1,0 +1,4 @@
+*
+!api/app
+!app/avatars
+**/__pycache__
