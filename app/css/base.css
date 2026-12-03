@@ -456,3 +456,36 @@ body:has(#ecran-biblio:not([hidden]) #grille-albums > .ligne-artiste.artiste:fir
   display: grid; place-items: center; background: var(--accent); color: #FFFFFF; font: 700 30px 'Space Grotesk', sans-serif;
   box-shadow: 0 8px 24px var(--ombre); opacity: 0; transform: scale(.6); transition: opacity .15s, transform .15s; pointer-events: none; }
 #index-bulle.visible { opacity: 1; transform: scale(1); }
+
+/* ---------- Appli Android (03/12) ---------- */
+.natif-portes { display: grid; gap: 14px; margin-top: 8px; }
+.natif-porte { display: grid; grid-template-columns: 52px 1fr; grid-template-rows: auto auto; column-gap: 14px; row-gap: 4px; align-items: center;
+  text-align: left; padding: 18px; border-radius: 20px; border: 1px solid var(--bord); background: var(--surface); color: var(--texte);
+  box-shadow: 0 6px 20px rgba(23, 22, 26, .06); font: inherit; cursor: pointer; }
+.natif-porte i { grid-row: 1 / 3; width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center; background: var(--accent); color: #fff; }
+.natif-porte i svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.natif-porte b { font-family: 'Space Grotesk', system-ui, sans-serif; font-size: 1.08rem; }
+.natif-porte small { color: var(--discret, #6B6760); line-height: 1.35; }
+.natif-porte:active { transform: scale(.985); }
+.profil.natif-tel > span { display: grid; place-items: center; width: 72px; height: 72px; border-radius: 50%; background: var(--surface); border: 1px dashed var(--bord); }
+.profil.natif-tel > span svg { width: 32px; height: 32px; fill: none; stroke: var(--texte); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.natif-serveur .champ { display: grid; gap: 6px; margin: 12px 0 6px; }
+.natif-serveur input { font: inherit; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--bord); background: var(--fond); color: var(--texte); }
+.natif-actions { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; margin-top: 10px; }
+.natif-version { margin: 10px 4px 0; text-align: center; }
+/* musique du téléphone, sans serveur : pas de hors ligne ni d'« À upgrader » (les radios, elles, marchent) */
+body.mode-telephone #onglets [data-ecran="hors-ligne"],
+body.mode-telephone #onglets [data-ecran="upgrade"], body.mode-telephone #garder-album { display: none; }
+
+/* boutique de skins (appli Android) */
+.boutique { margin-top: 26px; }
+.boutique h2 { margin-bottom: 4px; }
+.boutique-grille { margin-top: 12px; }
+.carte-boutique { position: relative; }
+.carte-boutique .prix { align-self: flex-start; margin-top: 6px; padding: 4px 12px; border-radius: 999px; font-weight: 700; font-size: .85rem;
+  background: var(--accent); color: #fff; }
+.carte-boutique.possede .prix { background: var(--surface); color: var(--texte); border: 1px solid var(--bord); }
+.carte-boutique .badge-nouveau { position: absolute; top: 10px; left: 10px; padding: 3px 9px; border-radius: 999px; font-size: .72rem; font-weight: 700;
+  background: #17161A; color: #fff; letter-spacing: .02em; }
+
+.credit-avatar { margin: 8px 2px 0; text-align: right; opacity: .75; }

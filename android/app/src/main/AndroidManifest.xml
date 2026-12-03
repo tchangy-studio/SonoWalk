@@ -14,12 +14,16 @@
         android:roundIcon="@mipmap/ic_launcher"
         android:theme="@style/Theme.SonoWalk"
         android:networkSecurityConfig="@xml/reseau"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/sauvegarde"
         android:supportsRtl="true">
 
         <!-- Android Auto : l'appli est une source de musique -->
         <meta-data android:name="com.google.android.gms.car.application" android:resource="@xml/automotive_app_desc" />
 
-        <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop">
+        <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density|fontScale">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

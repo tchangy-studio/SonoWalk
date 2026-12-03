@@ -7,6 +7,8 @@ import { peindreAvatar } from './avatar.js';
 import { regrouper, premierArtiste, cleArtiste, estGenerique, plat } from './regroupe.js';
 import { HorsLigne, QUALITES, garderSession, sessionsGardees, profilsGardes, profilsEnCache } from './hors-ligne.js';
 import { Egaliseur, BANDES, NOMS_BANDES, PREREGLAGES, REGLAGE_DEFAUT, normaliser } from './egaliseur.js';
+import { NATIF, natif, AudioNatif, ApiTelephone, profilTelephone, garderProfilTelephone, demanderServeur, afficherBienvenue,
+  completerProfils, completerMenu, afficherBoutique } from './natif.js';
 
 const $ = (sel, racine = document) => racine.querySelector(sel);
 const ICONE_LUNE = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>';
@@ -44,7 +46,8 @@ function majProfil(champs) {
   Object.assign(etat.profil, champs);
   const s = sessionsGardees()[etat.profil.id];
   if (s) garderSession({ ...s, profil: etat.profil });
-  if (!etat.horsLigne) api('/api/moi/preferences', { methode: 'PUT', json: champs });
+  if (etat.profil.local) garderProfilTelephone(etat.profil);
+  else if (!etat.horsLigne) api('/api/moi/preferences', { methode: 'PUT', json: champs });
 }
 
 // ---------- Navigation ----------
@@ -124,6 +127,7 @@ quandFenetre((d) => {
 function appliquerTheme(theme) {
   document.documentElement.dataset.theme = theme;
   document.querySelector('meta[name="theme-color"]').content = theme === 'sombre' ? '#111114' : '#F6F3EE';
+  natif?.barres(theme === 'sombre' ? '#111114' : '#F6F3EE', theme !== 'sombre');
   document.querySelectorAll('[data-action="theme"]').forEach((b) => {
     b.innerHTML = theme === 'sombre' ? ICONE_SOLEIL : ICONE_LUNE;
     b.setAttribute('aria-label', theme === 'sombre' ? 'Passer en thème clair' : 'Passer en thème sombre');
@@ -152,6 +156,7 @@ function appliquerSkin(id) {
   const skin = etat.skins.find((s) => s.id === id) || etat.skins[0];
   if (!skin) return;
   $('#lecteur').dataset.skin = skin.id;
+  natif?.skin(skin.id);
   $('#nom-skin').textContent = `Skin : ${skin.nom}`;
   (skin.polices || []).forEach((url) => {
     if (!document.querySelector(`link[href="${url}"]`)) {
@@ -331,7 +336,11 @@ function afficherSkins() {
   };
   let actionsSkins = $('#actions-skins');
   if (!actionsSkins) { actionsSkins = document.createElement('div'); actionsSkins.id = 'actions-skins'; actionsSkins.className = 'actions-skins'; grille.before(actionsSkins); }
-  actionsSkins.replaceChildren(creer, imp);
+  if (etat.profil?.local) actionsSkins.replaceChildren(); else actionsSkins.replaceChildren(creer, imp);   // créer, importer : sur le serveur
+  if (NATIF) afficherBoutique(grille, { toast, appliquer: async (id) => {
+    await chargerSkins(); if (skinPerso) poserSkinPerso(skinPerso);
+    majProfil({ skin: id }); appliquerSkin(id); afficherSkins();
+  } });
   grille.replaceChildren(...etat.skins.map((s) => {
     const b = document.createElement('button');
     b.className = 'carte-skin';
@@ -384,6 +393,7 @@ function afficherProfils() {
   g.innerHTML = '<span>⚙</span><b>Gérer</b><small>Espace adulte</small>';
   g.onclick = ouvrirGerer;
   liste.replaceChildren(...boutons, g);
+  if (NATIF) completerProfils(liste, ouvrirTelephone);
 }
 // Menu du profil (clic sur l'avatar) : changer de profil, Gérer (adultes), outils — accessible de partout
 function ouvrirMenuMoi() {
@@ -398,11 +408,12 @@ function ouvrirMenuMoi() {
   const pastille = zone.querySelector('.pastille');
   peindreAvatar(pastille, p);
   zone.querySelector('b').textContent = p.nom;
-  zone.querySelector('small').textContent = p.type === 'parent' ? 'Adulte' : 'Enfant';
+  zone.querySelector('small').textContent = p.local ? 'Musique du téléphone' : p.type === 'parent' ? 'Adulte' : 'Enfant';
   const d = fenetre('Mon profil', zone);
   zone.querySelector('[data-m="profils"]').onclick = () => { d.close(); actions_profils(); };
   const g = zone.querySelector('[data-m="gerer"]');
   if (g) g.onclick = () => { d.close(); ouvrirGerer(); };
+  if (NATIF) completerMenu(zone, d, { profil: p, telephone: ouvrirTelephone, profils: () => actions_profils(), serveur: () => demanderServeur({ fenetre, toast }) });
 }
 let actions_profils = () => {};
 async function ouvrirGerer() {
@@ -455,13 +466,26 @@ async function choisirProfil(p) {
   }
   if (res) ouvrirProfil(res);
 }
+// Appli Android : la musique du téléphone, sans serveur (profil « Ce téléphone » gardé sur l'appareil)
+async function ouvrirTelephone() {
+  if (!(await natif.permission())?.ok) {
+    toast('SonoWalk a besoin de l’accès à la musique : Réglages Android → Applis → SonoWalk → Autorisations.');
+    return;
+  }
+  ouvrirProfil({ profil: profilTelephone(), subsonic: null });
+}
 async function ouvrirProfil({ profil: p, subsonic }) {
   etat.profil = p;
-  etat.api = new Subsonic({ serveur: location.origin, ...subsonic });
-  garderSession({ profil: p, subsonic });
+  etat.api = subsonic ? new Subsonic({ serveur: location.origin, ...subsonic }) : new ApiTelephone();
+  if (subsonic) garderSession({ profil: p, subsonic }); else etat.horsLigne = false;
+  document.body.classList.toggle('mode-telephone', !subsonic);
+  if (NATIF) {
+    natif.session(subsonic ? { ...subsonic, profil: p.nom, skin: p.skin } : null);
+    localStorage.setItem('sonowalk.android.source', subsonic ? 'serveur' : 'telephone');
+  }
   hl.contexte(p, etat.api);
   majBandeauHorsLigne();
-  if (!etat.horsLigne) hl.envoyerAttente().then((n) => { if (n) toast(`${n} écoute(s) et playlist(s) envoyée(s) au serveur`); });
+  if (subsonic && !etat.horsLigne) hl.envoyerAttente().then((n) => { if (n) toast(`${n} écoute(s) et playlist(s) envoyée(s) au serveur`); });
   appliquerTheme(p.theme || 'clair');
   appliquerSkin(p.skin || 'retro-99');
   skinPerso = null; etat.skins = etat.skins.filter((s) => s.id !== 'perso');
@@ -474,7 +498,7 @@ async function ouvrirProfil({ profil: p, subsonic }) {
   chargerAlbums();
   preparerMixes();
   restaurerReprise();
-  if (!etat.horsLigne) diffusion = initDiffusion({ etat, audio, toast, apresChangement: majDiffusion });
+  if (subsonic && !etat.horsLigne && !diffusion) diffusion = initDiffusion({ etat, audio, toast, apresChangement: majDiffusion });
   $('#mini-lecteur').hidden = etat.index < 0;
 }
 
@@ -1046,7 +1070,7 @@ async function lancerMix(type) {
 }
 
 // ---------- Lecture ----------
-const audio = $('#audio');
+const audio = NATIF ? new AudioNatif() : $('#audio');
 let analyseur;
 // une radio est jouée comme une file d'un seul « titre », sans fin : le lecteur, le mini-lecteur et l'égaliseur servent tels quels
 function lireRadio(s) {
@@ -1067,23 +1091,42 @@ function lireFile(titres, index) {
   lireIndex(index);
   afficher('lecteur');
 }
-async function lireIndex(i, { lecture = true, position = 0 } = {}) {
+// titres tels que l'appli Android les attend (adresse du son, pochette, et le titre complet pour le retrouver)
+async function fileNative() {
+  const gardes = await hl.idsGardes().catch(() => new Set());
+  return etat.file.map((t) => {
+    const c = t.coverArt ? String(t.coverArt) : '';
+    return { id: String(t.id), uri: t.radio ? t.url : gardes.has(t.id) ? `natif:hl/${t.id}` : etat.api.flux(t.id, t.suffix),
+      titre: t.title || '', artiste: t.artist || '', album: t.album || '', duree: t.duration || 0, radio: !!t.radio,
+      pochette: t.image || (c ? etat.api.pochette(c, 600) : ''), cle: c ? (c.startsWith('tel-a') ? `tel:${c.slice(5)}` : `srv:${c}`) : '',
+      js: JSON.stringify(t) };
+  });
+}
+async function lireIndex(i, { lecture = true, position = 0, deNatif = false } = {}) {
   if (i < 0 || i >= etat.file.length) return;
   etat.index = i;
   const t = etat.file[i];
-  const local = t.radio ? null : await hl.source(t.id).catch(() => null);      // gardé sur le téléphone : pas de réseau utilisé
+  const local = t.radio || deNatif ? null : await hl.source(t.id).catch(() => null);      // gardé sur le téléphone : pas de réseau utilisé
   if (etat.file[etat.index] !== t) return;                     // un autre titre a été choisi entre-temps
-  if (!local && etat.horsLigne && await verifierReseau() === false) {      // le réseau est peut-être revenu (wifi retrouvé) : on vérifie d'abord
+  if (!deNatif && !local && etat.horsLigne && await verifierReseau() === false) {      // le réseau est peut-être revenu (wifi retrouvé) : on vérifie d'abord
     if (etat.file[etat.index] !== t) return;
     toast(`Hors ligne : « ${t.title} » n’est pas téléchargé sur le téléphone`);
     if (etat.index + 1 < etat.file.length) lireIndex(etat.index + 1, { lecture });
     return;
   }
   if (etat.file[etat.index] !== t) return;
-  const davance = prendrePrecharge(t.id);                      // déjà chargé pendant le titre précédent : départ immédiat
-  audio.src = t.radio ? t.url : (local || davance || etat.api.flux(t.id, t.suffix));
-  if (position) audio.addEventListener('loadedmetadata', () => { audio.currentTime = position; }, { once: true });
-  if (lecture) audio.play().catch(() => toast('Touche ▶ pour reprendre la musique'));
+  if (NATIF) {
+    if (!deNatif) {
+      const titres = await fileNative();
+      if (etat.file[etat.index] !== t) return;
+      audio.lireFile(titres, i, { position, lecture, aleatoire: etat.aleatoire, repetition: etat.repetition });
+    }
+  } else {
+    const davance = prendrePrecharge(t.id);                      // déjà chargé pendant le titre précédent : départ immédiat
+    audio.src = t.radio ? t.url : (local || davance || etat.api.flux(t.id, t.suffix));
+    if (position) audio.addEventListener('loadedmetadata', () => { audio.currentTime = position; }, { once: true });
+    if (lecture) audio.play().catch(() => toast('Touche ▶ pour reprendre la musique'));
+  }
   demarrerSpectre();
   $('#titre-defile').textContent = t.radio ? `${t.title} – en direct ***` : `${i + 1}. ${t.artist} – ${t.title} (${duree(t.duration)}) ***`;
   const infos = [t.suffix?.toUpperCase(), t.bitRate ? `${t.bitRate} kbps` : null, t.samplingRate ? `${Math.round(t.samplingRate / 1000)} kHz` : null];
@@ -1150,12 +1193,14 @@ async function precharger() {
 
 function suivant() {
   if (etat.diffusion) return diffusion.commande('suivant');
+  if (NATIF) return audio.suivant();
   if (etat.aleatoire) return lireIndex(indexSuivant());
   if (etat.index + 1 < etat.file.length) lireIndex(etat.index + 1);
   else if (etat.repetition === 'tout' && etat.file.length) lireIndex(0);
 }
 function precedent() {
   if (etat.diffusion) return diffusion.commande('precedent');
+  if (NATIF) return audio.precedent();
   if (audio.currentTime > 3) { audio.currentTime = 0; return; }
   lireIndex(Math.max(0, etat.index - 1));
 }
@@ -1302,6 +1347,7 @@ function afficherEq() {
 }
 function majEq() {
   egaliseur?.appliquer(reglageEq);
+  natif?.egaliseur(reglageEq);
   clearTimeout(minuterieEq);   // enregistré sur le profil, sans inonder le serveur pendant qu'on glisse
   minuterieEq = setTimeout(() => { if (etat.profil) majProfil({ egaliseur: reglageEq }); }, 800);
 }
@@ -1319,6 +1365,7 @@ function sauverReprise() {
 function restaurerReprise() {
   let r = null;
   try { r = JSON.parse(localStorage.getItem(cleReprise()) || 'null'); } catch { /* rien */ }
+  if (NATIF && reprendreFileNative()) return;      // l'appli joue déjà : on la suit au lieu de relancer
   if (!r || !Array.isArray(r.file) || !r.file.length || Date.now() - r.le > 12 * 3600e3) return;
   etat.file = r.file;
   etat.aleatoire = !!r.aleatoire;
@@ -1326,17 +1373,19 @@ function restaurerReprise() {
   etat.repetition = r.repetition || 'non';
   const rep = $('#bouton-repet');
   if (rep) { rep.dataset.mode = etat.repetition; rep.setAttribute('aria-pressed', String(etat.repetition !== 'non')); }
+  audio.modes?.(etat.aleatoire, etat.repetition);
   lireIndex(Math.min(r.index, r.file.length - 1), { lecture: !!r.enLecture, position: r.position || 0 });
 }
 setInterval(sauverReprise, 5000);
 window.addEventListener('pagehide', sauverReprise);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') sauverReprise(); });
 
-function chargerEq(r) { reglageEq = normaliser(r || REGLAGE_DEFAUT); afficherEq(); egaliseur?.appliquer(reglageEq); }
+function chargerEq(r) { reglageEq = normaliser(r || REGLAGE_DEFAUT); afficherEq(); egaliseur?.appliquer(reglageEq); natif?.egaliseur(reglageEq); }
 
 // Spectre : Web Audio si le serveur autorise CORS, sinon animation simulée
 function demarrerSpectre() {
   if (analyseur !== undefined) return;
+  if (NATIF) { analyseur = null; lancerBoucleSon(); return; }
   try {
     const ctx = new AudioContext();
     const source = ctx.createMediaElementSource(audio);
@@ -1385,7 +1434,7 @@ function dessinerSpectre() {
   // 30/11 : avant, 32 cases de 690 Hz -> les « basses » allaient jusqu'à 2,7 kHz et les « aigus » au-delà de 9 kHz.
   // Maintenant : vraies bandes en Hz (basses 40-250, médiums 250-4000, aigus 4000-14000) et spectre en échelle log.
   const barres = new Array(nb).fill(0);
-  let b = 0, m = 0, a = 0;
+  let b = 0, m = 0, a = 0, sn = null;
   const diffuse = etat.diffusion && etat.diffusion.etat === 'lecture';
   if (analyseur && !audio.paused) {
     if (!donneesSon || donneesSon.length !== analyseur.frequencyBinCount) donneesSon = new Uint8Array(analyseur.frequencyBinCount);
@@ -1401,6 +1450,9 @@ function dessinerSpectre() {
       barres[i] = Math.min(1, bande(f0, f1) * (0.85 + 0.35 * i / (nb - 1)));           // léger relevé des aigus, comme un vrai afficheur
     }
     b = bande(40, 250); m = bande(250, 4000); a = bande(4000, 14000);
+  } else if (NATIF && !audio.paused && !diffuse && (sn = natif.spectre())) {
+    for (let i = 0; i < nb; i++) barres[i] = sn[3 + i] || 0;
+    [b, m, a] = sn;
   } else if (!audio.paused || diffuse) {
     // pas de son sur le téléphone (musique sur la télé, ou navigateur sans Web Audio) : rythme simulé à ~120 battements/min
     const t = Date.now() / 1000, coup = Math.pow(Math.max(0, Math.sin(t * Math.PI * 2)), 6);
@@ -1428,7 +1480,7 @@ audio.addEventListener('timeupdate', () => {
   const t = Math.floor(audio.currentTime);
   $('#temps').textContent = `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
   if (audio.duration) $('#progression').value = Math.round((audio.currentTime / audio.duration) * 1000);
-  if (t >= 8 && !audio.paused) precharger();                  // le titre est lancé pour de bon : on prépare le suivant
+  if (!NATIF && t >= 8 && !audio.paused) precharger();                  // le titre est lancé pour de bon : on prépare le suivant
 });
 audio.addEventListener('play', () => {
   $('#lecteur').classList.add('en-lecture');
@@ -1442,7 +1494,24 @@ audio.addEventListener('pause', () => {
   $('#bouton-lecture').setAttribute('aria-label', 'Lecture');
   $('#mini-lecture').innerHTML = ICONE_LECTURE; $('#mini-lecteur').classList.remove('en-lecture');
 });
+// appli Android : elle enchaîne les titres elle-même ; la page suit et note les écoutes
+audio.addEventListener('transition', (e) => { if (etat.file[e.detail] && !etat.diffusion) lireIndex(e.detail, { deNatif: true }); });
+audio.addEventListener('fintitre', (e) => {
+  const t = etat.file.find((x) => String(x.id) === String(e.detail));
+  if (!t || t.radio || !etat.api) return;
+  if (etat.horsLigne) hl.mettreEnAttente({ type: 'ecoute', id: t.id }); else etat.api.scrobbler(t.id);
+});
+audio.addEventListener('erreurtitre', (e) => toast(e.detail || 'Titre illisible : on passe au suivant'));
+audio.addEventListener('fileexterne', reprendreFileNative);
+function reprendreFileNative() {
+  const f = audio.fileActuelle?.();
+  if (!f) return false;
+  etat.file = f.titres.map((x) => { try { return JSON.parse(x.js); } catch { return { id: x.id, title: x.titre, artist: x.artiste, album: x.album, duration: x.duree }; } });
+  lireIndex(Math.max(0, Math.min(f.index, etat.file.length - 1)), { deNatif: true });
+  return true;
+}
 audio.addEventListener('ended', () => {
+  if (NATIF) return;
   const t = etat.file[etat.index];
   if (t && !t.radio) {
     if (etat.horsLigne) hl.mettreEnAttente({ type: 'ecoute', id: t.id });
@@ -1582,10 +1651,11 @@ document.addEventListener('click', (ev) => {
     lecture: basculerLecture,
     suivant,
     precedent,
-    aleatoire: () => { etat.aleatoire = !etat.aleatoire; el.setAttribute('aria-pressed', String(etat.aleatoire)); },
+    aleatoire: () => { etat.aleatoire = !etat.aleatoire; el.setAttribute('aria-pressed', String(etat.aleatoire)); audio.modes?.(etat.aleatoire, etat.repetition); },
     repetition: () => {   // non → toute la file → ce titre → non (comme Winamp)
       etat.repetition = { non: 'tout', tout: 'un', un: 'non' }[etat.repetition || 'non'];
       el.dataset.mode = etat.repetition;
+      audio.modes?.(etat.aleatoire, etat.repetition);
       el.setAttribute('aria-pressed', String(etat.repetition !== 'non'));
       el.setAttribute('aria-label', `Répétition : ${{ non: 'non', tout: 'toute la file', un: 'ce titre' }[etat.repetition]}`);
       toast({ non: 'Répétition désactivée', tout: 'Répéter toute la file', un: 'Répéter ce titre' }[etat.repetition]);
@@ -1593,7 +1663,7 @@ document.addEventListener('click', (ev) => {
     egaliseur: () => { const z = $('#egaliseur'); z.hidden = !z.hidden; el.setAttribute('aria-pressed', String(!z.hidden)); },
     'sauver-playlist': sauverPlaylist,
     partager: () => { document.querySelector('dialog.fenetre')?.close(); partager(); },
-    diffuser: () => (etat.horsLigne ? toast('Diffuser demande le réseau de la maison.') : diffusion?.ouvrir()),
+    diffuser: () => (etat.profil?.local ? toast('Diffuser demande un serveur SonoWalk.') : etat.horsLigne ? toast('Diffuser demande le réseau de la maison.') : diffusion?.ouvrir()),
     radio: () => {
       document.querySelector('dialog.fenetre')?.close();
       const t = etat.file[etat.index];
@@ -1642,6 +1712,7 @@ if ('mediaSession' in navigator) {
 
 // ---------- Réseau / hors ligne ----------
 async function verifierReseau() {
+  if (etat.profil?.local) return true;
   let ok = false;
   try {
     const c = new AbortController(); const m = setTimeout(() => c.abort(), 4000);
@@ -1736,7 +1807,7 @@ async function ouvrirAlbumOuFile(c) {
 }
 hl.surChangement(() => { if (!$('#ecran-hors-ligne').hidden) afficherHorsLigne(); });
 
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { /* certificat non reconnu, navigation privée… */ });
+if (!NATIF && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { /* certificat non reconnu, navigation privée… */ });
 
 // ---------- Démarrage ----------
 appliquerTheme('clair');
@@ -1744,12 +1815,23 @@ construireEq(); afficherEq();
 await chargerSkins();
 appliquerSkin('retro-99');
 lancerBoucleSon();
+if (NATIF && !natif.serveur()) {
+  // appli Android sans serveur : la musique du téléphone (ou le choix, au premier lancement)
+  if (localStorage.getItem('sonowalk.android.source') === 'telephone') await ouvrirTelephone();
+  if (!etat.profil) {
+    afficherBienvenue({ telephone: ouvrirTelephone, serveur: () => demanderServeur({ fenetre, toast }) });
+    afficher('profils', { pousser: false });
+  }
+} else await demarrerAvecServeur();
+async function demarrerAvecServeur() {
 const infos = await chargerProfils();
 etat.horsLigne = !!infos?.horsLigne;
 majBandeauHorsLigne();
 afficherProfils();
 afficher('profils', { pousser: false });
-if (etat.horsLigne) {                       // sans réseau : on rouvre le dernier profil ouvert sur ce téléphone
+if (NATIF && localStorage.getItem('sonowalk.android.source') === 'telephone') {
+  await ouvrirTelephone();
+} else if (etat.horsLigne) {                       // sans réseau : on rouvre le dernier profil ouvert sur ce téléphone
   const s = sessionsGardees()[localStorage.getItem('sonowalk.dernier-profil')];
   if (s) ouvrirProfil(s);
 } else if (infos && !infos.installe) {
@@ -1759,4 +1841,5 @@ if (etat.horsLigne) {                       // sans réseau : on rouvre le derni
 } else {
   const moi = await api('/api/moi');          // toujours connecté (cookie) : on reprend directement
   if (moi.ok) ouvrirProfil(moi.data);
+}
 }

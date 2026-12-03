@@ -3,6 +3,7 @@
 // Ce qui se fait sans réseau (écoutes, nouvelles playlists) attend dans une file et part au retour à la maison.
 
 import { lisible } from './subsonic.js';
+import { NATIF, natif } from './natif.js';
 
 const BASE = 'sonowalk-hors-ligne';
 const POCHETTES = 'sonowalk-pochettes-v1';     // même cache que le service worker
@@ -60,6 +61,7 @@ export class HorsLigne {
     const db = await this.base();
     const t = await req(db.transaction('titres').objectStore('titres').get(id));
     if (!t) return null;
+    if (t.natif) return `natif:hl/${id}`;
     for (const [k, u] of this.urls) { URL.revokeObjectURL(u); this.urls.delete(k); }   // une seule à la fois
     const u = URL.createObjectURL(t.blob);
     this.urls.set(id, u);
@@ -86,6 +88,11 @@ export class HorsLigne {
     return res;
   }
 
+  async idsGardes() {
+    const db = await this.base();
+    return new Set(await req(db.transaction('titres').objectStore('titres').getAllKeys()));
+  }
+
   async tousLesTitres() {
     const vus = new Map();
     for (const c of await this.collections()) for (const t of await this.titresDe(c)) vus.set(t.id, t);
@@ -103,7 +110,8 @@ export class HorsLigne {
     moi.forEach((id) => { profil += taille.get(id) || 0; });
     const appareil = titres.reduce((s, t) => s + t.taille, 0);
     let libre = null;
-    try { const e = await navigator.storage.estimate(); libre = e.quota - e.usage; } catch { /* pas dispo */ }
+    if (NATIF) libre = natif.libre();
+    else try { const e = await navigator.storage.estimate(); libre = e.quota - e.usage; } catch { /* pas dispo */ }
     return { profil, appareil, limite: this.limiteMo * 1e6, libre };
   }
 
@@ -162,11 +170,19 @@ export class HorsLigne {
       if (p.profil + estime > p.limite) { const e = new Error('Place maximale atteinte pour ce profil.'); e.arret = true; throw e; }
       if (p.libre !== null && estime * 2 > p.libre) { const e = new Error('Le téléphone n’a plus assez de place.'); e.arret = true; throw e; }
       const params = this.qualite === 'original' && !lisible(t.suffix) ? QUALITES.bon.params : QUALITES[this.qualite].params;
-      const rep = await fetch(this.api.url('stream', { id: t.id, ...params }));
-      if (!rep.ok) throw new Error(`« ${t.title} » non téléchargé (${rep.status}).`);
-      const blob = await rep.blob();
+      let blob = null, taille = 0;
+      if (NATIF) {
+        const r = await natif.garder(t.id, this.api.url('stream', { id: t.id, ...params }));
+        if (!r?.ok) throw new Error(`« ${t.title} » non téléchargé (${r?.erreur || 'erreur'}).`);
+        taille = r.taille;
+      } else {
+        const rep = await fetch(this.api.url('stream', { id: t.id, ...params }));
+        if (!rep.ok) throw new Error(`« ${t.title} » non téléchargé (${rep.status}).`);
+        blob = await rep.blob();
+        taille = blob.size;
+      }
       const tx = db.transaction('titres', 'readwrite');
-      tx.objectStore('titres').put({ id: t.id, meta: { ...t, horsLigne: true }, blob, taille: blob.size, le: Date.now(), qualite: this.qualite });
+      tx.objectStore('titres').put({ id: t.id, meta: { ...t, horsLigne: true }, blob, natif: NATIF, taille, le: Date.now(), qualite: this.qualite });
       await fini(tx);
     }
     const tx = db.transaction('collections', 'readwrite');
@@ -203,7 +219,7 @@ export class HorsLigne {
     const gardes = new Set(toutes.flatMap((c) => [...c.titres, ...(c.prevus || [])]));
     tx = db.transaction('titres', 'readwrite');
     const st = tx.objectStore('titres');
-    for (const k of await req(st.getAllKeys())) if (!gardes.has(k)) st.delete(k);
+    for (const k of await req(st.getAllKeys())) if (!gardes.has(k)) { st.delete(k); if (NATIF) natif.oublierFichier(k); }
     await fini(tx);
     this._prevenir();
   }

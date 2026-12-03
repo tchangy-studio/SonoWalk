@@ -1,0 +1,178 @@
+package studio.tchangy.sonowalk
+
+import android.net.Uri
+import android.os.Bundle
+import android.os.StatFs
+import android.webkit.JavascriptInterface
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Player
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+/** Ce que la page peut demander à l'appli (window.SonoWalkAndroid). Rien n'est journalisé ni envoyé ailleurs. */
+class Pont(private val a: MainActivity) {
+    private val reglages get() = a.relais.reglages
+
+    private fun surLeLecteur(f: (Player) -> Unit) = a.principal.post { a.controleur?.let(f) }
+
+    // ---------------------------------------------------------------- appels asynchrones
+    @JavascriptInterface
+    fun appel(id: Int, nom: String, args: String) {
+        a.portee.launch {
+            val j = runCatching { JSONObject(args) }.getOrElse { JSONObject() }
+            val r = runCatching {
+                when (nom) {
+                    "permission" -> JSONObject().put("ok", a.demanderMusique()).toString()
+                    "telephone" -> a.locale.traiter(j)
+                    "requete" -> withContext(Dispatchers.IO) { a.relais.requete(j) }
+                    "garder" -> withContext(Dispatchers.IO) { a.relais.telecharger(j) }
+                    "boutique" -> a.achats.boutique()
+                    "acheter" -> a.achats.acheter(a, j.optString("id"))
+                    "essayerServeur" -> withContext(Dispatchers.IO) { a.relais.essayer(j.optString("adresse")) }
+                    else -> JSONObject().put("erreur", "inconnu").toString()
+                }
+            }.getOrElse { JSONObject().put("erreur", it.message ?: "erreur").toString() }
+            a.repondre(id, r)
+        }
+    }
+
+    // ---------------------------------------------------------------- réglages
+    @JavascriptInterface fun version(): String = runCatching { a.packageManager.getPackageInfo(a.packageName, 0).versionName }.getOrNull() ?: ""
+    @JavascriptInterface fun serveur(): String = a.relais.serveur
+    @JavascriptInterface fun oublierServeur() = a.relais.changerServeur("")
+    @JavascriptInterface fun skin(id: String) { if (id.isNotBlank()) reglages.skin = id }
+    @JavascriptInterface fun barres(couleur: String, clair: Boolean) { a.principal.post { a.barres(couleur, clair) } }
+
+    /** Profil ouvert sur le serveur : Android Auto parcourt la même bibliothèque avec le même jeton Subsonic. */
+    @JavascriptInterface
+    fun session(json: String) {
+        val j = runCatching { JSONObject(json) }.getOrElse { JSONObject() }
+        a.relais.sansServeur = j.optString("utilisateur").isBlank()
+        if (j.optString("utilisateur").isBlank()) {
+            reglages.utilisateur = ""; reglages.jeton = ""; reglages.sel = ""; reglages.profilNom = ""
+            return
+        }
+        reglages.serveurType = "sonowalk"
+        reglages.utilisateur = j.optString("utilisateur"); reglages.jeton = j.optString("t"); reglages.sel = j.optString("s")
+        reglages.profilNom = j.optString("profil")
+        j.optString("skin").takeIf { it.isNotBlank() }?.let { reglages.skin = it }
+    }
+
+    @JavascriptInterface
+    fun egaliseur(json: String) {
+        val j = runCatching { JSONObject(json) }.getOrElse { JSONObject() }
+        val g = j.optJSONArray("gains")
+        Egaliseur.regler(j.optBoolean("actif", true), j.optDouble("preampli", 0.0).toFloat(),
+            FloatArray(10) { (g?.optDouble(it, 0.0) ?: 0.0).toFloat() })
+    }
+
+    @JavascriptInterface fun spectre(): String = Egaliseur.spectre
+    @JavascriptInterface fun etat(): String = a.etat
+
+    // ---------------------------------------------------------------- hors ligne
+    @JavascriptInterface fun oublierFichier(id: String) { a.relais.fichierHorsLigne(id).delete() }
+    @JavascriptInterface fun libre(): String = runCatching { StatFs(a.filesDir.path).availableBytes.toString() }.getOrDefault("0")
+
+    // ---------------------------------------------------------------- lecture
+    @JavascriptInterface
+    fun lireFile(json: String) {
+        val j = JSONObject(json)
+        val cle = j.optString("cle")
+        val t = j.getJSONArray("titres")
+        val items = (0 until t.length()).map { element(t.getJSONObject(it), cle) }
+        val index = j.optInt("index", 0).coerceIn(0, (items.size - 1).coerceAtLeast(0))
+        val position = j.optLong("position", 0)
+        val lecture = j.optBoolean("lecture", true)
+        surLeLecteur { p ->
+            p.setMediaItems(items, index, position)
+            p.prepare()
+            p.playWhenReady = lecture
+        }
+    }
+
+    private fun element(o: JSONObject, cle: String): MediaItem {
+        val pochette = o.optString("pochette").takeIf { it.isNotBlank() }?.let { a.relais.reel(it) }
+        val extras = Bundle().apply {
+            putString("cle", cle); putString("js", o.optString("js")); putString("uri", o.optString("uri"))
+            putString("pochette", o.optString("cle").ifBlank { null })
+        }
+        val radio = o.optBoolean("radio")
+        val md = MediaMetadata.Builder().setTitle(o.optString("titre")).setArtist(o.optString("artiste"))
+            .setAlbumTitle(o.optString("album").ifBlank { null }).setArtworkUri(pochette)
+            .setIsPlayable(true).setIsBrowsable(false)
+            .setMediaType(if (radio) MediaMetadata.MEDIA_TYPE_RADIO_STATION else MediaMetadata.MEDIA_TYPE_MUSIC)
+            .setDurationMs(o.optLong("duree").takeIf { it > 0 }?.times(1000))
+            .setExtras(extras).build()
+        val uri = a.relais.reel(o.optString("uri"))
+        return MediaItem.Builder().setMediaId("app:" + o.optString("id")).setMediaMetadata(md)
+            .setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(uri).setExtras(Bundle().apply { putString("cle", cle) }).build())
+            .build()
+    }
+
+    @JavascriptInterface
+    fun allerA(index: Int, positionMs: Double, lecture: Boolean) = surLeLecteur { p ->
+        if (index in 0 until p.mediaItemCount) { p.seekTo(index, positionMs.toLong()); p.playWhenReady = lecture; if (p.playbackState == Player.STATE_IDLE) p.prepare() }
+    }
+    @JavascriptInterface fun lecture() = surLeLecteur { p -> if (p.playbackState == Player.STATE_ENDED) p.seekTo(0, 0); if (p.playbackState == Player.STATE_IDLE) p.prepare(); p.play() }
+    @JavascriptInterface fun pause() = surLeLecteur { it.pause() }
+    @JavascriptInterface fun aller(ms: Double) = surLeLecteur { it.seekTo(ms.toLong().coerceAtLeast(0)) }
+    @JavascriptInterface fun volume(v: Double) = surLeLecteur { it.volume = v.toFloat().coerceIn(0f, 1f) }
+    @JavascriptInterface fun suivant() = surLeLecteur { if (it.hasNextMediaItem()) it.seekToNextMediaItem() }
+    @JavascriptInterface fun precedent() = surLeLecteur { it.seekToPrevious() }
+    @JavascriptInterface
+    fun modes(aleatoire: Boolean, repetition: String) = surLeLecteur {
+        it.shuffleModeEnabled = aleatoire
+        it.repeatMode = when (repetition) { "tout" -> Player.REPEAT_MODE_ALL; "un" -> Player.REPEAT_MODE_ONE; else -> Player.REPEAT_MODE_OFF }
+    }
+
+    /** La file en cours dans l'appli, pour que la page la reprenne (appli rouverte, file lancée depuis la voiture…). */
+    @JavascriptInterface
+    fun file(): String {
+        var r = ""
+        val fait = CountDownLatch(1)
+        a.principal.post {
+            runCatching {
+                val p = a.controleur
+                if (p != null && p.mediaItemCount > 0) {
+                    val l = JSONArray()
+                    for (i in 0 until p.mediaItemCount) {
+                        val it = p.getMediaItemAt(i)
+                        val m = it.mediaMetadata
+                        val x = m.extras
+                        val js = x?.getString("js")?.takeIf { s -> s.isNotBlank() } ?: jsDepuis(it)
+                        l.put(JSONObject().put("id", it.mediaId.removePrefix("app:")).put("uri", x?.getString("uri") ?: "")
+                            .put("titre", m.title?.toString() ?: "").put("artiste", m.artist?.toString() ?: "").put("album", m.albumTitle?.toString() ?: "")
+                            .put("duree", (m.durationMs ?: 0) / 1000).put("js", js))
+                    }
+                    r = JSONObject().put("titres", l).put("index", p.currentMediaItemIndex)
+                        .put("cle", p.currentMediaItem?.mediaMetadata?.extras?.getString("cle") ?: "").toString()
+                }
+            }
+            fait.countDown()
+        }
+        fait.await(1500, TimeUnit.MILLISECONDS)
+        return r
+    }
+
+    // titre lancé depuis Android Auto : on le décrit comme la page l'aurait fait
+    private fun jsDepuis(it: MediaItem): String {
+        val m = it.mediaMetadata
+        val id = it.mediaId
+        val pochette = m.extras?.getString("pochette") ?: ""
+        val o = JSONObject().put("title", m.title?.toString() ?: "").put("artist", m.artist?.toString() ?: "")
+            .put("album", m.albumTitle?.toString() ?: "").put("duration", (m.durationMs ?: 0) / 1000)
+        when {
+            id.startsWith("tel:t:") -> o.put("id", "tel-t" + id.removePrefix("tel:t:")).put("coverArt", "tel-a" + pochette.removePrefix("tel:"))
+                .put("albumId", "tel-a" + pochette.removePrefix("tel:"))
+            id.startsWith("srv:t:") -> o.put("id", id.removePrefix("srv:t:")).put("coverArt", pochette.removePrefix("srv:"))
+            else -> o.put("id", id)
+        }
+        return o.toString()
+    }
+}

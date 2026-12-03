@@ -1,15 +1,34 @@
 package studio.tchangy.sonowalk
 
 import android.app.PendingIntent
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.ResolvingDataSource
+import androidx.media3.datasource.cache.CacheDataSource
+import androidx.media3.datasource.cache.CacheWriter
+import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
+import androidx.media3.datasource.cache.SimpleCache
+import androidx.media3.database.StandaloneDatabaseProvider
+import android.net.ConnectivityManager
+import android.net.Uri
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaLibraryService.LibraryParams
@@ -25,37 +44,109 @@ import kotlinx.coroutines.guava.future
 import kotlinx.coroutines.launch
 
 /**
- * Le cœur de l'appli : lit la musique en arrière-plan et la présente à Android Auto,
- * à l'écran verrouillé, aux casques Bluetooth et à l'appli elle-même.
+ * Le cœur de l'appli : lit la musique en arrière-plan (file entière, même écran éteint), passe le son dans
+ * l'égaliseur, et présente la bibliothèque à Android Auto, à l'écran verrouillé et aux casques.
  */
 @UnstableApi
 class ServiceLecture : MediaLibraryService() {
     private lateinit var lecteur: ExoPlayer
     private lateinit var session: MediaLibrarySession
     private lateinit var biblio: Bibliotheque
+    private lateinit var relais: Relais
     private val portee = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val dernieresListes = LinkedHashMap<String, List<MediaItem>>()   // pour lire tout l'album quand on touche un titre
     private val recherches = mutableMapOf<String, List<MediaItem>>()
     private var precedent: String? = null
+    private var erreursDeSuite = 0
+    private lateinit var cacheFactory: CacheDataSource.Factory
+    private var avance: Job? = null
+    private var gardees = setOf<String>()
 
     override fun onCreate() {
         super.onCreate()
         biblio = Bibliotheque(this)
-        lecteur = ExoPlayer.Builder(this)
+        relais = Relais(this, Locale(this))   // (sans boutique : le service ne sert que le son)
+        // le son du serveur SonoWalk (radios comprises) demande la session du profil : on joint ses cookies
+        val http = DefaultHttpDataSource.Factory().setUserAgent("SonoWalk-Android").setAllowCrossProtocolRedirects(true)
+            .setConnectTimeoutMs(8000).setReadTimeoutMs(20000)
+        val avecCookies = ResolvingDataSource.Factory(http) { spec ->
+            val s = relais.serveur
+            if (s.isNotBlank() && spec.uri.toString().startsWith(s)) {
+                val ck = relais.enteteCookies()
+                if (ck.isNotEmpty()) spec.withAdditionalHeaders(mapOf("Cookie" to ck)) else spec
+            } else spec
+        }
+        // la musique du serveur passe par un cache : la file en cours y est gardée d'avance (voir garderLaFile)
+        cacheFactory = CacheDataSource.Factory().setCache(cache(this)).setUpstreamDataSourceFactory(avecCookies)
+            .setCacheKeyFactory { spec -> cleCache(spec.uri) }
+        val enCache = ResolvingDataSource.Factory(cacheFactory) { spec -> spec.buildUpon().setFlags(spec.flags or DataSpec.FLAG_DONT_CACHE_IF_LENGTH_UNKNOWN).build() }
+        val sources = DefaultDataSource.Factory(this, enCache)
+        val usine = object : DefaultRenderersFactory(this) {
+            override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink =
+                DefaultAudioSink.Builder(context).setEnableFloatOutput(enableFloatOutput)
+                    .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                    .setAudioProcessors(arrayOf(Egaliseur())).build()
+        }
+        lecteur = ExoPlayer.Builder(this, usine)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(sources))
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
             .setHandleAudioBecomingNoisy(true)
+            .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
         lecteur.addListener(object : Player.Listener {
             override fun onMediaItemTransition(item: MediaItem?, raison: Int) {
                 val avant = precedent
+                // écoutes notées par le serveur pour ce qui se joue depuis Android Auto (la page note les siennes)
                 if (raison == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO && avant != null && avant.startsWith("srv:t:") && biblio.reglages.serveurConfigure)
                     portee.launch { biblio.serveur.ecoute(avant.removePrefix("srv:t:")) }
                 precedent = item?.mediaId
                 if (item != null) habiller(item)
             }
+            override fun onIsPlayingChanged(joue: Boolean) { if (joue) erreursDeSuite = 0 }
+            override fun onTimelineChanged(tl: androidx.media3.common.Timeline, raison: Int) {
+                if (raison == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) garderLaFile()
+            }
+            // titre illisible (fichier abîmé, plus de réseau) : on passe au suivant, sans tourner en rond
+            override fun onPlayerError(e: PlaybackException) {
+                erreursDeSuite++
+                if (erreursDeSuite <= 5 && lecteur.hasNextMediaItem()) {
+                    lecteur.seekToNextMediaItem()
+                    lecteur.prepare()
+                    lecteur.play()
+                }
+            }
         })
         val ouvrir = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         session = MediaLibrarySession.Builder(this, lecteur, Rappels()).setSessionActivity(ouvrir).build()
+    }
+
+    /**
+     * La file en cours est téléchargée d'avance dans le cache (sur wifi : toute la file ; sur données mobiles : les 2 suivants).
+     * Si le serveur ou le réseau coupe, la musique continue. Une nouvelle file remplace l'ancienne dans le cache.
+     */
+    private fun garderLaFile() {
+        avance?.cancel()
+        val uris = (0 until lecteur.mediaItemCount).mapNotNull { lecteur.getMediaItemAt(it).localConfiguration?.uri }
+            .filter { it.scheme == "http" || it.scheme == "https" }
+            .filter { relais.serveur.isNotBlank() && it.toString().startsWith(relais.serveur) && !it.path.orEmpty().startsWith("/api/radios") }
+        if (uris.isEmpty()) return
+        val depart = lecteur.currentMediaItemIndex.coerceAtLeast(0)
+        val ordre = (uris.indices.map { (depart + it) % uris.size }).map { uris[it] }.distinct()
+        val cles = ordre.map(::cleCache).toSet()
+        val c = cache(this)
+        (gardees - cles).forEach { k -> runCatching { c.removeResource(k) } }     // la file d'avant laisse la place
+        gardees = cles
+        val wifi = !(getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered ?: true)
+        val aGarder = if (wifi) ordre.take(200) else ordre.take(3)
+        avance = portee.launch(Dispatchers.IO) {
+            for (u in aGarder) {
+                if (!isActive) break
+                runCatching {
+                    val spec = DataSpec.Builder().setUri(u).setKey(cleCache(u)).build()
+                    CacheWriter(cacheFactory.createDataSourceForDownloading(), spec, null, null).cache()
+                }
+            }
+        }
     }
 
     override fun onGetSession(controleur: MediaSession.ControllerInfo): MediaLibrarySession = session
@@ -65,6 +156,7 @@ class ServiceLecture : MediaLibraryService() {
     }
 
     override fun onDestroy() {
+        avance?.cancel()
         portee.cancel()
         session.release()
         lecteur.release()
@@ -89,9 +181,19 @@ class ServiceLecture : MediaLibraryService() {
         }
     }
 
+    /** Une file venue d'ailleurs que la page (Android Auto, assistant vocal) : marquée pour que la page la reconnaisse. */
+    private fun marquer(items: List<MediaItem>): List<MediaItem> {
+        val cle = "auto-${System.currentTimeMillis()}"
+        return items.map { it.buildUpon().setMediaMetadata(it.mediaMetadata.buildUpon()
+            .setExtras(Bundle(it.mediaMetadata.extras ?: Bundle()).apply { putString("cle", cle) }).build()).build() }
+    }
+
     private suspend fun resoudre(items: List<MediaItem>): List<MediaItem> {
         val res = mutableListOf<MediaItem>()
         for (it in items) {
+            // titre envoyé par la page : l'adresse du son est déjà là
+            val u = it.requestMetadata.mediaUri
+            if (u != null) { res += it.buildUpon().setUri(u).build(); continue }
             val q = it.requestMetadata.searchQuery
             if (it.mediaId.isEmpty() && !q.isNullOrBlank()) {   // « Ok Google, mets … sur SonoWalk »
                 res += biblio.recherche(q).filter { r -> r.mediaMetadata.isPlayable == true }.mapNotNull(biblio::pret)
@@ -103,6 +205,8 @@ class ServiceLecture : MediaLibraryService() {
         }
         return res
     }
+
+    private fun dePage(items: List<MediaItem>) = items.isNotEmpty() && items.all { it.requestMetadata.mediaUri != null }
 
     private inner class Rappels : MediaLibrarySession.Callback {
         override fun onGetLibraryRoot(s: MediaLibrarySession, b: MediaSession.ControllerInfo, p: LibraryParams?): ListenableFuture<LibraryResult<MediaItem>> =
@@ -136,20 +240,35 @@ class ServiceLecture : MediaLibraryService() {
         }
 
         override fun onAddMediaItems(s: MediaSession, c: MediaSession.ControllerInfo, items: MutableList<MediaItem>): ListenableFuture<MutableList<MediaItem>> =
-            portee.future { resoudre(items).toMutableList() }
+            portee.future { (if (dePage(items)) resoudre(items) else marquer(resoudre(items))).toMutableList() }
 
         // Un titre touché dans Android Auto : on lit toute la liste où il se trouvait (l'album, la playlist, le mix)
         override fun onSetMediaItems(s: MediaSession, c: MediaSession.ControllerInfo, items: MutableList<MediaItem>, index: Int, position: Long):
             ListenableFuture<MediaSession.MediaItemsWithStartPosition> = portee.future {
+            if (dePage(items)) return@future MediaSession.MediaItemsWithStartPosition(resoudre(items), index.coerceAtLeast(0), position)
             if (items.size == 1 && items[0].mediaId.isNotEmpty()) {
                 val id = items[0].mediaId
                 val liste = dernieresListes.values.lastOrNull { l -> l.any { it.mediaId == id } && l.all { it.mediaMetadata.isPlayable == true } }
                 if (liste != null) {
-                    val prets = liste.mapNotNull(biblio::pret)
+                    val prets = marquer(liste.mapNotNull(biblio::pret))
                     return@future MediaSession.MediaItemsWithStartPosition(prets, prets.indexOfFirst { it.mediaId == id }.coerceAtLeast(0), position)
                 }
             }
-            MediaSession.MediaItemsWithStartPosition(resoudre(items), index.coerceAtLeast(0), position)
+            MediaSession.MediaItemsWithStartPosition(marquer(resoudre(items)), index.coerceAtLeast(0), position)
         }
     }
+}
+
+/** Un seul cache pour toute l'appli (2 Go au plus, les plus anciens morceaux partent d'abord). */
+@UnstableApi
+private var cacheUnique: SimpleCache? = null
+@UnstableApi
+@Synchronized
+fun cache(context: Context): SimpleCache = cacheUnique ?: SimpleCache(java.io.File(context.cacheDir, "musique"),
+    LeastRecentlyUsedCacheEvictor(2L * 1024 * 1024 * 1024), StandaloneDatabaseProvider(context)).also { cacheUnique = it }
+
+/** Même morceau = même clé, quel que soit le jeton de connexion dans l'adresse. */
+fun cleCache(u: Uri): String {
+    val garder = (u.queryParameterNames - setOf("u", "t", "s", "v", "c", "f", "_")).sorted()
+    return u.path + "?" + garder.joinToString("&") { "$it=${u.getQueryParameter(it)}" }
 }

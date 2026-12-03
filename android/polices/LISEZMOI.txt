@@ -1,0 +1,8 @@
+Polices libres (SIL Open Font License 1.1) gardées dans l’appli Android pour ne rien demander à Google :
+- Exo 2
+- Inter
+- Orbitron
+- Share Tech Mono
+- Space Grotesk
+- VT323
+Textes des licences : OFL-*.txt.

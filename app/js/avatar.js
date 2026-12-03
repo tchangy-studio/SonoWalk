@@ -106,7 +106,7 @@ export function choixAvatar(p, change) {
     else if (onglet === 'degrades') valeurs = DEGRADES.map((_, i) => `d:${i}`);
     else valeurs = [''];
     boite.innerHTML = `<div class="choix-avatar-onglets">${onglets.map(([k, n]) => `<button type="button" class="puce${k === onglet ? ' actif' : ''}" data-o="${k}">${n}</button>`).join('')}</div>
-      <div class="choix-avatar-grille"></div>`;
+      <div class="choix-avatar-grille"></div>${IMAGES_AVATAR[onglet] ? '<p class="discret petit credit-avatar">Illustrations créées avec Gemini (Google)</p>' : ''}`;
     boite.querySelectorAll('[data-o]').forEach((b) => { b.onclick = () => { onglet = b.dataset.o; dessiner(); }; });
     const grille = boite.querySelector('.choix-avatar-grille');
     valeurs.forEach((v) => {
