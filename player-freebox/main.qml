@@ -697,7 +697,14 @@ Application {
         // =================== fenêtre du lecteur ===================
         Rectangle {
             id: fenetre
-            x: 40 * u; y: 40 * u; width: 660 * u; height: 600 * u
+            // veille (03/12, demande de Jérémy) : c'est l'écran du lecteur lui-même qui passe au centre, en grand
+            x: appli.veille ? (appli.width - width) / 2 : 40 * u
+            y: appli.veille ? (appli.height - height) / 2 : 40 * u
+            width: 660 * u; height: 600 * u
+            scale: appli.veille ? Math.min(1.16, appli.height * 0.96 / height) : 1
+            Behavior on x { NumberAnimation { duration: 600; easing.type: Easing.InOutQuad } }
+            Behavior on y { NumberAnimation { duration: 600; easing.type: Easing.InOutQuad } }
+            Behavior on scale { NumberAnimation { duration: 600; easing.type: Easing.InOutQuad } }
             radius: appli.sk.rayon * u; color: appli.sk.sombre
             Rectangle {
                 anchors.fill: parent; anchors.margins: 2 * u; radius: parent.radius; color: appli.sk.clair
@@ -876,7 +883,7 @@ Application {
             // mode d'emploi de la télécommande
             Text {
                 x: 24 * u; y: 524 * u; width: parent.width - 48 * u; wrapMode: Text.WordWrap
-                text: appli.zone === "lecteur"
+                text: appli.veille ? "une flèche pour les menus" : appli.zone === "lecteur"
                       ? "▶‖ pause    <<  >> titre    flèches : menus"
                       : "OK choisir    retour revenir    P+ P- défiler    loupe chercher"
                 color: appli.sk.titre; opacity: 0.85; font.family: appli.pTitre; font.pixelSize: 21 * u * appli.kp
@@ -887,6 +894,8 @@ Application {
         Rectangle {
             id: fenFile
             x: 720 * u; y: 40 * u; width: 520 * u; height: 600 * u
+            opacity: appli.veille ? 0 : 1; visible: opacity > 0
+            Behavior on opacity { NumberAnimation { duration: 400 } }
             radius: appli.sk.rayon * u; color: appli.panneau ? appli.sk.actif : appli.sk.sombre
             Rectangle {
                 anchors.fill: parent; anchors.margins: (appli.panneau ? 4 : 2) * u; radius: parent.radius; color: appli.sk.clair
@@ -1134,66 +1143,6 @@ Application {
                              : (appli.zone === "profils" ? "gauche / droite  choisir   ·   OK  valider   ·   retour  fermer" : "retour  changer de profil")
                        color: appli.codeErreur !== "" ? "#FF6B5A" : appli.sk.titre; font.family: appli.pTitre; font.pixelSize: 18 * u * appli.kp }
             }
-        }
-
-        // =================== vue plein écran « lecture en cours » (03/12) ===================
-        // 45 s sans toucher la télécommande pendant la musique : grande pochette, titre très lisible, avancement et spectre,
-        // sur fond sombre teinté par la pochette. Une flèche ou OK fait revenir les menus ; ▶‖ << >> agissent sans la quitter.
-        Rectangle {
-            id: vueVeille
-            anchors.fill: parent; color: "#050507"
-            opacity: appli.veille ? 1 : 0; visible: opacity > 0
-            Behavior on opacity { NumberAnimation { duration: 700 } }
-            Image { anchors.fill: parent; source: appli.pochette; fillMode: Image.PreserveAspectCrop; opacity: 0.22; asynchronous: true
-                    sourceSize.width: 64; sourceSize.height: 64; smooth: true }
-            Rectangle { anchors.fill: parent
-                        gradient: Gradient { GradientStop { position: 0.0; color: Qt.rgba(0, 0, 0, 0.55) } GradientStop { position: 1.0; color: Qt.rgba(0, 0, 0, 0.9) } } }
-            Rectangle {
-                id: grandePochette
-                x: 90 * u; y: 130 * u; width: 400 * u; height: 400 * u; radius: 14 * u; color: "#1A1A1F"; clip: true
-                border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.12)
-                Text { anchors.centerIn: parent; visible: grandeImage.status !== Image.Ready; text: appli.titre.charAt(0).toUpperCase()
-                       color: "#FFFFFF"; opacity: 0.3; font.family: pExo.name; font.pixelSize: 180 * u; font.bold: true }
-                Image { id: grandeImage; anchors.fill: parent; source: appli.pochette; fillMode: Image.PreserveAspectCrop; asynchronous: true
-                        sourceSize.width: 600; sourceSize.height: 600 }
-            }
-            Column {
-                x: 540 * u; y: 160 * u; width: parent.width - 620 * u; spacing: 14 * u
-                Text { text: appli.enLecture ? "EN LECTURE" : "EN PAUSE"; color: appli.accentsNuit[appli.skinId] || "#8EC5FF"
-                       font.family: pExo.name; font.pixelSize: 20 * u; font.bold: true; font.letterSpacing: 4 * u }
-                Text { width: parent.width; text: appli.titre; color: "#FFFFFF"; wrapMode: Text.WordWrap; maximumLineCount: 2; elide: Text.ElideRight
-                       font.family: pExo.name; font.pixelSize: 52 * u; font.bold: true; lineHeight: 0.95 }
-                Text { width: parent.width; text: appli.artiste; color: "#FFFFFF"; opacity: 0.85; elide: Text.ElideRight
-                       font.family: pExo.name; font.pixelSize: 34 * u }
-                Text { width: parent.width; visible: appli.album !== "" && appli.album !== appli.titre && appli.album.indexOf("Unknown") < 0
-                       text: appli.album; color: "#FFFFFF"; opacity: 0.6; elide: Text.ElideRight; font.family: pExo.name; font.pixelSize: 24 * u }
-            }
-            // spectre en barres fines, couleur d'accent du skin
-            Row {
-                x: 540 * u; y: 410 * u; spacing: 6 * u
-                Repeater {
-                    model: 24
-                    Rectangle {
-                        width: 18 * u; radius: 3 * u; anchors.bottom: parent.bottom
-                        height: Math.max(4 * u, 90 * u * appli.niveaux[index])
-                        color: appli.accentsNuit[appli.skinId] || "#8EC5FF"; opacity: 0.85
-                    }
-                }
-                height: 90 * u
-            }
-            // avancement et temps
-            Item {
-                x: 540 * u; y: 520 * u; width: parent.width - 620 * u; height: 40 * u
-                Rectangle { y: 0; width: parent.width; height: 8 * u; radius: 4 * u; color: Qt.rgba(1, 1, 1, 0.18)
-                            Rectangle { height: parent.height; radius: 4 * u; color: appli.accentsNuit[appli.skinId] || "#8EC5FF"
-                                        width: appli.dur > 0 ? parent.width * Math.min(1, appli.pos / appli.dur) : 0 } }
-                Text { y: 16 * u; text: appli.duree(appli.pos); color: "#FFFFFF"; opacity: 0.8; font.family: pExo.name; font.pixelSize: 22 * u }
-                Text { y: 16 * u; anchors.right: parent.right; text: appli.duree(appli.dur); color: "#FFFFFF"; opacity: 0.8; font.family: pExo.name; font.pixelSize: 22 * u }
-            }
-            Text { x: 90 * u; y: parent.height - 70 * u; text: appli.total > 0 ? "Titre " + appli.rang + " sur " + appli.total : ""
-                   color: "#FFFFFF"; opacity: 0.5; font.family: pExo.name; font.pixelSize: 20 * u }
-            Text { anchors.right: parent.right; anchors.rightMargin: 80 * u; y: parent.height - 70 * u; text: "une flèche pour les menus"
-                   color: "#FFFFFF"; opacity: 0.4; font.family: pExo.name; font.pixelSize: 20 * u }
         }
     }
 
