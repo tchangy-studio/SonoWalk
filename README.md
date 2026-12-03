@@ -104,6 +104,10 @@ Pour la découverte, `sonowalk-api` tourne sur le réseau de l'hôte (`SONOWALK_
 et `SONOWALK_URL_LAN` doit donner l'adresse HTTP du serveur vue par les appareils (ex. `http://10.0.0.86:8090`).
 Le partage de lien d'écoute est dans le menu « ⋯ ».
 
+### Freebox Player
+
+Une appli SonoWalk pour le Freebox Player (Révolution, Delta / Devialet) joue ta musique sur ses enceintes, à la télécommande ou depuis « Diffuser » : voir [docs/freebox-player.md](docs/freebox-player.md).
+
 ## Hors ligne
 
 SonoWalk s'installe sur le téléphone (« Ajouter à l'écran d'accueil ») et s'ouvre sans réseau.

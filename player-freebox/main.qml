@@ -14,11 +14,14 @@ import fbx.application 1.0
 Application {
     id: appli
 
-    // Le bac à sable de l'appli ne joint pas le réseau de la maison : ses requêtes (ordres, pochettes) passent par le
-    // relais de la VM de la Freebox. Le lecteur audio, lui, va chercher la musique directement.
-    property string serveur: "http://192.168.1.9:8766"
+    // Adresse du serveur SonoWalk (03/12, pour la publication) : saisie à la télécommande au premier lancement et gardée
+    // par le Player (réglages de l'appli). Cas particulier : quand l'appli est servie par un relais SonoWalk (serveur sur
+    // un réseau que le bac à sable du Player ne joint pas, voir docs/freebox-player.md), on passe par ce relais.
+    Settings { id: reglages; property string serveur: "" }
+    property string serveur: ""
+    property bool parRelais: /^http:\/\/[^\/]+:8765\//.test(String(Qt.resolvedUrl("main.qml")))
     property string ident: "freebox-salon"
-    property string nomAppareil: "Freebox Player (salon)"
+    property string nomAppareil: parRelais ? "Freebox Player (salon)" : "Freebox Player"
 
     property real u: height / 720          // tout est dessiné pour 720 lignes, puis mis à l'échelle
     property int n: 0                      // numéro du titre en cours, donné par le serveur
@@ -227,7 +230,8 @@ Application {
     function pageProfil() {
         return { titre: "Profil", sel: 0, lignes: [
             { texte: "Changer de profil", sous: profilNom !== "" ? "Profil actuel : " + profilNom : "Qui écoute ?", type: "profils" },
-            { texte: "Thème de la télé : " + (nuit ? "sombre" : "skin d'origine"), sous: nuit ? "OK pour reprendre les couleurs claires du skin" : "OK pour repasser en sombre", type: "theme" }] };
+            { texte: "Thème de la télé : " + (nuit ? "sombre" : "skin d'origine"), sous: nuit ? "OK pour reprendre les couleurs claires du skin" : "OK pour repasser en sombre", type: "theme" },
+            { texte: "Adresse du serveur SonoWalk", sous: parRelais ? "Par le relais de la Freebox" : serveur.replace(/^http:\/\//, ""), type: "adresse" }] };
     }
     function entrer() {
         if (onglet === 4) { piles[4] = [pageProfil()]; montrer(piles[4][0]); zone = "liste"; return; }
@@ -322,6 +326,8 @@ Application {
             choixLigne = l; choixSel = 0; zoneAvantChoix = zone; zone = "choix";
         } else if (l.type === "profils") {
             ouvrirProfils();
+        } else if (l.type === "adresse") {
+            if (!parRelais) ouvrirAdresse(); else message = "Adresse fixée par le relais de la Freebox.";
         } else if (l.type === "theme") {
             nuit = !nuit;
             var s = sel; piles[4] = [pageProfil()]; montrer(piles[4][0]); sel = s;
@@ -391,6 +397,61 @@ Application {
         });
     }
 
+    // ---- adresse du serveur (premier lancement, ou onglet Profil)
+    property string adresseSaisie: ""
+    property int adresseSel: 0
+    property string adresseErreur: ""
+    property bool adresseEssai: false
+    property string zoneAvantAdresse: "onglets"
+    property var touchesAdresse: ["1", "2", "3", "EFFACER", "4", "5", "6", ".", "7", "8", "9", ":", "TOUT EFFACER", "0", "ANNULER", "VALIDER"]
+    function ouvrirAdresse() {
+        zoneAvantAdresse = zone === "adresse" ? "onglets" : zone;
+        adresseSaisie = serveur.replace(/^http:\/\//, ""); adresseSel = 0; adresseErreur = ""; zone = "adresse";
+    }
+    function toucheAdresse(t) {
+        adresseErreur = "";
+        if (t === "EFFACER") adresseSaisie = adresseSaisie.slice(0, -1);
+        else if (t === "TOUT EFFACER") adresseSaisie = "";
+        else if (t === "ANNULER") { if (serveur !== "") zone = zoneAvantAdresse; }
+        else if (t === "VALIDER") essayerAdresse();
+        else if (adresseSaisie.length < 40) adresseSaisie += t;
+    }
+    // on essaie l'adresse avant de la garder : il faut qu'un SonoWalk y réponde
+    function essayerAdresse() {
+        var a = adresseSaisie.trim();
+        if (a === "") { adresseErreur = "Tape l'adresse du serveur, par exemple 192.168.1.20:8090"; return; }
+        if (a.indexOf(":") < 0) a += ":8090";              // port habituel de SonoWalk
+        var url = "http://" + a.replace(/^http:\/\//, "").replace(/\/+$/, "");
+        adresseEssai = true;
+        var x = new XMLHttpRequest();
+        var fini = false;
+        delaiAdresse.rappel = function () { if (fini) return; fini = true; x.abort(); adresseEssai = false; adresseErreur = "Aucune réponse de " + a + ". Vérifie l'adresse et que le serveur est allumé."; };
+        delaiAdresse.restart();
+        x.onreadystatechange = function () {
+            if (x.readyState !== 4 || fini) return;
+            fini = true; delaiAdresse.stop(); adresseEssai = false;
+            var d = null;
+            try { d = JSON.parse(x.responseText || "null"); } catch (e) { d = null; }
+            if (x.status === 200 && d && d.profils) {
+                reglages.serveur = url;
+                appli.changerServeur(url);
+                appli.ouvrirProfils();
+            } else adresseErreur = x.status ? "Ce n'est pas un serveur SonoWalk (réponse " + x.status + ")." : "Pas de réponse de " + a + ".";
+        };
+        x.open("GET", url + "/api/recepteur/profils");
+        x.send();
+    }
+    Timer { id: delaiAdresse; interval: 6000; property var rappel: null; onTriggered: if (rappel) rappel() }
+    function changerServeur(url) {
+        var ancien = enAttente;
+        enAttente = null;
+        if (ancien) ancien.abort();
+        serveur = url;
+        session = ""; profilNom = ""; piles = [[], [], [], [], []]; resultats = [];
+        console.log("[sonowalk] serveur : " + url);
+        attendre();
+    }
+
     // ---- « qui écoute ? »
     function ouvrirProfils() {
         zone = "profils"; codeErreur = "";
@@ -449,6 +510,7 @@ Application {
 
     // ---- ordres du serveur
     function attendre() {
+        if (serveur === "") return;
         var x = new XMLHttpRequest();
         enAttente = x;
         x.onreadystatechange = function () {
@@ -514,6 +576,7 @@ Application {
     Timer { id: attenteSpectre; interval: 1500; onTriggered: appli.demanderSpectre() }
 
     function rendreCompte(touche) {
+        if (serveur === "") return;
         var x = new XMLHttpRequest();
         x.open("POST", serveur + "/api/recepteur/etat");
         x.setRequestHeader("Content-Type", "application/json");
@@ -674,6 +737,17 @@ Application {
                 else if (ok && n) appli.choisirProfil(appli.profils[appli.profilSel]);
                 else if (retour) appli.zone = appli.session !== "" ? "onglets" : "lecteur";
                 else return;
+            } else if (z === "adresse") {
+                // pavé 4 × 4 : chiffres, point, deux-points, effacer, valider ; les touches chiffrées tapent directement
+                if (appli.adresseEssai) { }
+                else if (chiffre >= 0) appli.toucheAdresse(String(chiffre));
+                else if (k === Qt.Key_Right) appli.adresseSel = Math.min(15, appli.adresseSel + 1);
+                else if (k === Qt.Key_Left) appli.adresseSel = Math.max(0, appli.adresseSel - 1);
+                else if (k === Qt.Key_Down) appli.adresseSel = Math.min(15, appli.adresseSel + 4);
+                else if (k === Qt.Key_Up) appli.adresseSel = Math.max(0, appli.adresseSel - 4);
+                else if (ok) appli.toucheAdresse(appli.touchesAdresse[appli.adresseSel]);
+                else if (retour) { if (appli.serveur !== "") appli.zone = appli.zoneAvantAdresse; else appli.toucheAdresse("EFFACER"); }
+                else return;
             } else if (z === "code") {
                 // pavé à l'écran : 1 2 3 / 4 5 6 / 7 8 9 / effacer 0 annuler (pour un enfant, 1 à 9 sont ses dessins)
                 if (chiffre >= 0) appli.chiffreCode(chiffre);
@@ -724,7 +798,7 @@ Application {
                             color: appli.enLecture ? appli.sk.lcdTexte : appli.sk.sombre; border.width: 1; border.color: appli.sk.sombre }
                 Text { x: 28 * u; anchors.verticalCenter: parent.verticalCenter; text: "SONOWALK"; color: appli.sk.titre
                        font.family: appli.pTitre; font.pixelSize: 24 * u * appli.kp; font.bold: true; font.letterSpacing: 5 * u }
-                Text { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; text: appli.relie ? appli.sk.nom.toUpperCase() : "RECHERCHE DE LA MAISON"
+                Text { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; text: appli.relie ? appli.sk.nom.toUpperCase() : "RECHERCHE DU SERVEUR"
                        color: appli.sk.titre; opacity: 0.7; font.family: appli.pTitre; font.pixelSize: 16 * u * appli.kp; font.letterSpacing: 2 * u }
             }
 
@@ -889,7 +963,7 @@ Application {
                 text: appli.veille ? "une flèche pour les menus" : appli.zone === "lecteur"
                       ? "▶‖ pause    <<  >> titre    flèches : menus"
                       : "OK choisir    retour revenir    P+ P- défiler    loupe chercher"
-                color: appli.sk.titre; opacity: 0.85; font.family: appli.pTitre; font.pixelSize: 21 * u * appli.kp
+                color: appli.sk.titre; opacity: 0.85; font.family: appli.pTitre; font.pixelSize: (appli.pixel ? 17 : 21) * u * appli.kp
             }
         }
 
@@ -925,7 +999,7 @@ Application {
                         Text { anchors.centerIn: parent; text: index === 4 && appli.profilNom !== "" ? appli.profilNom.toUpperCase() : appli.nomsOnglets[index]
                                width: parent.width - 6 * u; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight
                                color: choisi && appli.zone === "onglets" ? appli.sk.actifTexte : appli.sk.titre; opacity: choisi ? 1 : 0.65
-                               font.family: appli.pTitre; font.pixelSize: 17 * u * appli.kp; font.bold: true }
+                               font.family: appli.pTitre; font.pixelSize: 16 * u * appli.kp; font.bold: true }
                     }
                 }
             }
@@ -1061,6 +1135,49 @@ Application {
             }
         }
 
+        // =================== adresse du serveur SonoWalk ===================
+        Rectangle {
+            visible: appli.zone === "adresse"
+            anchors.fill: parent; color: Qt.rgba(0, 0, 0, 0.88)
+            Rectangle {
+                anchors.centerIn: parent; width: 1000 * u; height: 560 * u; radius: 16 * u
+                color: appli.sk.fond1; border.width: 3 * u; border.color: appli.sk.sombre
+                Text { x: 40 * u; y: 30 * u; text: "ADRESSE DU SERVEUR SONOWALK"; color: appli.sk.titre
+                       font.family: appli.pTitre; font.pixelSize: 30 * u * appli.kp; font.bold: true; font.letterSpacing: 3 * u }
+                Text { x: 40 * u; y: 84 * u; width: 460 * u; wrapMode: Text.WordWrap; color: appli.sk.titre; opacity: 0.85
+                       font.family: appli.pTitre; font.pixelSize: 20 * u * appli.kp
+                       text: "SonoWalk joue la musique de ton serveur SonoWalk. Tape son adresse sur ton réseau, par exemple 192.168.1.20:8090. Sans port précisé, c'est 8090.\n\nTouches chiffrées de la télécommande, ou flèches et OK." }
+                Rectangle {
+                    x: 40 * u; y: 300 * u; width: 460 * u; height: 64 * u; radius: 8 * u; color: appli.sk.fileFond
+                    border.width: 2 * u; border.color: appli.sk.titre
+                    Text { x: 18 * u; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 36 * u; elide: Text.ElideLeft
+                           text: appli.adresseSaisie === "" ? "192.168.1.20:8090" : appli.adresseSaisie + "▌"
+                           color: appli.sk.fileTexte; opacity: appli.adresseSaisie === "" ? 0.4 : 1; font.family: appli.pLcd; font.pixelSize: 32 * u * appli.kp }
+                }
+                Text { x: 40 * u; y: 384 * u; width: 460 * u; wrapMode: Text.WordWrap
+                       text: appli.adresseEssai ? "Recherche de SonoWalk…" : appli.adresseErreur
+                       color: appli.adresseEssai ? appli.sk.titre : "#FF6B5A"; font.family: appli.pTitre; font.pixelSize: 20 * u * appli.kp }
+                Grid {
+                    x: 540 * u; y: 84 * u; columns: 4; spacing: 10 * u
+                    Repeater {
+                        model: 16
+                        Rectangle {
+                            property string t: appli.touchesAdresse[index]
+                            property bool ici: index === appli.adresseSel
+                            width: 100 * u; height: 92 * u; radius: 10 * u
+                            color: ici ? appli.sk.actif : (t === "VALIDER" ? Qt.rgba(1, 1, 1, 0.10) : appli.sk.fond2)
+                            border.width: ici ? 4 * u : 2 * u; border.color: ici ? "#FFFFFF" : appli.sk.sombre
+                            scale: ici ? 1.06 : 1
+                            Text { anchors.centerIn: parent; width: parent.width - 8 * u; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap
+                                   text: parent.t === "EFFACER" ? "⌫" : parent.t
+                                   color: parent.ici ? appli.sk.actifTexte : appli.sk.titre; font.family: appli.pTitre; font.bold: true
+                                   font.pixelSize: (parent.t.length > 1 && parent.t !== "EFFACER" ? 15 : 34) * u * appli.kp }
+                        }
+                    }
+                }
+            }
+        }
+
         // =================== « qui écoute ? » et code ===================
         Rectangle {
             visible: appli.zone === "profils" || appli.zone === "code"
@@ -1149,5 +1266,12 @@ Application {
         }
     }
 
-    Component.onCompleted: { console.log("[sonowalk] récepteur démarré, serveur " + serveur); attendre(); attenteProfil.start(); }
+    Component.onCompleted: {
+        // relais (installation de développement) : le serveur est le relais lui-même ; sinon l'adresse gardée, ou on la demande
+        if (parRelais) serveur = String(Qt.resolvedUrl("main.qml")).replace(/^(http:\/\/[^\/:]+):8765\/.*$/, "$1:8766");
+        else serveur = reglages.serveur;
+        console.log("[sonowalk] récepteur démarré, serveur " + (serveur || "à saisir"));
+        if (serveur === "") { zone = "adresse"; return; }
+        attendre(); attenteProfil.start();
+    }
 }

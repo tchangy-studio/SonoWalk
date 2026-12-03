@@ -1,0 +1,15 @@
+{
+    "name": "SonoWalk",
+    "identifier": "fr.tchangy.sonowalk",
+    "description": "Ta musique sur les enceintes du Player, depuis ton serveur SonoWalk : bibliothèque, radios, recherche, skins de lecteur rétro, pilotage depuis le téléphone.",
+    "capabilities": {
+        "net_lan": "required",
+        "net_wan": "optional"
+    },
+    "entryPoints": {
+        "main": {
+            "file": "main.qml",
+            "default": true
+        }
+    }
+}

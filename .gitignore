@@ -15,3 +15,4 @@ app/android/*.apk
 windows/.outils/
 windows/.nuget/
 app/telecharger/
+player-freebox/dist/
