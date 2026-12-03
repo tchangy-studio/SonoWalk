@@ -17,11 +17,22 @@ Application {
     // Adresse du serveur SonoWalk (03/12, pour la publication) : saisie à la télécommande au premier lancement et gardée
     // par le Player (réglages de l'appli). Cas particulier : quand l'appli est servie par un relais SonoWalk (serveur sur
     // un réseau que le bac à sable du Player ne joint pas, voir docs/freebox-player.md), on passe par ce relais.
-    Settings { id: reglages; property string serveur: "" }
+    // Identifiant de l'appareil (03/12, pour le Free Store) : tiré au hasard au premier lancement et gardé, pour que deux
+    // Players (deux maisons, ou deux pièces) ne se marchent pas dessus. Il commence par « freebox- » : le serveur s'en sert
+    // pour réveiller le Player par Home Assistant. Le relais de la maison garde son nom fixe « freebox-salon ».
+    Settings { id: reglages; property string serveur: ""; property string ident: "" }
     property string serveur: ""
     property bool parRelais: /^http:\/\/[^\/]+:8765\//.test(String(Qt.resolvedUrl("main.qml")))
-    property string ident: "freebox-salon"
-    property string nomAppareil: parRelais ? "Freebox Player (salon)" : "Freebox Player"
+    property string ident: "freebox-salon"          // remplacé au démarrage, voir identAppareil()
+    property string nomAppareil: parRelais ? "Freebox Player (salon)" : "Freebox Player (" + ident.slice(-4).toUpperCase() + ")"
+    function identAppareil() {
+        if (!/^freebox-[0-9a-f]{8}$/.test(reglages.ident)) {
+            var h = "";
+            for (var i = 0; i < 8; i++) h += Math.floor(Math.random() * 16).toString(16);
+            reglages.ident = "freebox-" + h;
+        }
+        return reglages.ident;
+    }
 
     property real u: height / 720          // tout est dessiné pour 720 lignes, puis mis à l'échelle
     property int n: 0                      // numéro du titre en cours, donné par le serveur
@@ -1270,6 +1281,7 @@ Application {
         // relais (installation de développement) : le serveur est le relais lui-même ; sinon l'adresse gardée, ou on la demande
         if (parRelais) serveur = String(Qt.resolvedUrl("main.qml")).replace(/^(http:\/\/[^\/:]+):8765\/.*$/, "$1:8766");
         else serveur = reglages.serveur;
+        if (!parRelais) ident = identAppareil();      // lu ici, comme l'adresse : les réglages sont chargés à ce moment
         console.log("[sonowalk] récepteur démarré, serveur " + (serveur || "à saisir"));
         if (serveur === "") { zone = "adresse"; return; }
         attendre(); attenteProfil.start();

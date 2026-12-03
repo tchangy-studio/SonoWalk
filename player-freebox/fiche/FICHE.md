@@ -2,7 +2,7 @@
 
 ## Identité
 - **Nom** : SonoWalk
-- **Identifiant** : `fr.tchangy.sonowalk`
+- **Identifiant** : `studio.tchangy.sonowalk`
 - **Éditeur** : Tchangy Studio
 - **Catégorie** : Musique
 - **Prix** : gratuit

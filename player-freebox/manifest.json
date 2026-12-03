@@ -1,6 +1,6 @@
 {
     "name": "SonoWalk",
-    "identifier": "fr.tchangy.sonowalk",
+    "identifier": "studio.tchangy.sonowalk",
     "description": "La musique de la maison sur le Freebox Player",
     "capabilities": {
         "net_lan": "required",

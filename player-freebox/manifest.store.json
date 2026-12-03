@@ -1,6 +1,6 @@
 {
     "name": "SonoWalk",
-    "identifier": "fr.tchangy.sonowalk",
+    "identifier": "studio.tchangy.sonowalk",
     "description": "Ta musique sur les enceintes du Player, depuis ton serveur SonoWalk : bibliothèque, radios, recherche, skins de lecteur rétro, pilotage depuis le téléphone.",
     "capabilities": {
         "net_lan": "required",
