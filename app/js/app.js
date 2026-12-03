@@ -1310,6 +1310,7 @@ function ajouterFile(t) {
   toast(`« ${t.title} » ajouté à la file`);
 }
 function afficherFile() {
+  hl.idsGardes().then((g) => document.querySelectorAll('#file-attente li').forEach((li, i) => li.classList.toggle('garde', g.has(etat.file[i]?.id)))).catch(() => {});
   $('#file-attente').replaceChildren(...etat.file.map((t, i) => {
     const li = document.createElement('li');
     li.className = i === etat.index ? 'actif' : '';
@@ -1833,6 +1834,37 @@ async function ouvrirAlbumOuFile(c) {
   if (titres.length) lireFile(titres, 0);
 }
 hl.surChangement(() => { if (!$('#ecran-hors-ligne').hidden) afficherHorsLigne(); });
+// Téléchargement de la file en cours : une barre sous « File d'attente » (et la ligne d'état de l'écran Hors ligne)
+function majProgression(c) {
+  let z = $('#hl-file-progression');
+  if (!z) {
+    z = document.createElement('div');
+    z.id = 'hl-file-progression';
+    z.innerHTML = '<span></span><i><b></b></i>';
+    $('#file-attente').before(z);
+  }
+  if (c) {
+    const total = c.total || 1, part = Math.min(1, (c.fait + (c.pct || 0)) / total);
+    const texte = `${c.cle?.endsWith('|file-en-cours') ? 'File gardée sur le téléphone' : `Téléchargement : ${c.nom}`} · ${c.fait}/${total}${c.titre ? ` · ${c.titre} ${Math.round((c.pct || 0) * 100)} %` : ''}`;
+    z.querySelector('span').textContent = texte;
+    z.querySelector('b').style.width = `${Math.round(part * 100)}%`;
+    z.hidden = false;
+    z.classList.remove('fini');
+    const ligne = $('#hl-cours');
+    if (ligne && !$('#ecran-hors-ligne').hidden) ligne.textContent = texte;
+  } else if (!z.hidden) {
+    z.querySelector('span').textContent = '✓ File gardée sur le téléphone : la musique continue même si le serveur coupe';
+    z.querySelector('b').style.width = '100%';
+    z.classList.add('fini');
+    clearTimeout(majProgression.t);
+    majProgression.t = setTimeout(() => { z.hidden = true; }, 5000);
+  }
+  if (!c || c.pct === 0) afficherFileGardes();
+}
+function afficherFileGardes() {
+  hl.idsGardes().then((g) => document.querySelectorAll('#file-attente li').forEach((li, i) => li.classList.toggle('garde', g.has(etat.file[i]?.id)))).catch(() => {});
+}
+if (!NATIF) hl.surProgression(majProgression);
 
 if (!NATIF && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { /* certificat non reconnu, navigation privée… */ });
 

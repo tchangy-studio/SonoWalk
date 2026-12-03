@@ -39,6 +39,14 @@ export class HorsLigne {
     this.travaux = [];              // collections à télécharger
     this.enCours = null;            // { cle, nom, fait, total }
     this.ecouteurs = new Set();
+    this.progres = new Set();       // progression fine (octets du titre en cours), sans tout redessiner
+  }
+  surProgression(f) { this.progres.add(f); return () => this.progres.delete(f); }
+  _progresser(forcer = false) {
+    const m = Date.now();
+    if (!forcer && m - (this._dernierProgres || 0) < 250) return;
+    this._dernierProgres = m;
+    this.progres.forEach((f) => { try { f(this.enCours); } catch { /* rien */ } });
   }
 
   async base() { return this.db || (this.db = await ouvrirBase()); }
@@ -153,11 +161,14 @@ export class HorsLigne {
           if (e.arret) { this.travaux = []; break; }
         }
         this.enCours.fait += 1;
+        this.enCours.pct = 0;
         this._prevenir();
+        this._progresser(true);
       }
     }
     this.enCours = null;
     this._prevenir();
+    this._progresser(true);
   }
 
   async _un(cle, t) {
@@ -178,7 +189,20 @@ export class HorsLigne {
       } else {
         const rep = await fetch(this.api.url('stream', { id: t.id, ...params }));
         if (!rep.ok) throw new Error(`« ${t.title} » non téléchargé (${rep.status}).`);
-        blob = await rep.blob();
+        // lu par morceaux pour montrer l'avancement du titre (taille connue, ou estimée d'après la durée)
+        const attendu = Number(rep.headers.get('Content-Length')) || (t.duration || 240) * (QUALITES[this.qualite].params.maxBitRate || 900) * 125;
+        const morceaux = [];
+        let recu = 0;
+        if (this.enCours) { this.enCours.titre = t.title; this.enCours.pct = 0; }
+        const lecteur = rep.body.getReader();
+        for (;;) {
+          const { done, value } = await lecteur.read();
+          if (done) break;
+          morceaux.push(value);
+          recu += value.length;
+          if (this.enCours) { this.enCours.pct = Math.min(0.99, recu / attendu); this._progresser(); }
+        }
+        blob = new Blob(morceaux, { type: rep.headers.get('Content-Type') || 'audio/mpeg' });
         taille = blob.size;
       }
       const tx = db.transaction('titres', 'readwrite');
