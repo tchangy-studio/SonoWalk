@@ -75,10 +75,38 @@ Application {
         "poche-lcd": { nom: "LCD de poche", page1: "#4A4954", page2: "#2E2D33", fond1: "#D9D6CF", fond2: "#C4C0B7", clair: "#F2F0EA", sombre: "#8F8B82", rayon: 12, titre: "#2E3A8C", lcd1: "#9BBC0F", lcd2: "#8BAC0F", lcdTexte: "#0F380F", lcdRayon: 4, bas: "#306230", milieu: "#306230", haut: "#0F380F", bFond: "#A8305A", bTexte: "#F3E9EE", bRond: true, bBord: "#5E1430", bPrincipal: "#A8305A", fileFond: "#9BBC0F", fileTexte: "#0F380F", actif: "#306230", actifTexte: "#9BBC0F" },
         "autoradio": { nom: "Autoradio 2002", page1: "#1B1C1F", page2: "#050506", fond1: "#3E4146", fond2: "#1B1C1F", clair: "#6E7278", sombre: "#0A0A0B", rayon: 4, titre: "#E6E8EB", lcd1: "#030603", lcd2: "#020402", lcdTexte: "#39FF4A", lcdRayon: 3, bas: "#39FF4A", milieu: "#39FF4A", haut: "#FF2E2E", bFond: "#44474C", bTexte: "#D8DADD", bRond: false, bBord: "#0A0A0B", bPrincipal: "#44474C", fileFond: "#020402", fileTexte: "#39FF4A", actif: "#145A1B", actifTexte: "#B8FFBE" },
         "minidisc": { nom: "MiniDisc bleu", page1: "#1E4F88", page2: "#0B2341", fond1: "#3F7FC0", fond2: "#1E4F88", clair: "#7FB2E6", sombre: "#133A66", rayon: 16, titre: "#E8F1FB", lcd1: "#C9CDB8", lcd2: "#B5BAA3", lcdTexte: "#2D3324", lcdRayon: 10, bas: "#4A5340", milieu: "#4A5340", haut: "#1E4F88", bFond: "#D6D9DD", bTexte: "#2A3340", bRond: true, bBord: "#6F7781", bPrincipal: "#D6D9DD", fileFond: "#C9CDB8", fileTexte: "#2D3324", actif: "#2A64A6", actifTexte: "#FFFFFF" },
-        "champagne": { nom: "Hi-fi champagne", page1: "#5A4A28", page2: "#2A2112", fond1: "#F3E7C9", fond2: "#CDB987", clair: "#FFF8E6", sombre: "#9C8656", rayon: 6, titre: "#4A3A1C", lcd1: "#F7DFA0", lcd2: "#EBC873", lcdTexte: "#3B2A0A", lcdRayon: 4, bas: "#6B4E14", milieu: "#6B4E14", haut: "#C0392B", bFond: "#2E2E2E", bTexte: "#F3E7C9", bRond: true, bBord: "#CDB987", bPrincipal: "#2E2E2E", fileFond: "#F7EBD0", fileTexte: "#3B2A0A", actif: "#6B4E14", actifTexte: "#F7DFA0" }
+        "champagne": { nom: "Hi-fi champagne", page1: "#5A4A28", page2: "#2A2112", fond1: "#F3E7C9", fond2: "#CDB987", clair: "#FFF8E6", sombre: "#9C8656", rayon: 6, titre: "#4A3A1C", lcd1: "#F7DFA0", lcd2: "#EBC873", lcdTexte: "#3B2A0A", lcdRayon: 4, bas: "#6B4E14", milieu: "#6B4E14", haut: "#C0392B", bFond: "#2E2E2E", bTexte: "#F3E7C9", bRond: true, bBord: "#CDB987", bPrincipal: "#2E2E2E", fileFond: "#F7EBD0", fileTexte: "#3B2A0A", actif: "#6B4E14", actifTexte: "#F7DFA0" },
+        "k7": { nom: "K7", page1: "#2A2A2E", page2: "#0E0E10", fond1: "#3C3C42", fond2: "#26262A", clair: "#5A5A62", sombre: "#101012", rayon: 10, titre: "#F1E3C3", lcd1: "#F1E3C3", lcd2: "#E5D5B0", lcdTexte: "#2A1E10", lcdRayon: 8, bas: "#E8742A", milieu: "#D23B2A", haut: "#2A1E10", bFond: "#D9D6CF", bTexte: "#2B2B2E", bRond: false, bBord: "#6D7078", bPrincipal: "#FF8A3D", fileFond: "#F1E3C3", fileTexte: "#2A1E10", actif: "#D9561B", actifTexte: "#FFFFFF" }
     })
+    // couleur d'accent de chaque skin en mode nuit (sur fond sombre)
+    property var accentsNuit: ({ "retro-99": "#3BFF6B", "chrome-liquide": "#7FD6FF", "platine": "#8EC5FF", "poche-lcd": "#B6D53C",
+                                 "autoradio": "#39FF4A", "minidisc": "#9CC8F5", "champagne": "#F2C77A", "k7": "#FF9A4D" })
     property string skinId: "retro-99"
-    property var sk: skins[skinId] || skins["retro-99"]
+    // Télé (03/12) : sombre par défaut, pour ne pas éblouir le salon le soir ; les skins clairs restent en option (onglet Profil)
+    property bool nuit: true
+    property var sk: nuit ? versNuit(skins[skinId] || skins["retro-99"], accentsNuit[skinId] || "#8EC5FF") : (skins[skinId] || skins["retro-99"])
+    function clarte(c) {                       // luminosité 0 à 1 d'une couleur "#RRGGBB"
+        var r = parseInt(c.substr(1, 2), 16), g = parseInt(c.substr(3, 2), 16), b = parseInt(c.substr(5, 2), 16);
+        return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+    }
+    // version sombre d'un skin : ce qui est clair (boîtier, écran, liste) passe en sombre, l'accent du skin reste
+    function versNuit(s, acc) {
+        var n = {}, k;
+        for (k in s) n[k] = s[k];
+        n.page1 = "#101014"; n.page2 = "#020203";
+        if (clarte(s.fond1) > 0.42) {
+            n.fond1 = "#2A2B31"; n.fond2 = "#17181C"; n.clair = "#44464E"; n.sombre = "#050506"; n.titre = "#E8E9EC";
+            n.bFond = "#383A41"; n.bTexte = "#E8E9EC"; n.bBord = "#5A5D66"; n.bPrincipal = acc;
+        }
+        if (clarte(s.lcd1) > 0.42) {
+            n.lcd1 = "#11161A"; n.lcd2 = "#080B0D"; n.lcdTexte = acc;
+            n.bas = acc; n.milieu = acc; n.haut = "#FFFFFF";
+        }
+        if (clarte(s.fileFond) > 0.42) { n.fileFond = "#0E1114"; n.fileTexte = "#E8E9EC"; }
+        if (clarte(n.actif) > 0.55 || clarte(n.actif) < 0.12) n.actif = acc;
+        n.actifTexte = clarte(n.actif) > 0.55 ? "#0B0B0E" : "#FFFFFF";
+        return n;
+    }
 
     // polices des skins (libres, licence OFL), embarquées avec l'appli : dossier polices/
     FontLoader { id: pRetro; source: "polices/vt323.ttf" }
@@ -87,7 +115,7 @@ Application {
     FontLoader { id: pExo; source: "polices/exo2.ttf" }
     property bool pixel: skinId === "retro-99" || skinId === "poche-lcd"
     property string pTitre: (skinId === "chrome-liquide" || skinId === "autoradio") ? pChrome.name
-                          : ((skinId === "platine" || skinId === "minidisc" || skinId === "champagne") ? pExo.name : pRetro.name)
+                          : ((skinId === "platine" || skinId === "minidisc" || skinId === "champagne" || skinId === "k7") ? pExo.name : pRetro.name)
     property string pLcd: pixel ? pRetro.name : pMono.name
     property real kp: pixel ? 1.25 : 1.0      // la police pixel (VT323) est petite à corps égal
 
@@ -117,8 +145,12 @@ Application {
     property bool chargement: false
     property string saisie: ""
     property int toucheSel: 0
+    // clavier régulier (03/12) : 6 colonnes identiques (lettres puis chiffres), et une dernière rangée de 3 grandes touches
+    property int colsClavier: 6
     property var touches: ["A","B","C","D","E","F","G","H","I","J","K","L","M","N","O","P","Q","R","S","T","U","V","W","X",
                            "Y","Z","0","1","2","3","4","5","6","7","8","9","ESPACE","EFFACER","TOUT EFFACER"]
+    // mise en veille de l'affichage (03/12) : sans touche pendant 45 s alors que la musique joue, vue plein écran épurée
+    property bool veille: false
     property var resultats: []
     property var profils: []
     property int profilSel: 0
@@ -188,10 +220,17 @@ Application {
         if (onglet === 2 && !pile.length && session !== "") { zone = "onglets"; chargerRadios(); zone = "onglets"; return; }
         if (onglet === 0) { sel = Math.max(0, rang - 1 - (file.length ? file[0].r - 1 : 0)); return; }
         if (onglet === 3) { sel = 0; return; }
+        if (onglet === 4) { piles[4] = [pageProfil()]; pile = piles[4]; }
         montrer(pile.length ? pile[pile.length - 1] : null);
     }
+    // onglet Profil : changer de profil, et le thème de la télé (sombre par défaut)
+    function pageProfil() {
+        return { titre: "Profil", sel: 0, lignes: [
+            { texte: "Changer de profil", sous: profilNom !== "" ? "Profil actuel : " + profilNom : "Qui écoute ?", type: "profils" },
+            { texte: "Thème de la télé : " + (nuit ? "sombre" : "skin d'origine"), sous: nuit ? "OK pour reprendre les couleurs claires du skin" : "OK pour repasser en sombre", type: "theme" }] };
+    }
     function entrer() {
-        if (onglet === 4) { ouvrirProfils(); return; }
+        if (onglet === 4) { piles[4] = [pageProfil()]; montrer(piles[4][0]); zone = "liste"; return; }
         if (session === "" && onglet !== 0) { demanderQui(ouvrirProfils); return; }
         if (onglet === 3) { zone = "clavier"; return; }
         if (onglet === 2 && !piles[2].length) { chargerRadios(); return; }
@@ -281,6 +320,11 @@ Application {
             });
         } else if (l.type === "ajout") {
             choixLigne = l; choixSel = 0; zoneAvantChoix = zone; zone = "choix";
+        } else if (l.type === "profils") {
+            ouvrirProfils();
+        } else if (l.type === "theme") {
+            nuit = !nuit;
+            var s = sel; piles[4] = [pageProfil()]; montrer(piles[4][0]); sel = s;
         } else activerSuite(l);
     }
     // ---- OK sur un titre ou un album : lire maintenant, lire ensuite, ou ajouter à la fin (demande de Jérémy, 28/11)
@@ -481,6 +525,15 @@ Application {
     }
 
     Timer { id: relance; interval: 3000; onTriggered: appli.attendre() }
+    // 45 s sans toucher la télécommande pendant la musique : vue plein écran (pas pendant un choix de profil ou de code)
+    Timer {
+        id: inactivite; interval: 45000; running: true
+        onTriggered: {
+            if (appli.charge && appli.zone !== "profils" && appli.zone !== "code" && appli.zone !== "choix") { appli.veille = true; appli.zone = "lecteur"; }
+            else restart();
+        }
+    }
+    onChargeChanged: { if (!charge) veille = false; else inactivite.restart(); }
     // attente restée sans réponse (serveur redémarré, réseau coupé) : on l'abandonne et on recommence
     Timer {
         id: garde; interval: 40000
@@ -558,6 +611,12 @@ Application {
             var pagePlus = k === Qt.Key_PageUp || k === Qt.Key_ChannelUp;
             var pageMoins = k === Qt.Key_PageDown || k === Qt.Key_ChannelDown;
             if (k !== Qt.Key_Yellow) console.log("[sonowalk] touche " + k + " (zone " + z + ")");
+            // une vraie touche (pas le signe de vie jaune du serveur) relance le compte avant la vue plein écran ;
+            // en vue plein écran, les touches de lecture agissent, toute autre touche fait revenir les menus
+            if (k !== Qt.Key_Yellow) {
+                inactivite.restart();
+                if (appli.veille && !pause && !suivant && !precedent) { appli.veille = false; event.accepted = true; return; }
+            }
             if (pause) { if (appli.charge) { if (appli.enLecture) lecteur.pause(); else lecteur.play(); } }
             else if (suivant) { if (appli.charge) appli.rendreCompte("suivant"); }
             else if (precedent) { if (appli.charge) appli.rendreCompte("precedent"); }
@@ -583,11 +642,21 @@ Application {
                 else if (retour) { if (appli.onglet === 3) appli.zone = "clavier"; else appli.retourPanneau(); }
                 else return;
             } else if (z === "clavier") {
+                // 36 touches en 6 colonnes (6 rangées), puis ESPACE / EFFACER / TOUT EFFACER, chacune large de 2 colonnes
                 n = appli.touches.length;
-                if (k === Qt.Key_Right) appli.toucheSel = Math.min(n - 1, appli.toucheSel + 1);
-                else if (k === Qt.Key_Left) appli.toucheSel = Math.max(0, appli.toucheSel - 1);
-                else if (k === Qt.Key_Down) { if (appli.toucheSel + 8 < n) appli.toucheSel += 8; else if (appli.resultats.length) { appli.sel = 0; appli.zone = "liste"; } }
-                else if (k === Qt.Key_Up) { if (appli.toucheSel >= 8) appli.toucheSel -= 8; else appli.zone = "onglets"; }
+                var c6 = appli.colsClavier, tSel = appli.toucheSel;
+                if (k === Qt.Key_Right) appli.toucheSel = Math.min(n - 1, tSel + 1);
+                else if (k === Qt.Key_Left) appli.toucheSel = Math.max(0, tSel - 1);
+                else if (k === Qt.Key_Down) {
+                    if (tSel < 30) appli.toucheSel = tSel + c6;
+                    else if (tSel < 36) appli.toucheSel = 36 + Math.floor((tSel - 30) / 2);
+                    else if (appli.resultats.length) { appli.sel = 0; appli.zone = "liste"; }
+                }
+                else if (k === Qt.Key_Up) {
+                    if (tSel >= 36) appli.toucheSel = 30 + (tSel - 36) * 2;
+                    else if (tSel >= c6) appli.toucheSel = tSel - c6;
+                    else appli.zone = "onglets";
+                }
                 else if (ok) appli.taper(appli.touches[appli.toucheSel]);
                 else if (chiffre >= 0) appli.taper(String(chiffre));
                 else if (retour) appli.zone = "onglets";
@@ -628,7 +697,7 @@ Application {
         // =================== fenêtre du lecteur ===================
         Rectangle {
             id: fenetre
-            x: 50 * u; y: 40 * u; width: 700 * u; height: 600 * u
+            x: 40 * u; y: 40 * u; width: 660 * u; height: 600 * u
             radius: appli.sk.rayon * u; color: appli.sk.sombre
             Rectangle {
                 anchors.fill: parent; anchors.margins: 2 * u; radius: parent.radius; color: appli.sk.clair
@@ -744,7 +813,7 @@ Application {
                             Repeater {
                                 model: 9
                                 Rectangle {
-                                    width: 21.5 * u; height: 5.5 * u
+                                    width: 20 * u; height: 5.5 * u
                                     property int etage: 8 - index           // 0 en bas
                                     color: etage >= 7 ? appli.sk.haut : (etage >= 4 ? appli.sk.milieu : appli.sk.bas)
                                     opacity: colonne.niveau * 9 > etage ? 1 : 0.07
@@ -808,16 +877,16 @@ Application {
             Text {
                 x: 24 * u; y: 524 * u; width: parent.width - 48 * u; wrapMode: Text.WordWrap
                 text: appli.zone === "lecteur"
-                      ? "▶‖  pause   ·   <<  >>  titre précédent / suivant   ·   flèches  bibliothèque, radios, recherche"
-                      : "▶‖  pause   ·   <<  >>  titre   ·   flèches  choisir   ·   OK  ajouter à la file   ·   P+ / P-  défiler   ·   loupe  chercher   ·   retour  revenir"
-                color: appli.sk.titre; opacity: 0.75; font.family: appli.pTitre; font.pixelSize: 17 * u * appli.kp
+                      ? "▶‖ pause    <<  >> titre    flèches : menus"
+                      : "OK choisir    retour revenir    P+ P- défiler    loupe chercher"
+                color: appli.sk.titre; opacity: 0.85; font.family: appli.pTitre; font.pixelSize: 21 * u * appli.kp
             }
         }
 
         // =================== panneau de droite : File, Biblio, Radios, Chercher, Profil ===================
         Rectangle {
             id: fenFile
-            x: 770 * u; y: 40 * u; width: 460 * u; height: 600 * u
+            x: 720 * u; y: 40 * u; width: 520 * u; height: 600 * u
             radius: appli.sk.rayon * u; color: appli.panneau ? appli.sk.actif : appli.sk.sombre
             Rectangle {
                 anchors.fill: parent; anchors.margins: (appli.panneau ? 4 : 2) * u; radius: parent.radius; color: appli.sk.clair
@@ -831,57 +900,81 @@ Application {
             }
             // onglets
             Row {
-                x: 18 * u; y: 14 * u; spacing: 6 * u
+                x: 18 * u; y: 12 * u; spacing: 6 * u
                 Repeater {
                     model: appli.nomsOnglets.length
                     Rectangle {
                         property bool choisi: index === appli.onglet
-                        width: (index === 4 ? 86 : 78) * u; height: 30 * u; radius: 4 * u
-                        color: choisi && appli.zone === "onglets" ? appli.sk.actif : "transparent"
-                        border.width: choisi ? 2 * u : 0; border.color: appli.sk.titre
+                        property bool vise: choisi && appli.zone === "onglets"
+                        width: 91 * u; height: 40 * u; radius: 6 * u
+                        color: vise ? appli.sk.actif : "transparent"
+                        border.width: vise ? 3 * u : (choisi ? 2 * u : 0); border.color: vise ? "#FFFFFF" : appli.sk.titre
+                        scale: vise ? 1.06 : 1
                         Text { anchors.centerIn: parent; text: index === 4 && appli.profilNom !== "" ? appli.profilNom.toUpperCase() : appli.nomsOnglets[index]
                                width: parent.width - 6 * u; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight
                                color: choisi && appli.zone === "onglets" ? appli.sk.actifTexte : appli.sk.titre; opacity: choisi ? 1 : 0.65
-                               font.family: appli.pTitre; font.pixelSize: 13 * u * appli.kp; font.bold: true }
+                               font.family: appli.pTitre; font.pixelSize: 17 * u * appli.kp; font.bold: true }
                     }
                 }
             }
             Text {
-                x: 24 * u; y: 52 * u; width: parent.width - 48 * u; elide: Text.ElideRight
+                x: 24 * u; y: 60 * u; width: parent.width - 48 * u; elide: Text.ElideRight
                 text: appli.onglet === 0 ? "FILE D'ATTENTE" : (appli.onglet === 3 ? "CHERCHER" : (appli.onglet === 4 ? "QUI ÉCOUTE ?"
                       : (appli.page ? appli.page.titre.toUpperCase() : ""))) + (appli.chargement ? "   …" : "")
-                color: appli.sk.titre; font.family: appli.pTitre; font.pixelSize: 15 * u * appli.kp; font.bold: true; font.letterSpacing: 2 * u
+                color: appli.sk.titre; font.family: appli.pTitre; font.pixelSize: 19 * u * appli.kp; font.bold: true; font.letterSpacing: 2 * u
             }
             Rectangle {
                 id: zoneListe
-                x: 20 * u; y: 78 * u; width: parent.width - 40 * u; height: parent.height - 120 * u
+                x: 20 * u; y: 92 * u; width: parent.width - 40 * u; height: parent.height - 136 * u
                 radius: Math.min(appli.sk.lcdRayon, 12) * u; color: appli.sk.fileFond; border.width: 2 * u; border.color: appli.sk.sombre; clip: true
 
                 // recherche : texte tapé et clavier
                 Column {
                     id: blocClavier
                     visible: appli.onglet === 3
-                    x: 8 * u; y: 8 * u; width: parent.width - 16 * u; spacing: 6 * u
+                    x: 8 * u; y: 8 * u; width: parent.width - 16 * u; spacing: 8 * u
                     Rectangle {
-                        width: parent.width; height: 34 * u; radius: 4 * u; color: "transparent"; border.width: 1; border.color: appli.sk.fileTexte
+                        width: parent.width; height: 46 * u; radius: 6 * u; color: "transparent"; border.width: 2 * u; border.color: appli.sk.fileTexte
                         Text { x: 10 * u; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 20 * u; elide: Text.ElideLeft
                                text: appli.saisie === "" ? "Artiste, album, titre ou radio" : appli.saisie + (appli.zone === "clavier" ? "▌" : "")
-                               color: appli.sk.fileTexte; opacity: appli.saisie === "" ? 0.5 : 1; font.family: appli.pLcd; font.pixelSize: 20 * u * appli.kp }
+                               color: appli.sk.fileTexte; opacity: appli.saisie === "" ? 0.5 : 1; font.family: appli.pLcd; font.pixelSize: 24 * u * appli.kp }
                     }
+                    // en parcourant les résultats, le clavier se replie pour leur laisser la place
                     Grid {
-                        columns: 8; spacing: 3 * u
+                        id: grilleTouches
+                        visible: appli.zone !== "liste"
+                        columns: appli.colsClavier; spacing: 6 * u
+                        property real cote: (blocClavier.width - (appli.colsClavier - 1) * 6 * u) / appli.colsClavier
                         Repeater {
-                            model: appli.touches.length
+                            model: 36
                             Rectangle {
                                 property string t: appli.touches[index]
                                 property bool ici: appli.zone === "clavier" && index === appli.toucheSel
-                                width: (t.length > 1 ? (t === "TOUT EFFACER" ? 4 : 2) * 49 - 3 : 46) * u; height: 30 * u; radius: 3 * u
-                                color: ici ? appli.sk.actif : "transparent"; border.width: 1; border.color: appli.sk.fileTexte
-                                Text { anchors.centerIn: parent; text: parent.t === "EFFACER" ? "⌫" : parent.t; color: parent.ici ? appli.sk.actifTexte : appli.sk.fileTexte
-                                       font.family: appli.pLcd; font.pixelSize: (parent.t.length > 1 ? 12 : 18) * u * appli.kp; font.bold: parent.ici }
+                                width: grilleTouches.cote; height: 40 * u; radius: 6 * u
+                                color: ici ? appli.sk.actif : "transparent"; border.width: ici ? 3 * u : 1; border.color: ici ? "#FFFFFF" : appli.sk.fileTexte
+                                Text { anchors.centerIn: parent; text: parent.t; color: parent.ici ? appli.sk.actifTexte : appli.sk.fileTexte
+                                       font.family: appli.pLcd; font.pixelSize: 24 * u * appli.kp; font.bold: true }
                             }
                         }
                     }
+                    Row {
+                        visible: appli.zone !== "liste"
+                        spacing: 6 * u
+                        Repeater {
+                            model: 3
+                            Rectangle {
+                                property string t: appli.touches[36 + index]
+                                property bool ici: appli.zone === "clavier" && 36 + index === appli.toucheSel
+                                width: 2 * grilleTouches.cote + 6 * u; height: 40 * u; radius: 6 * u
+                                color: ici ? appli.sk.actif : "transparent"; border.width: ici ? 3 * u : 1; border.color: ici ? "#FFFFFF" : appli.sk.fileTexte
+                                Text { anchors.centerIn: parent; text: parent.t === "EFFACER" ? "EFFACER" : (parent.t === "TOUT EFFACER" ? "TOUT EFFACER" : "ESPACE")
+                                       color: parent.ici ? appli.sk.actifTexte : appli.sk.fileTexte
+                                       font.family: appli.pTitre; font.pixelSize: 15 * u * appli.kp; font.bold: true }
+                            }
+                        }
+                    }
+                    Text { visible: appli.zone === "clavier" && appli.resultats.length > 0; text: appli.resultats.length + " résultats : flèche bas"
+                           color: appli.sk.fileTexte; opacity: 0.75; font.family: appli.pTitre; font.pixelSize: 16 * u * appli.kp }
                 }
 
                 Text { visible: appli.lignesVues.length === 0 && appli.onglet !== 3; anchors.centerIn: parent; width: parent.width - 40 * u
@@ -891,7 +984,7 @@ Application {
 
                 ListView {
                     id: liste
-                    x: 4 * u; y: appli.onglet === 3 ? blocClavier.height + 16 * u : 6 * u
+                    x: 4 * u; y: appli.onglet === 3 ? blocClavier.height + 16 * u : 8 * u
                     width: parent.width - 8 * u; height: parent.height - y - 4 * u
                     clip: true; model: appli.lignesVues.length
                     currentIndex: appli.sel
@@ -901,31 +994,34 @@ Application {
                         property var ligne: appli.lignesVues[index]
                         property bool ici: index === appli.sel && appli.zone === "liste"
                         property bool joue: ligne && ligne.type === "fileTitre" && ligne.rang === appli.rang
-                        width: liste.width; height: 50 * u
-                        color: ici ? appli.sk.actif : (joue ? Qt.rgba(1, 1, 1, 0.08) : "transparent")
-                        Image { id: vignette; visible: !!(ligne && ligne.image) && status !== Image.Error; x: 6 * u; y: 5 * u; width: 40 * u; height: 40 * u
+                        width: liste.width; height: 66 * u; radius: 8 * u; z: ici ? 2 : 1
+                        color: ici ? appli.sk.actif : (joue ? Qt.rgba(1, 1, 1, 0.10) : "transparent")
+                        border.width: ici ? 3 * u : 0; border.color: "#FFFFFF"
+                        scale: ici ? 1.02 : 1
+                        Behavior on scale { NumberAnimation { duration: 90 } }
+                        Image { id: vignette; visible: !!(ligne && ligne.image) && status !== Image.Error; x: 8 * u; y: 7 * u; width: 52 * u; height: 52 * u
                                 source: ligne && ligne.image ? ligne.image : ""; asynchronous: true; fillMode: Image.PreserveAspectCrop }
-                        Text { visible: !!(ligne && ligne.numero); x: 4 * u; width: 40 * u; anchors.verticalCenter: parent.verticalCenter; horizontalAlignment: Text.AlignRight
+                        Text { visible: !!(ligne && ligne.numero); x: 4 * u; width: 50 * u; anchors.verticalCenter: parent.verticalCenter; horizontalAlignment: Text.AlignRight
                                text: ligne && ligne.numero ? ligne.numero : ""; color: parent.ici ? appli.sk.actifTexte : appli.sk.fileTexte; opacity: 0.7
-                               font.family: appli.pLcd; font.pixelSize: 17 * u * appli.kp }
+                               font.family: appli.pLcd; font.pixelSize: 20 * u * appli.kp }
                         Column {
-                            x: (ligne && (ligne.image || ligne.numero) ? 56 : 12) * u; width: parent.width - x - (ligne && ligne.duree ? 60 : 10) * u
+                            x: (ligne && (ligne.image || ligne.numero) ? 70 : 14) * u; width: parent.width - x - (ligne && ligne.duree ? 74 : 12) * u
                             anchors.verticalCenter: parent.verticalCenter
                             Text { width: parent.width; text: ligne ? ligne.texte : ""; elide: Text.ElideRight
-                                   color: ici ? appli.sk.actifTexte : appli.sk.fileTexte; font.family: appli.pLcd; font.pixelSize: 19 * u * appli.kp; font.bold: ici || joue }
+                                   color: ici ? appli.sk.actifTexte : appli.sk.fileTexte; font.family: appli.pLcd; font.pixelSize: 24 * u * appli.kp; font.bold: ici || joue }
                             Text { visible: !!(ligne && ligne.sous); width: parent.width; text: ligne && ligne.sous ? ligne.sous : ""; elide: Text.ElideRight
-                                   color: ici ? appli.sk.actifTexte : appli.sk.fileTexte; opacity: 0.7; font.family: appli.pLcd; font.pixelSize: 14 * u * appli.kp }
+                                   color: ici ? appli.sk.actifTexte : appli.sk.fileTexte; opacity: 0.75; font.family: appli.pLcd; font.pixelSize: 18 * u * appli.kp }
                         }
                         Text { visible: !!(ligne && ligne.duree); anchors.right: parent.right; anchors.rightMargin: 8 * u; anchors.verticalCenter: parent.verticalCenter
                                text: ligne && ligne.duree ? ligne.duree : ""; color: ici ? appli.sk.actifTexte : appli.sk.fileTexte; opacity: 0.7
-                               font.family: appli.pLcd; font.pixelSize: 15 * u * appli.kp }
+                               font.family: appli.pLcd; font.pixelSize: 19 * u * appli.kp }
                     }
                 }
             }
             Text {
                 x: 24 * u; y: parent.height - 36 * u; width: parent.width - 48 * u; elide: Text.ElideRight
                 text: appli.message !== "" ? appli.message : (appli.onglet !== 0 && appli.lignesVues.length > 1 ? (appli.sel + 1) + " / " + appli.lignesVues.length : "")
-                color: appli.sk.titre; opacity: 0.8; font.family: appli.pTitre; font.pixelSize: 14 * u * appli.kp
+                color: appli.sk.titre; opacity: 0.85; font.family: appli.pTitre; font.pixelSize: 18 * u * appli.kp
             }
         }
 
@@ -944,9 +1040,10 @@ Application {
                     Rectangle {
                         width: parent.width; height: 46 * u; radius: 6 * u
                         color: index === appli.choixSel ? appli.sk.actif : "transparent"
+                        border.width: index === appli.choixSel ? 3 * u : 0; border.color: "#FFFFFF"
                         Text { x: 14 * u; anchors.verticalCenter: parent.verticalCenter; text: appli.choixTextes[index]
                                color: index === appli.choixSel ? appli.sk.actifTexte : appli.sk.titre
-                               font.family: appli.pTitre; font.pixelSize: 19 * u * appli.kp; font.bold: index === appli.choixSel }
+                               font.family: appli.pTitre; font.pixelSize: 22 * u * appli.kp; font.bold: index === appli.choixSel }
                     }
                 }
             }
@@ -972,9 +1069,17 @@ Application {
                             property bool ici: index === appli.profilSel
                             spacing: 10 * u
                             Rectangle {
-                                width: 130 * u; height: 130 * u; radius: 65 * u; color: parent.p.couleur || "#888888"
+                                id: rond
+                                property var av: parent.p.avatar || {}
+                                width: 130 * u; height: 130 * u; radius: 65 * u
+                                color: av.image && imageAvatar.status === Image.Ready ? "transparent" : (av.fond || parent.p.couleur || "#888888")
                                 border.width: parent.ici ? 8 * u : 0; border.color: appli.sk.titre
-                                Text { anchors.centerIn: parent; text: parent.parent.p.nom.charAt(0).toUpperCase(); color: "#FFFFFF"; font.pixelSize: 60 * u; font.bold: true }
+                                scale: parent.ici ? 1.08 : 1
+                                Behavior on scale { NumberAnimation { duration: 120 } }
+                                // avatar illustré choisi dans SonoWalk (servi en PNG par le relais), sinon l'initiale sur sa couleur
+                                Image { id: imageAvatar; anchors.fill: parent; anchors.margins: parent.border.width; visible: !!rond.av.image && status === Image.Ready
+                                        source: rond.av.image ? appli.serveur + rond.av.image : ""; asynchronous: true; smooth: true; fillMode: Image.PreserveAspectFit }
+                                Text { anchors.centerIn: parent; visible: !imageAvatar.visible; text: parent.parent.p.nom.charAt(0).toUpperCase(); color: "#FFFFFF"; font.pixelSize: 60 * u; font.bold: true }
                             }
                             Text { width: 130 * u; horizontalAlignment: Text.AlignHCenter; text: parent.p.nom; elide: Text.ElideRight
                                    color: appli.sk.titre; font.family: appli.pTitre; font.pixelSize: 20 * u * appli.kp; font.bold: parent.ici }
@@ -1029,6 +1134,66 @@ Application {
                              : (appli.zone === "profils" ? "gauche / droite  choisir   ·   OK  valider   ·   retour  fermer" : "retour  changer de profil")
                        color: appli.codeErreur !== "" ? "#FF6B5A" : appli.sk.titre; font.family: appli.pTitre; font.pixelSize: 18 * u * appli.kp }
             }
+        }
+
+        // =================== vue plein écran « lecture en cours » (03/12) ===================
+        // 45 s sans toucher la télécommande pendant la musique : grande pochette, titre très lisible, avancement et spectre,
+        // sur fond sombre teinté par la pochette. Une flèche ou OK fait revenir les menus ; ▶‖ << >> agissent sans la quitter.
+        Rectangle {
+            id: vueVeille
+            anchors.fill: parent; color: "#050507"
+            opacity: appli.veille ? 1 : 0; visible: opacity > 0
+            Behavior on opacity { NumberAnimation { duration: 700 } }
+            Image { anchors.fill: parent; source: appli.pochette; fillMode: Image.PreserveAspectCrop; opacity: 0.22; asynchronous: true
+                    sourceSize.width: 64; sourceSize.height: 64; smooth: true }
+            Rectangle { anchors.fill: parent
+                        gradient: Gradient { GradientStop { position: 0.0; color: Qt.rgba(0, 0, 0, 0.55) } GradientStop { position: 1.0; color: Qt.rgba(0, 0, 0, 0.9) } } }
+            Rectangle {
+                id: grandePochette
+                x: 90 * u; y: 130 * u; width: 400 * u; height: 400 * u; radius: 14 * u; color: "#1A1A1F"; clip: true
+                border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.12)
+                Text { anchors.centerIn: parent; visible: grandeImage.status !== Image.Ready; text: appli.titre.charAt(0).toUpperCase()
+                       color: "#FFFFFF"; opacity: 0.3; font.family: pExo.name; font.pixelSize: 180 * u; font.bold: true }
+                Image { id: grandeImage; anchors.fill: parent; source: appli.pochette; fillMode: Image.PreserveAspectCrop; asynchronous: true
+                        sourceSize.width: 600; sourceSize.height: 600 }
+            }
+            Column {
+                x: 540 * u; y: 160 * u; width: parent.width - 620 * u; spacing: 14 * u
+                Text { text: appli.enLecture ? "EN LECTURE" : "EN PAUSE"; color: appli.accentsNuit[appli.skinId] || "#8EC5FF"
+                       font.family: pExo.name; font.pixelSize: 20 * u; font.bold: true; font.letterSpacing: 4 * u }
+                Text { width: parent.width; text: appli.titre; color: "#FFFFFF"; wrapMode: Text.WordWrap; maximumLineCount: 2; elide: Text.ElideRight
+                       font.family: pExo.name; font.pixelSize: 52 * u; font.bold: true; lineHeight: 0.95 }
+                Text { width: parent.width; text: appli.artiste; color: "#FFFFFF"; opacity: 0.85; elide: Text.ElideRight
+                       font.family: pExo.name; font.pixelSize: 34 * u }
+                Text { width: parent.width; visible: appli.album !== "" && appli.album !== appli.titre && appli.album.indexOf("Unknown") < 0
+                       text: appli.album; color: "#FFFFFF"; opacity: 0.6; elide: Text.ElideRight; font.family: pExo.name; font.pixelSize: 24 * u }
+            }
+            // spectre en barres fines, couleur d'accent du skin
+            Row {
+                x: 540 * u; y: 410 * u; spacing: 6 * u
+                Repeater {
+                    model: 24
+                    Rectangle {
+                        width: 18 * u; radius: 3 * u; anchors.bottom: parent.bottom
+                        height: Math.max(4 * u, 90 * u * appli.niveaux[index])
+                        color: appli.accentsNuit[appli.skinId] || "#8EC5FF"; opacity: 0.85
+                    }
+                }
+                height: 90 * u
+            }
+            // avancement et temps
+            Item {
+                x: 540 * u; y: 520 * u; width: parent.width - 620 * u; height: 40 * u
+                Rectangle { y: 0; width: parent.width; height: 8 * u; radius: 4 * u; color: Qt.rgba(1, 1, 1, 0.18)
+                            Rectangle { height: parent.height; radius: 4 * u; color: appli.accentsNuit[appli.skinId] || "#8EC5FF"
+                                        width: appli.dur > 0 ? parent.width * Math.min(1, appli.pos / appli.dur) : 0 } }
+                Text { y: 16 * u; text: appli.duree(appli.pos); color: "#FFFFFF"; opacity: 0.8; font.family: pExo.name; font.pixelSize: 22 * u }
+                Text { y: 16 * u; anchors.right: parent.right; text: appli.duree(appli.dur); color: "#FFFFFF"; opacity: 0.8; font.family: pExo.name; font.pixelSize: 22 * u }
+            }
+            Text { x: 90 * u; y: parent.height - 70 * u; text: appli.total > 0 ? "Titre " + appli.rang + " sur " + appli.total : ""
+                   color: "#FFFFFF"; opacity: 0.5; font.family: pExo.name; font.pixelSize: 20 * u }
+            Text { anchors.right: parent.right; anchors.rightMargin: 80 * u; y: parent.height - 70 * u; text: "une flèche pour les menus"
+                   color: "#FFFFFF"; opacity: 0.4; font.family: pExo.name; font.pixelSize: 20 * u }
         }
     }
 

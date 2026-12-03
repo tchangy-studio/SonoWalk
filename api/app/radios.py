@@ -208,3 +208,31 @@ def logo(sid: str):
         log.info("logo de %s introuvable : %s", s["nom"], e)
         (LOGOS / f"{sid}.rien").touch()
         return None
+
+
+# Étiquettes brutes des radios (anglais, français, fautes : « génaraliste ») → un seul genre lisible, en français.
+# Même table que app/js/radios.js (03/12/2026).
+_GENRES = [
+    (r"g[eé]n[eéa]rali|generalist", "Généraliste"), (r"news|info|actualit", "Info"), (r"talk|d[eé]bat|debate", "Débats"), (r"sport", "Sport"),
+    (r"kids|enfant|children", "Enfants"), (r"humour|comedy|rire", "Humour"), (r"jazz", "Jazz"),
+    (r"classical|classique|^classics?$|, classics?\b|\bclassic\b(?! rock| hits)", "Classique"),
+    (r"hip.?hop|\brap\b|urban|rnb|r&b", "Rap & RnB"), (r"metal|rock", "Rock"), (r"electro|dance|house|techno|edm|trance", "Électro"),
+    (r"reggae|\bdub\b", "Reggae"), (r"oldies|80|90|70|nostalgi|2000|gold|crooner", "Nostalgie"), (r"chill|lounge|ambient|lofi", "Chill"),
+    (r"funk|soul|disco|groove|blues", "Soul & Funk"), (r"world|afro|latino|africa|outre-mer", "Musiques du monde"),
+    (r"chanson|vari[eé]t|french|fran[cç]ais", "Chanson française"), (r"pop|hits|top ?40", "Hits"),
+    (r"culture|drama|science|features", "Culture"), (r"christian|gospel|catholi|chr[eé]tien", "Chrétienne"), (r"local", "Locale"),
+]
+
+
+def genre_lisible(g: str | None) -> str:
+    t = (g or "").lower()
+    for motif, nom in _GENRES:
+        if re.search(motif, t):
+            return nom
+    return ""
+
+
+def infos(s: dict) -> str:
+    """« Info · AAC 128 kbps » : le genre lisible puis le format, pour les listes (télé)."""
+    fmt = " ".join(x for x in [(s.get("codec") or "").upper(), f"{s['debit']} kbps" if s.get("debit") else ""] if x)
+    return " · ".join(x for x in [genre_lisible(s.get("genre")), fmt] if x)

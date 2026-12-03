@@ -4,6 +4,7 @@ Les profils, codes et préférences sont gardés ici, pas dans le navigateur : u
 se retrouve sur tous les appareils. Chaque profil a son compte Navidrome, créé automatiquement.
 """
 import json
+import pathlib
 import re
 import urllib.parse
 import urllib.request
@@ -796,8 +797,30 @@ def _titre_tele(t: dict) -> dict:
 @app.get("/api/recepteur/profils")
 def tele_profils():
     return {"profils": [{"id": x["id"], "nom": x["nom"], "couleur": x.get("couleur") or "", "type": x["type"],
-                         "code": "chiffres" if x["type"] == "parent" else ("images" if x.get("a_code_image") else "aucun")}
+                         "code": "chiffres" if x["type"] == "parent" else ("images" if x.get("a_code_image") else "aucun"),
+                         "avatar": _avatar_tele(x.get("avatar"))}
                         for x in pf.liste() if x.get("actif")]}
+
+
+# Avatars sur la télé (03/12) : les illustrations en PNG (le Player ne lit pas forcément le WebP), servies par le relais
+_AVATARS_DIR = pathlib.Path("/rapport/avatars")
+_DEGRADES_TELE = ["#FF8A3D", "#4FB3FF", "#7FD1B9", "#F2C14E", "#B8E05A", "#FF8FB1", "#6366F1", "#F43F5E"]
+
+
+def _avatar_tele(a: str | None) -> dict:
+    a = a or ""
+    if a.startswith("i:") and re.fullmatch(r"(perso|animal|musique)-\d\d", a[2:]):
+        return {"image": f"/api/recepteur/avatar/{a[2:]}"}
+    if a.startswith("d:") and a[2:].isdigit() and int(a[2:]) < len(_DEGRADES_TELE):
+        return {"fond": _DEGRADES_TELE[int(a[2:])]}
+    return {}
+
+
+@app.get("/api/recepteur/avatar/{nom}")
+def tele_avatar(nom: str):
+    if not re.fullmatch(r"(perso|animal|musique)-\d\d", nom) or not (_AVATARS_DIR / f"{nom}.png").exists():
+        raise HTTPException(404, "Pas d'avatar.")
+    return FileResponse(_AVATARS_DIR / f"{nom}.png", media_type="image/png", headers={"Cache-Control": "max-age=604800"})
 
 
 @app.post("/api/recepteur/connexion")
@@ -892,7 +915,7 @@ def tele_recherche(s: str, q: str):
     return {"artistes": [{"id": a.get("id"), "nom": a.get("name") or "", "n": a.get("albumCount") or 0} for a in r.get("artist") or []],
             "albums": [_album_tele(p["id"], a) for a in r.get("album") or []],
             "titres": [_titre_tele(t) | {"image": _image(p["id"], t.get("coverArt"), 120)} for t in r.get("song") or []],
-            "radios": [{"id": x["id"], "nom": x["nom"], "genre": x.get("genre") or ""} for x in radios_]}
+            "radios": [{"id": x["id"], "nom": x["nom"], "genre": ra.infos(x)} for x in radios_]}
 
 
 @app.get("/api/recepteur/radios")
@@ -900,7 +923,7 @@ def tele_radios(s: str):
     p = _tele(s)
     cat = ra.catalogue()["stations"]
     fav = set(ra.favoris(p["id"]))
-    ligne = lambda x: {"id": x["id"], "nom": x["nom"], "genre": x.get("genre") or "", "logo": bool(x.get("logo"))}
+    ligne = lambda x: {"id": x["id"], "nom": x["nom"], "genre": ra.infos(x), "logo": bool(x.get("logo"))}
     return {"favoris": [ligne(x) for x in cat if x["id"] in fav], "stations": [ligne(x) for x in cat]}
 
 
