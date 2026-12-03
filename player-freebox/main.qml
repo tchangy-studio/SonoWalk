@@ -784,7 +784,10 @@ Application {
                     Text { anchors.right: parent.right; text: appli.erreur !== "" ? "ERREUR" : (!appli.charge ? "PRET" : (appli.enLecture ? "LECTURE" : "PAUSE"))
                            color: appli.sk.lcdTexte; font.family: appli.pLcd; font.pixelSize: 20 * u * appli.kp; font.bold: true; font.letterSpacing: 2 * u }
                     Text { anchors.right: parent.right; text: appli.total > 0 ? (appli.rang + " / " + appli.total) : ""; color: appli.sk.lcdTexte; opacity: 0.8; font.family: appli.pLcd; font.pixelSize: 18 * u * appli.kp }
-                    Text { anchors.right: parent.right; text: appli.charge ? appli.duree(appli.dur) + (appli.eqNom !== "" ? "   EQ " + appli.eqNom.toUpperCase() : "") : ""; color: appli.sk.lcdTexte; opacity: 0.8; font.family: appli.pLcd; font.pixelSize: 18 * u * appli.kp }
+                    // durée et égaliseur sur deux lignes : sur une seule, la ligne débordait sur l'horloge (« 0:00 » derrière les chiffres, 03/12) ;
+                    // pas de durée pour une radio en direct
+                    Text { anchors.right: parent.right; visible: text !== ""; text: appli.charge && appli.dur > 0 ? appli.duree(appli.dur) : ""; color: appli.sk.lcdTexte; opacity: 0.8; font.family: appli.pLcd; font.pixelSize: 18 * u * appli.kp }
+                    Text { anchors.right: parent.right; visible: text !== ""; text: appli.charge && appli.eqNom !== "" ? "EQ " + appli.eqNom.toUpperCase() : ""; color: appli.sk.lcdTexte; opacity: 0.8; font.family: appli.pLcd; font.pixelSize: 18 * u * appli.kp }
                 }
 
                 // titre qui défile

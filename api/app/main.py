@@ -964,7 +964,7 @@ def tele_radio(corps: dict = Body(...)):
     if not st:
         raise HTTPException(404, "Radio inconnue.")
     t = {"id": f"radio:{st['id']}", "radio": True, "station": st["id"], "url": st["url"], "title": st["nom"],
-         "artist": "Radio en direct", "album": st.get("genre") or "Radio", "duration": 0}
+         "artist": "Radio en direct", "album": ra.infos(st) or "Radio", "duration": 0}
     try:
         flux, pochette = _urls(p["id"], format_mp3=False)
         r = df.lancer(p["id"], _cible_tele(rid, p), [t], 0, 0, _reglages_ha(), flux, pochette)
