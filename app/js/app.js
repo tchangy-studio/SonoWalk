@@ -1093,14 +1093,15 @@ function lireFile(titres, index) {
   }
   lireIndex(index);
   afficher('lecteur');
-  garderFileEnCours(titres, index);
 }
 // File en cours gardée d'avance sur l'appareil (03/12) : si le serveur ou le wifi coupe, la musique continue.
 // Une seule « File en cours » dans Hors ligne : une nouvelle file prend sa place. En données mobiles : les 2 titres suivants.
 // (L'appli Android fait la même chose dans son propre cache.)
-let minuterieFileGardee = 0;
+// Appelé à chaque titre lancé (nouvelle file, file reprise après un rechargement, titre ajouté, titre suivant) :
+// seuls les titres qui manquent sont téléchargés ; ceux qui ne sont plus dans la file laissent la place.
+let minuterieFileGardee = 0, fileGardee = '';
 function garderFileEnCours(titres, index) {
-  if (NATIF || etat.horsLigne || !etat.profil || etat.profil.local) return;
+  if (NATIF || etat.horsLigne || !etat.profil || etat.profil.local || etat.diffusion) return;
   const morceaux = titres.filter((t) => t && !t.radio && t.id);
   if (!morceaux.length) return;
   clearTimeout(minuterieFileGardee);
@@ -1110,10 +1111,13 @@ function garderFileEnCours(titres, index) {
     const debut = Math.max(0, morceaux.indexOf(titres[index]));
     const ordre = morceaux.slice(debut).concat(morceaux.slice(0, debut));
     const choix = mobile ? ordre.slice(0, 3) : ordre.slice(0, 200);
+    const cle = choix.map((t) => t.id).join('|');
+    if (cle === fileGardee) return;
+    fileGardee = cle;
     try {
-      await hl.oublier('file-en-cours').catch(() => {});
       await hl.garder({ type: 'file', id: 'file-en-cours', nom: 'File en cours', artiste: `gardée automatiquement · ${choix.length} titres`, titres: choix });
-    } catch { /* hors ligne non autorisé pour ce profil, ou place maximale atteinte */ }
+      await hl.nettoyer();
+    } catch { fileGardee = ''; /* hors ligne non autorisé pour ce profil, ou place maximale atteinte */ }
   }, 4000);
 }
 // titres tels que l'appli Android les attend (adresse du son, pochette, et le titre complet pour le retrouver)
@@ -1140,6 +1144,7 @@ async function lireIndex(i, { lecture = true, position = 0, deNatif = false } = 
     return;
   }
   if (etat.file[etat.index] !== t) return;
+  if (!NATIF) garderFileEnCours(etat.file, i);
   if (NATIF) {
     if (!deNatif) {
       const titres = await fileNative();
@@ -1845,11 +1850,12 @@ function majProgression(c) {
   }
   if (c) {
     const total = c.total || 1, part = Math.min(1, (c.fait + (c.pct || 0)) / total);
-    const texte = `${c.cle?.endsWith('|file-en-cours') ? 'File gardée sur le téléphone' : `Téléchargement : ${c.nom}`} · ${c.fait}/${total}${c.titre ? ` · ${c.titre} ${Math.round((c.pct || 0) * 100)} %` : ''}`;
+    const texte = `${c.cle?.endsWith('|file-en-cours') ? 'File gardée sur le téléphone' : `Téléchargement : ${c.nom}`} · ${c.fait}/${total}${c.enPause ? ' · en pause, priorité à l’écoute' : c.titre ? ` · ${c.titre} ${Math.round((c.pct || 0) * 100)} %` : ''}`;
     z.querySelector('span').textContent = texte;
     z.querySelector('b').style.width = `${Math.round(part * 100)}%`;
     z.hidden = false;
     z.classList.remove('fini');
+    z.classList.toggle('pause', !!c.enPause);
     const ligne = $('#hl-cours');
     if (ligne && !$('#ecran-hors-ligne').hidden) ligne.textContent = texte;
   } else if (!z.hidden) {
@@ -1865,6 +1871,19 @@ function afficherFileGardes() {
   hl.idsGardes().then((g) => document.querySelectorAll('#file-attente li').forEach((li, i) => li.classList.toggle('garde', g.has(etat.file[i]?.id)))).catch(() => {});
 }
 if (!NATIF) hl.surProgression(majProgression);
+// Priorité à l'écoute (03/12) : le téléchargement de la file attend quand le titre en cours a moins de 20 s d'avance
+// chargée, et pendant 20 s après une saccade (le lecteur attend des données).
+let ecouteFragileJusqua = 0;
+audio.addEventListener('waiting', () => { ecouteFragileJusqua = Date.now() + 20000; });
+hl.priorite = () => {
+  if (NATIF || audio.paused || audio.estDirect) return false;
+  if (Date.now() < ecouteFragileJusqua) return true;
+  const el = audio.element || audio;
+  if (!isFinite(el.duration) || !el.buffered) return false;
+  let fin = 0;
+  for (let i = 0; i < el.buffered.length; i++) if (el.buffered.start(i) <= el.currentTime + 1) fin = Math.max(fin, el.buffered.end(i));
+  return fin < el.duration - 1 && fin - el.currentTime < 20;
+};
 
 if (!NATIF && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { /* certificat non reconnu, navigation privée… */ });
 

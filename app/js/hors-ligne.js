@@ -41,6 +41,14 @@ export class HorsLigne {
     this.ecouteurs = new Set();
     this.progres = new Set();       // progression fine (octets du titre en cours), sans tout redessiner
   }
+  // la page dit si l'écoute a besoin de toute la connexion (titre en cours qui manque de réserve, saccades)
+  async _ceder() {
+    while (this.priorite?.()) {
+      if (this.enCours && !this.enCours.enPause) { this.enCours.enPause = true; this._progresser(true); }
+      await new Promise((ok) => setTimeout(ok, 700));
+    }
+    if (this.enCours?.enPause) { this.enCours.enPause = false; this._progresser(true); }
+  }
   surProgression(f) { this.progres.add(f); return () => this.progres.delete(f); }
   _progresser(forcer = false) {
     const m = Date.now();
@@ -176,6 +184,7 @@ export class HorsLigne {
     const col = await req(db.transaction('collections').objectStore('collections').get(cle));
     if (!col) { const e = new Error('Annulé.'); e.arret = true; throw e; }   // supprimée pendant le téléchargement
     if (!(await this.aTitre(t.id))) {
+      await this._ceder();
       const p = await this.place();
       const estime = (t.duration || 240) * (QUALITES[this.qualite].params.maxBitRate || 900) * 125;
       if (p.profil + estime > p.limite) { const e = new Error('Place maximale atteinte pour ce profil.'); e.arret = true; throw e; }
@@ -196,6 +205,7 @@ export class HorsLigne {
         if (this.enCours) { this.enCours.titre = t.title; this.enCours.pct = 0; }
         const lecteur = rep.body.getReader();
         for (;;) {
+          await this._ceder();
           const { done, value } = await lecteur.read();
           if (done) break;
           morceaux.push(value);
@@ -229,6 +239,17 @@ export class HorsLigne {
         }
       }
     } catch { /* pas de pochette : le disque de couleur prendra le relais */ }
+  }
+
+  // morceaux que plus aucune collection ne garde (aucun profil, aucun album, plus dans la file en cours)
+  async nettoyer() {
+    const db = await this.base();
+    const toutes = await req(db.transaction('collections').objectStore('collections').getAll());
+    const gardes = new Set(toutes.flatMap((c) => [...c.titres, ...(c.prevus || [])]));
+    const tx = db.transaction('titres', 'readwrite');
+    const st = tx.objectStore('titres');
+    for (const k of await req(st.getAllKeys())) if (!gardes.has(k)) { st.delete(k); if (NATIF) natif.oublierFichier(k); }
+    await fini(tx);
   }
 
   async oublier(id) {
