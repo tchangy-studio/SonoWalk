@@ -598,8 +598,9 @@ function aUneLettrePres(a, b) {
 const nomDe = (g) => [...g.noms.entries()].sort((x, y) => y[1] - x[1])[0][0];      // l'écriture la plus fréquente
 function ligneArtiste(g, nom, action) {
   const b = document.createElement('button');
-  b.className = 'ligne-artiste';
+  b.className = 'ligne-artiste artiste';
   b.innerHTML = '<i class="pastille"></i><span><b></b><small></small></span>';
+  b.dataset.lettre = lettreIndex(nom);
   let h = 0;
   for (const c of nom) h = (h * 31 + c.codePointAt(0)) % 360;
   b.querySelector('.pastille').style.setProperty('--c', `hsl(${h} 55% 62%)`);
@@ -610,6 +611,29 @@ function ligneArtiste(g, nom, action) {
   if (g.cle && !etat.horsLigne) { b.dataset.nom = nom; photosArtistes.observe(b); }
   return b;
 }
+// Index A-Z à droite de la liste des artistes : toucher (ou glisser sur) une lettre amène au premier artiste qui commence par elle
+const lettreIndex = (nom) => { const c = (nom || '').trim().normalize('NFD').replace(/[̀-ͯ]/g, '').charAt(0).toUpperCase(); return c >= 'A' && c <= 'Z' ? c : '#'; };
+(() => {
+  const barre = document.createElement('nav');
+  barre.id = 'index-az';
+  barre.setAttribute('aria-label', 'Aller à la lettre');
+  barre.innerHTML = ['#', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].map((l) => `<span data-l="${l}">${l}</span>`).join('');
+  document.body.append(barre);
+  const aller = (x, y) => {
+    const s = document.elementFromPoint(x, y)?.closest('#index-az span');
+    if (!s) return;
+    const lignes = [...document.querySelectorAll('#grille-albums > .ligne-artiste.artiste')];
+    const ordre = '#ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    const cible = lignes.find((r) => ordre.indexOf(r.dataset.lettre) >= ordre.indexOf(s.dataset.l)) || lignes[lignes.length - 1];
+    if (!cible) return;
+    window.scrollTo(0, cible.getBoundingClientRect().top + window.scrollY - 90);
+    barre.querySelectorAll('span').forEach((x2) => x2.classList.toggle('vise', x2 === s));
+  };
+  barre.addEventListener('pointerdown', (e) => { barre.setPointerCapture(e.pointerId); barre.classList.add('actif'); aller(e.clientX, e.clientY); });
+  barre.addEventListener('pointermove', (e) => { if (barre.classList.contains('actif')) aller(e.clientX, e.clientY); });
+  const fin = () => { barre.classList.remove('actif'); barre.querySelectorAll('.vise').forEach((x2) => x2.classList.remove('vise')); };
+  barre.addEventListener('pointerup', fin); barre.addEventListener('pointercancel', fin);
+})();
 let defilementArtistes = 0;      // où l'on était dans la liste des artistes, pour y revenir
 // Titres de l'artiste rangés dans des compilations (« Top 50 », bandes originales…) : la page de l'artiste, construite
 // à partir de ses albums, ne les montrait jamais. Recherche sur le mot le plus long de son nom (« Hammer » trouve aussi
@@ -646,16 +670,7 @@ async function titresArtiste(g, gen) {
   bloc.querySelector('h2').textContent = `${titres.length} titre${titres.length > 1 ? 's' : ''}`;
   bloc.querySelector('.bouton').onclick = () => lireFile(titres, 0);
   bloc.querySelector('.pistes').replaceChildren(...titres.map((t, i) => {
-    const li = document.createElement('li');
-    li.innerHTML = '<button class="piste"><span></span><small></small></button><button class="radio-titre" aria-label="Radio à partir de ce titre" title="Radio à partir de ce titre">'
-      + '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2"/><path d="M8.5 15.5a5 5 0 0 1 0-7M15.5 8.5a5 5 0 0 1 0 7M5.6 18.4a9 9 0 0 1 0-12.8M18.4 5.6a9 9 0 0 1 0 12.8"/></svg></button>'
-      + '<button class="ajout-file" aria-label="Ajouter à la file d’attente">+</button>';
-    li.querySelector('span').textContent = t.title;
-    li.querySelector('small').textContent = [t.album, duree(t.duration)].filter(Boolean).join(' · ');
-    li.querySelector('.piste').onclick = () => menuTitre(t, titres, i);
-    li.querySelector('.ajout-file').onclick = () => ajouterFile(t);
-    li.querySelector('.radio-titre').onclick = () => lancerRadio(t);
-    return li;
+    return ligneTitre(t, titres, i, t.title, t.album);
   }));
   $('#grille-albums').append(bloc);
 }
@@ -835,7 +850,7 @@ function rechercher(texte) {
     if (titres.length) {
       elements.push(section('Titres'), ...titres.map((t, i) => {
         const b = document.createElement('button');
-        b.className = 'ligne-artiste';
+        b.className = 'ligne-artiste ligne-titre';
         b.innerHTML = '<i class="pastille"><img alt="" loading="lazy"></i><span><b></b><small></small></span>'
           + '<span class="ajout-file" role="button" aria-label="Ajouter à la file d’attente">+</span>';
         poserPochette(b.querySelector('img'), t.coverArt, 100, t.album || t.title, t.artist, { titre: t.title });
@@ -892,19 +907,26 @@ async function ouvrirAlbum(id, pret = null) {
   const titres = a.song || [];
   zone.querySelector('#tout-lire').onclick = () => lireFile(titres, 0);
   zone.querySelector('.pistes').replaceChildren(...titres.map((t, i) => {
-    const li = document.createElement('li');
-    li.innerHTML = '<button class="piste"><span></span><small></small></button><button class="radio-titre" aria-label="Radio à partir de ce titre" title="Radio à partir de ce titre">'
-      + '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2"/><path d="M8.5 15.5a5 5 0 0 1 0-7M15.5 8.5a5 5 0 0 1 0 7M5.6 18.4a9 9 0 0 1 0-12.8M18.4 5.6a9 9 0 0 1 0 12.8"/></svg></button>'
-      + '<button class="ajout-file" aria-label="Ajouter à la file d’attente">+</button>';
-    li.querySelector('span').textContent = a.melange ? `${t.artist || ''} – ${t.title}` : `${t.track ? `${t.track}. ` : ''}${t.title}`;
-    li.querySelector('small').textContent = duree(t.duration);
-    // un titre touché : menu (lire maintenant = l'album à partir de ce titre) ; « + » l'ajoute en fin de file
-    li.querySelector('.piste').onclick = () => menuTitre(t, titres, i);
-    li.querySelector('.ajout-file').onclick = () => ajouterFile(t);
-    li.querySelector('.radio-titre').onclick = () => lancerRadio(t);
-    return li;
+    return ligneTitre(t, titres, i, a.melange ? `${t.artist || ''} – ${t.title}` : `${t.track ? `${t.track}. ` : ''}${t.title}`, a.melange ? t.album : '');
   }));
   afficher('album');
+}
+// Ligne d'un titre (album, fiche artiste, playlist) : titre et album empilés à gauche, durée + actions centrées à droite (03/12)
+const ICONE_MIX = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 18V7l10-2.5v11"/><circle cx="7.5" cy="18" r="2.5"/><circle cx="17.5" cy="15.5" r="2.5"/><path d="M4 3v4M2 5h4"/></svg>';
+function ligneTitre(t, titres, i, texte, sousTexte) {
+  const li = document.createElement('li');
+  li.innerHTML = '<button class="piste"><span class="piste-texte"><b></b><small></small></span><span class="piste-duree"></span></button>'
+    + `<button class="radio-titre" aria-label="Mix à partir de ce titre" title="Mix à partir de ce titre">${ICONE_MIX}</button>`
+    + '<button class="ajout-file" aria-label="Ajouter à la file d’attente">+</button>';
+  li.querySelector('b').textContent = texte;
+  const sous = li.querySelector('small');
+  if (sousTexte && !/unknown album/i.test(sousTexte)) sous.textContent = sousTexte; else sous.remove();
+  li.querySelector('.piste-duree').textContent = duree(t.duration);
+  // un titre touché : menu (lire maintenant = la liste à partir de ce titre) ; « + » l'ajoute en fin de file
+  li.querySelector('.piste').onclick = () => menuTitre(t, titres, i);
+  li.querySelector('.ajout-file').onclick = () => ajouterFile(t);
+  li.querySelector('.radio-titre').onclick = () => lancerRadio(t);
+  return li;
 }
 // « Radio » d'un titre : une playlist générée autour de lui (titres proches, même artiste, même genre)
 async function lancerRadio(t) {
