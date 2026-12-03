@@ -438,3 +438,10 @@ body:has(#ecran-biblio:not([hidden]) #grille-albums > .ligne-artiste.artiste:fir
 #index-az span { font: 600 10px/1 Inter, sans-serif; color: var(--accent); padding: 1px 4px; border-radius: 6px; }
 #index-az.actif { background: color-mix(in srgb, var(--surface) 85%, transparent); box-shadow: 0 2px 10px var(--ombre); }
 #index-az span.vise { background: var(--accent); color: #FFFFFF; transform: scale(1.3); }
+/* titre ou album trop long : défilement aller-retour au lieu des « … » */
+.piste-texte b > span, .piste-texte small > span { display: inline-block; white-space: nowrap; }
+.piste-texte .defile { text-overflow: clip;
+  -webkit-mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 18px), transparent); mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 18px), transparent); }
+.piste-texte .defile > span { animation: defile-titre var(--duree, 6s) ease-in-out infinite alternate; }
+@keyframes defile-titre { 0%, 18% { transform: translateX(0); } 82%, 100% { transform: translateX(var(--ecart, 0)); } }
+@media (prefers-reduced-motion: reduce) { .piste-texte .defile > span { animation: none; } .piste-texte .defile { text-overflow: ellipsis; } }

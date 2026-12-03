@@ -907,20 +907,35 @@ async function ouvrirAlbum(id, pret = null) {
   const titres = a.song || [];
   zone.querySelector('#tout-lire').onclick = () => lireFile(titres, 0);
   zone.querySelector('.pistes').replaceChildren(...titres.map((t, i) => {
-    return ligneTitre(t, titres, i, a.melange ? `${t.artist || ''} – ${t.title}` : `${t.track ? `${t.track}. ` : ''}${t.title}`, a.melange ? t.album : '');
+    return ligneTitre(t, titres, i, a.melange ? t.title : `${t.track ? `${t.track}. ` : ''}${t.title}`,
+      a.melange ? [t.artist, /unknown album/i.test(t.album || '') ? '' : t.album].filter(Boolean).join(' · ') : '');
   }));
   afficher('album');
 }
+// Texte trop long pour sa ligne : il défile doucement (aller-retour, avec une pause à chaque bout) pour qu'on puisse tout lire (03/12)
+const surveillerDefile = new ResizeObserver((entrees) => {
+  for (const { target: boite } of entrees) {
+    const s = boite.firstElementChild;
+    if (!s) continue;
+    const ecart = s.scrollWidth - boite.clientWidth;
+    boite.classList.toggle('defile', ecart > 2);
+    if (ecart > 2) {
+      boite.style.setProperty('--ecart', `${-ecart - 8}px`);
+      boite.style.setProperty('--duree', `${Math.max(5, (ecart + 8) / 22 + 3).toFixed(1)}s`);
+    }
+  }
+});
 // Ligne d'un titre (album, fiche artiste, playlist) : titre et album empilés à gauche, durée + actions centrées à droite (03/12)
 const ICONE_MIX = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 18V7l10-2.5v11"/><circle cx="7.5" cy="18" r="2.5"/><circle cx="17.5" cy="15.5" r="2.5"/><path d="M4 3v4M2 5h4"/></svg>';
 function ligneTitre(t, titres, i, texte, sousTexte) {
   const li = document.createElement('li');
-  li.innerHTML = '<button class="piste"><span class="piste-texte"><b></b><small></small></span><span class="piste-duree"></span></button>'
+  li.innerHTML = '<button class="piste"><span class="piste-texte"><b><span></span></b><small><span></span></small></span><span class="piste-duree"></span></button>'
     + `<button class="radio-titre" aria-label="Mix à partir de ce titre" title="Mix à partir de ce titre">${ICONE_MIX}</button>`
     + '<button class="ajout-file" aria-label="Ajouter à la file d’attente">+</button>';
-  li.querySelector('b').textContent = texte;
+  li.querySelector('b span').textContent = texte;
   const sous = li.querySelector('small');
-  if (sousTexte && !/unknown album/i.test(sousTexte)) sous.textContent = sousTexte; else sous.remove();
+  if (sousTexte && !/unknown album/i.test(sousTexte)) sous.firstChild.textContent = sousTexte; else sous.remove();
+  li.querySelectorAll('.piste-texte > *').forEach((x) => surveillerDefile.observe(x));
   li.querySelector('.piste-duree').textContent = duree(t.duration);
   // un titre touché : menu (lire maintenant = la liste à partir de ce titre) ; « + » l'ajoute en fin de file
   li.querySelector('.piste').onclick = () => menuTitre(t, titres, i);
