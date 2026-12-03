@@ -72,6 +72,7 @@ export const natif = NATIF ? {
   garder: (id, url) => appel('garder', { id, url }),
   oublierFichier: (id) => P.oublierFichier(String(id)),
   libre: () => Number(P.libre()),
+  fileGardee: () => { try { return JSON.parse(P.fileGardee()); } catch { return null; } },
 } : null;
 
 // ---------- le lecteur : mêmes propriétés et événements qu'un <audio>, le son est dans l'appli ----------
@@ -411,6 +412,19 @@ export function completerMenu(zone, d, { profil, telephone, profils, serveur }) 
   v.className = 'discret petit natif-version';
   v.textContent = `SonoWalk pour Android ${natif.version()} · rien n’est collecté · illustrations de profil créées avec Gemini (Google)`;
   zone.append(v);
+}
+
+// ---------- Hors ligne : la file en cours, gardée d'avance sans rien demander ----------
+export function carteFileGardee() {
+  const f = natif.fileGardee();
+  if (!f || !f.titres) return null;
+  const mo = f.octets >= 1e9 ? `${(f.octets / 1e9).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} Go` : `${Math.round(f.octets / 1e6)} Mo`;
+  const s = document.createElement('section');
+  s.className = 'hl-carte hl-file';
+  s.innerHTML = `<div class="hl-chiffres"><b>${f.entiers}/${f.titres}</b><span>titres de la file en cours gardés · ${mo}</span></div>
+    <div class="hl-jauge"><i style="width:${Math.round((f.entiers / f.titres) * 100)}%"></i></div>
+    <p class="discret petit">Gardés tout seuls pendant l’écoute (toute la file en wifi, les 2 suivants en données mobiles) : la musique continue si le serveur coupe. Une nouvelle file prend leur place.</p>`;
+  return s;
 }
 
 // ---------- Boutique de skins (appli Android) : l'appli est gratuite, certains skins s'achètent une fois ----------

@@ -7,8 +7,9 @@ import { peindreAvatar } from './avatar.js';
 import { regrouper, premierArtiste, cleArtiste, estGenerique, plat } from './regroupe.js';
 import { HorsLigne, QUALITES, garderSession, sessionsGardees, profilsGardes, profilsEnCache } from './hors-ligne.js';
 import { Egaliseur, BANDES, NOMS_BANDES, PREREGLAGES, REGLAGE_DEFAUT, normaliser } from './egaliseur.js';
+import { AudioWeb } from './audio-web.js';
 import { NATIF, natif, AudioNatif, ApiTelephone, profilTelephone, garderProfilTelephone, demanderServeur, afficherBienvenue,
-  completerProfils, completerMenu, afficherBoutique } from './natif.js';
+  completerProfils, completerMenu, afficherBoutique, carteFileGardee } from './natif.js';
 
 const $ = (sel, racine = document) => racine.querySelector(sel);
 const ICONE_LUNE = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>';
@@ -1071,13 +1072,14 @@ async function lancerMix(type) {
 }
 
 // ---------- Lecture ----------
-const audio = NATIF ? new AudioNatif() : $('#audio');
+const audio = NATIF ? new AudioNatif() : new AudioWeb($('#audio'));
 let analyseur;
 // une radio est jouée comme une file d'un seul « titre », sans fin : le lecteur, le mini-lecteur et l'égaliseur servent tels quels
 function lireRadio(s) {
   if (etat.diffusion) { toast('Arrête d’abord la diffusion : les radios vers un appareil arrivent bientôt'); return; }
-  lireFile([{ id: `radio:${s.id}`, radio: true, url: s.hls ? s.url : `/api/radios/flux/${s.id}`, title: s.nom, artist: 'Radio en direct',
-    album: s.nom, duration: 0, suffix: s.codec, bitRate: s.debit, image: s.logo ? `/api/radios/logo/${s.id}` : null }], 0);
+  if (s.direct && !NATIF) toast('Hors de la maison : la radio est écoutée directement, sans égaliseur');
+  lireFile([{ id: `radio:${s.id}`, radio: true, direct: !!s.direct, url: s.direct || s.hls ? s.url : `/api/radios/flux/${s.id}`, title: s.nom, artist: 'Radio en direct',
+    album: s.nom, duration: 0, suffix: s.codec, bitRate: s.debit, image: s.direct ? (s.logoUrl || null) : s.logo ? `/api/radios/logo/${s.id}` : null }], 0);
 }
 const radios = initRadios({ etat, toast, jouer: lireRadio });
 function lireFile(titres, index) {
@@ -1124,7 +1126,7 @@ async function lireIndex(i, { lecture = true, position = 0, deNatif = false } = 
     }
   } else {
     const davance = prendrePrecharge(t.id);                      // déjà chargé pendant le titre précédent : départ immédiat
-    audio.src = t.radio ? t.url : (local || davance || etat.api.flux(t.id, t.suffix));
+    audio.src = t.radio ? (t.direct ? `direct:${t.url}` : t.url) : (local || davance || etat.api.flux(t.id, t.suffix));
     if (position) audio.addEventListener('loadedmetadata', () => { audio.currentTime = position; }, { once: true });
     if (lecture) audio.play().catch(() => toast('Touche ▶ pour reprendre la musique'));
   }
@@ -1389,7 +1391,7 @@ function demarrerSpectre() {
   if (NATIF) { analyseur = null; lancerBoucleSon(); return; }
   try {
     const ctx = new AudioContext();
-    const source = ctx.createMediaElementSource(audio);
+    const source = ctx.createMediaElementSource(audio.element || audio);
     analyseur = ctx.createAnalyser();
     analyseur.fftSize = 2048;             // ~21 Hz par case : de quoi séparer vraiment basses, médiums et aigus
     analyseur.smoothingTimeConstant = 0.6;
@@ -1437,7 +1439,7 @@ function dessinerSpectre() {
   const barres = new Array(nb).fill(0);
   let b = 0, m = 0, a = 0, sn = null;
   const diffuse = etat.diffusion && etat.diffusion.etat === 'lecture';
-  if (analyseur && !audio.paused) {
+  if (analyseur && !audio.paused && !audio.estDirect) {
     if (!donneesSon || donneesSon.length !== analyseur.frequencyBinCount) donneesSon = new Uint8Array(analyseur.frequencyBinCount);
     analyseur.getByteFrequencyData(donneesSon);
     const hzParCase = analyseur.context.sampleRate / analyseur.fftSize;
@@ -1761,6 +1763,8 @@ async function afficherHorsLigne() {
     <section><h2>Qualité des téléchargements</h2><div class="hl-qualites">${Object.entries(QUALITES_COURTES)
     .map(([k, [n, d]]) => `<button class="hl-q${k === hl.qualite ? ' actif' : ''}" data-q="${k}" aria-pressed="${k === hl.qualite}"><b>${n}</b><small>${d}</small></button>`).join('')}</div></section>
     <p class="discret" id="hl-cours"></p><p class="discret" id="hl-attente"></p><div class="hl-liste"></div>`;
+  const carteFile = NATIF ? carteFileGardee() : null;
+  if (carteFile) zone.querySelector('.hl-carte').after(carteFile);
   zone.querySelectorAll('[data-q]').forEach((b) => {
     b.onclick = () => {
       hl.qualite = b.dataset.q;

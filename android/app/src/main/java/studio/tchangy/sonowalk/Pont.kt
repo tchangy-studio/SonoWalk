@@ -151,6 +151,33 @@ class Pont(private val a: MainActivity) {
         it.repeatMode = when (repetition) { "tout" -> Player.REPEAT_MODE_ALL; "un" -> Player.REPEAT_MODE_ONE; else -> Player.REPEAT_MODE_OFF }
     }
 
+    /** File en cours : combien de titres sont déjà entiers dans le cache (la musique continue si le serveur coupe). */
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    @JavascriptInterface
+    fun fileGardee(): String {
+        val uris = mutableListOf<String>()
+        val fait = CountDownLatch(1)
+        a.principal.post {
+            runCatching { a.controleur?.let { p -> for (i in 0 until p.mediaItemCount) p.getMediaItemAt(i).mediaMetadata.extras?.getString("uri")?.let(uris::add) } }
+            fait.countDown()
+        }
+        fait.await(1500, TimeUnit.MILLISECONDS)
+        val serveur = a.relais.serveur
+        val c = cache(a)
+        var titres = 0; var entiers = 0; var octets = 0L
+        for (u in uris) {
+            val reel = a.relais.reel(u)
+            if (serveur.isBlank() || !reel.toString().startsWith(serveur) || reel.path.orEmpty().startsWith("/api/radios")) continue
+            titres++
+            val cle = cleCache(reel)
+            val total = androidx.media3.datasource.cache.ContentMetadata.getContentLength(c.getContentMetadata(cle))
+            val garde = c.getCachedBytes(cle, 0, if (total > 0) total else Long.MAX_VALUE)
+            octets += garde
+            if (total > 0 && garde >= total) entiers++
+        }
+        return JSONObject().put("titres", titres).put("entiers", entiers).put("octets", octets).toString()
+    }
+
     /** La file en cours dans l'appli, pour que la page la reprenne (appli rouverte, file lancée depuis la voiture…). */
     @JavascriptInterface
     fun file(): String {

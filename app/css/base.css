@@ -498,3 +498,5 @@ body.mode-telephone #onglets [data-ecran="upgrade"], body.mode-telephone #garder
   background: #17161A; color: #fff; letter-spacing: .02em; }
 
 .credit-avatar { margin: 8px 2px 0; text-align: right; opacity: .75; }
+
+.hl-file { margin-top: 12px; }
