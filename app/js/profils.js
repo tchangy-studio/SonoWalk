@@ -195,33 +195,42 @@ export async function gerer(toast, apres) {
     son thème et son skin, sur tous les appareils. Les enfants peuvent avoir un code image, ou aucun code.</p>
     <div class="liste-gerer grille-profils"></div>
     <p class="discret">Touche une personne pour ouvrir sa fiche. Les changements sont pris en compte avec « Enregistrer ».</p>
-    <details class="gerer-diffusion"><summary>Sécurité</summary>
+    <details class="gerer-diffusion"><summary><span>Sécurité</span></summary>
       <p class="discret">La clé de secours permet de retrouver l’accès si tous les codes adultes sont oubliés.</p>
       <div class="rangee"><button type="button" class="bouton secondaire petit" data-cle>Nouvelle clé de secours</button></div></details>
-    <details class="gerer-diffusion"><summary>Diffusion — Home Assistant</summary>
+    <details class="gerer-diffusion"><summary><span>Home Assistant</span><i class="etat-section" data-ha-etat>…</i></summary>
       <p class="discret">Pour lister les enceintes et télés connues de Home Assistant dans « Diffuser ».
       Jeton : profil Home Assistant → Sécurité → Jetons d’accès longue durée.</p>
       <input data-ha-url type="url" placeholder="http://10.0.0.x:8123" aria-label="Adresse de Home Assistant" autocomplete="off">
       <input data-ha-jeton type="password" placeholder="Jeton d’accès longue durée" aria-label="Jeton Home Assistant" autocomplete="off">
       <div class="rangee"><button type="button" class="bouton secondaire petit" data-ha-effacer>Délier</button>
       <button type="button" class="bouton petit" data-ha-ok>Relier</button></div></details>
-    <details class="gerer-rip gerer-diffusion"><summary>Rip des CD — Windows</summary>
+    <details class="gerer-rip gerer-diffusion"><summary><span>Rip des CD — Windows</span></summary>
       <p class="discret">SonoWalk Rip : une petite appli près de l’horloge du PC. Un CD audio inséré est rippé en FLAC
       (titres et pochette MusicBrainz, vérification AccurateRip), déposé sur le NAS, puis éjecté.</p>
-      <div class="rangee"><a class="bouton petit" href="/telecharger/SonoWalk-Rip.exe" download>Télécharger SonoWalk Rip (Windows, 76 Mo)</a></div></details>
-    <div class="rangee"><button type="button" class="bouton secondaire" data-fermer>Fermer</button>
+      <div class="rangee"><a class="bouton petit" href="/telecharger/SonoWalk-Rip.exe" download>Télécharger SonoWalk Rip · 76 Mo</a></div></details>
+    <div class="rangee pied-fenetre"><button type="button" class="bouton secondaire" data-fermer>Fermer</button>
     <button type="button" class="bouton" data-enregistrer>Enregistrer</button></div></div>`);
+  // pastille d'état dans le titre « Diffusion » : on sait si Home Assistant est relié sans ouvrir la section
+  const etatHa = (h) => {
+    const b = $('[data-ha-etat]', zone);
+    const ok = !!(h && h.url && h.jeton_enregistre);
+    b.textContent = ok ? 'Relié' : 'Non relié';
+    b.classList.toggle('ok', ok);
+  };
   const d = fenetre('Gérer les profils', zone);
   api('/api/gerer/diffusion').then((h) => {
     if (!h.ok) return;
     $('[data-ha-url]', zone).value = h.data.url || '';
     $('[data-ha-jeton]', zone).placeholder = h.data.jeton_enregistre ? 'Jeton enregistré (laisser vide pour le garder)' : 'Jeton d’accès longue durée';
+    etatHa(h.data);
   });
   const relier = async (corps) => {
     const h = await api('/api/gerer/diffusion', { methode: 'PUT', json: corps });
     $('[data-ha-jeton]', zone).value = '';
     if (!h.ok) { toast(h.data.detail || 'Home Assistant injoignable.'); return; }
     $('[data-ha-jeton]', zone).placeholder = h.data.jeton_enregistre ? 'Jeton enregistré (laisser vide pour le garder)' : 'Jeton d’accès longue durée';
+    etatHa(corps.effacer ? null : { url: corps.url || $('[data-ha-url]', zone).value, ...h.data });
     toast(corps.effacer ? 'Home Assistant délié.' : `Home Assistant relié : ${h.data.lecteurs} lecteur(s).`);
   };
   $('[data-ha-ok]', zone).onclick = () => relier({ url: $('[data-ha-url]', zone).value, jeton: $('[data-ha-jeton]', zone).value });

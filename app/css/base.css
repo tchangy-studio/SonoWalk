@@ -374,3 +374,41 @@ svg.hl-illu { width: 190px; height: 133px; stroke: none; }
 .avatar-choix.av-image { border-color: transparent; }
 .avatar-choix.av-image.choisi { border-color: var(--accent); }
 .choix-avatar-onglets { flex-wrap: wrap; overflow: visible; }
+
+/* ---------- Gérer, 03/12 : champs, lien de téléchargement, avatars ronds, accordéons, pied fixe ---------- */
+.gerer-diffusion { border-color: var(--bord-doux); border-radius: 16px; background: var(--surface); padding: 12px 14px; }
+.gerer-diffusion[open] { gap: 10px; }
+.gerer-diffusion input { height: 44px; border-radius: 12px; border: 1px solid var(--bord); background: var(--fond); color: var(--texte);
+  padding: 10px 12px; font: inherit; font-size: 14px; }
+.gerer-diffusion input:focus { outline: none; border-color: var(--accent); }
+.gerer-diffusion p { margin: 0; }
+/* titre d'accordéon façon appli : texte à gauche, état + chevron à droite */
+.gerer-diffusion summary { list-style: none; display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.gerer-diffusion summary::-webkit-details-marker { display: none; }
+.gerer-diffusion summary > span { flex: 1; }
+.gerer-diffusion summary::after { content: ''; width: 8px; height: 8px; flex: none; margin: 0 4px 3px 4px; border: solid var(--discret);
+  border-width: 0 2px 2px 0; transform: rotate(45deg); transition: transform .2s; }
+.gerer-diffusion[open] summary::after { transform: rotate(-135deg); margin-bottom: -3px; }
+.etat-section { font-style: normal; font-size: 11px; font-weight: 600; padding: 3px 8px 3px 18px; border-radius: 10px; position: relative;
+  background: var(--fond); color: var(--discret); }
+.etat-section::before { content: ''; position: absolute; left: 7px; top: 50%; width: 7px; height: 7px; margin-top: -3.5px; border-radius: 50%; background: var(--discret); }
+.etat-section.ok { background: #2EB8A022; color: #1E8A77; }
+.etat-section.ok::before { background: #2EB8A0; }
+[data-theme="sombre"] .etat-section.ok { color: #5FD6BF; }
+/* lien en forme de bouton (téléchargement) : centré, sans soulignement */
+a.bouton { text-decoration: none; display: inline-flex; align-items: center; justify-content: center; text-align: center; line-height: 1.2; }
+/* tous les avatars en rond, partout */
+.profil span, .vignette-gerer span, .liste-gerer .profil.gerer span, .avatar, .menu-moi-tete .pastille, .ligne-profil .pastille { border-radius: 50%; }
+.grille-profils { align-items: start; }
+.profil { gap: 8px; }
+.profil b { line-height: 1.25; }
+.profil small { line-height: 1.25; }
+.profil.gerer span { border-width: 2px; }
+/* Fermer / Enregistrer toujours visibles en bas de la fenêtre */
+.pied-fenetre { position: sticky; bottom: -22px; z-index: 2; margin: 0 -22px -22px; padding: 12px 22px 22px;
+  background: var(--fond); border-top: 1px solid var(--bord-doux); }
+.gerer-diffusion[open] > :not(summary) { margin-top: 10px; }
+.gerer-diffusion[open] > input + input { margin-top: 8px; }
+.gerer-diffusion summary:focus { outline: none; }
+.gerer-diffusion summary:focus-visible { outline: none; }
+a.bouton.petit { height: auto; min-height: 40px; padding: 8px 18px; border-radius: 20px; }
