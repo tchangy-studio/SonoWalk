@@ -14,7 +14,7 @@ namespace SonoWalkRip;
 /// </summary>
 public sealed class MiseAJour
 {
-    readonly HttpClient http = new() { Timeout = TimeSpan.FromMinutes(15) };
+    readonly HttpClient http;
     readonly string nom;
     System.Threading.Timer minuteur;
     int occupe;
@@ -26,7 +26,56 @@ public sealed class MiseAJour
     public Action Quitter;                  // ferme l'appli proprement (fil de l'interface)
     public event Action<string> Info;
 
-    public MiseAJour(string nomAppli) { nom = nomAppli; }
+    public MiseAJour(string nomAppli)
+    {
+        nom = nomAppli;
+        http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = CertificatMaison })
+               { Timeout = TimeSpan.FromMinutes(15) };
+    }
+
+    /// <summary>
+    /// Certificat « maison » : les serveurs *.home ont un certificat signé par l'autorité locale de Caddy, inconnue de Windows.
+    /// Confiance au premier contact, limitée au réseau local : la racine vue la première fois est retenue
+    /// (%APPDATA%\<appli>\autorites.txt), puis seule elle est acceptée. Nom faux ou certificat expiré : refusés.
+    /// </summary>
+    bool CertificatMaison(HttpRequestMessage req, System.Security.Cryptography.X509Certificates.X509Certificate2 cert,
+                          System.Security.Cryptography.X509Certificates.X509Chain chaine, System.Net.Security.SslPolicyErrors erreurs)
+    {
+        if (erreurs == System.Net.Security.SslPolicyErrors.None) return true;
+        if (erreurs != System.Net.Security.SslPolicyErrors.RemoteCertificateChainErrors || cert == null || chaine == null) return false;
+        if (!ServeurLocal(req?.RequestUri?.Host)) return false;
+        var racine = chaine.ChainElements[^1].Certificate;
+        using var c = new System.Security.Cryptography.X509Certificates.X509Chain();
+        c.ChainPolicy.TrustMode = System.Security.Cryptography.X509Certificates.X509ChainTrustMode.CustomRootTrust;
+        c.ChainPolicy.CustomTrustStore.Add(racine);
+        c.ChainPolicy.RevocationMode = System.Security.Cryptography.X509Certificates.X509RevocationMode.NoCheck;
+        foreach (var e in chaine.ChainElements) c.ChainPolicy.ExtraStore.Add(e.Certificate);
+        if (!c.Build(cert)) return false;                       // expiré, mal signé… : refusé
+        var fichier = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), nom, "autorites.txt");
+        var connues = File.Exists(fichier) ? File.ReadAllLines(fichier).Where(l => l.Trim().Length > 0).ToList() : new List<string>();
+        if (connues.Contains(racine.Thumbprint)) return true;
+        if (connues.Count > 0) return false;                     // une autre autorité que celle de la maison : refusée
+        try { Directory.CreateDirectory(Path.GetDirectoryName(fichier)); File.WriteAllText(fichier, racine.Thumbprint + Environment.NewLine); } catch { }
+        return true;
+    }
+
+    static bool ServeurLocal(string hote)
+    {
+        if (string.IsNullOrEmpty(hote)) return false;
+        var h = hote.ToLowerInvariant();
+        if (h.EndsWith(".home") || h.EndsWith(".lan") || h.EndsWith(".local") || h.EndsWith(".internal")) return true;
+        try
+        {
+            var ips = System.Net.IPAddress.TryParse(h, out var ip) ? new[] { ip } : System.Net.Dns.GetHostAddresses(h);
+            return ips.Length > 0 && ips.All(a =>
+            {
+                var b = a.MapToIPv4().GetAddressBytes();
+                return b[0] == 10 || b[0] == 127 || (b[0] == 192 && b[1] == 168) || (b[0] == 172 && b[1] >= 16 && b[1] <= 31);
+            });
+        }
+        catch { return false; }
+    }
+
 
     public static Version Actuelle => Assembly.GetEntryAssembly()?.GetName().Version ?? new Version(0, 0);
 
