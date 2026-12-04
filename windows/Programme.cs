@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace SonoWalkRip;
 
@@ -32,7 +33,7 @@ public class Config
         try
         {
             using var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true);
-            if (Demarrage) k?.SetValue("SonoWalk Rip", $"\"{Environment.ProcessPath}\"");
+            if (Demarrage) k?.SetValue("SonoWalk Rip", $"\"{Environment.ProcessPath}\" --discret");
             else k?.DeleteValue("SonoWalk Rip", false);
         }
         catch { }
@@ -45,15 +46,22 @@ static class Programme
     static void Main(string[] args)
     {
         MiseAJour.ApresRelance(args);
+        if (args.Contains("--desinstaller")) { Installation.Desinstaller(); return; }
         using var seul = new Mutex(true, "SonoWalk-Rip", out var premier);
-        if (!premier) { MessageBox.Show("SonoWalk Rip est déjà ouvert (icône près de l'horloge).", "SonoWalk Rip"); return; }
+        if (!premier)
+        {   // déjà ouvert : on demande à l'instance en cours de montrer sa fenêtre
+            try { using var e = EventWaitHandle.OpenExisting("SonoWalk-Rip-montrer"); e.Set(); }
+            catch { MessageBox.Show("SonoWalk Rip est déjà ouvert (icône près de l'horloge).", "SonoWalk Rip"); }
+            return;
+        }
+        // 0.2.0 : installation propre (%LOCALAPPDATA%\Programs\SonoWalk Rip) : copie puis relance depuis là
+        if (Installation.Installer(args)) return;
         ApplicationConfiguration.Initialize();
-        // 0.1.6 : une erreur imprévue laisse une trace dans le journal au lieu de faire disparaître l'appli sans rien dire
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
         Application.ThreadException += (_, e) => Rip.Noter("erreur imprévue (fenêtre) : " + e.Exception);
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Rip.Noter("erreur imprévue (fatale) : " + e.ExceptionObject);
         TaskScheduler.UnobservedTaskException += (_, e) => { Rip.Noter("erreur imprévue (tâche) : " + e.Exception); e.SetObserved(); };
-        Application.Run(new Appli());
+        Application.Run(new Appli(args.Contains("--discret")));
     }
 
     public static Icon Icone()
@@ -63,10 +71,6 @@ static class Programme
     }
 }
 
-/// <summary>
-/// SonoWalk Rip : une icône près de l'horloge, rien d'autre. Un CD audio inséré → rip FLAC (cyanrip) → album déposé
-/// sur le NAS → SonoWalk le voit au scan suivant. Le CD sort tout seul : on enchaîne.
-/// </summary>
 /// <summary>Renvoie le travail sur le fil de l'interface (celui qui a créé le contrôle).</summary>
 sealed class FilInterface : SynchronizationContext
 {
@@ -82,82 +86,243 @@ sealed class FilInterface : SynchronizationContext
     }
 }
 
+/// <summary>Une ligne de l'historique des rips (%LOCALAPPDATA%\SonoWalk Rip\historique.json, 50 gardées).</summary>
+public class Entree
+{
+    public string Quand { get; set; }
+    public string Titre { get; set; }
+    public bool Ok { get; set; }
+    public string Message { get; set; }
+    public string Journal { get; set; }
+}
+
+/// <summary>Ce que la fenêtre affiche (envoyé en entier à chaque changement).</summary>
+public class EtatFenetre
+{
+    public string Version { get; set; }
+    public string Cyanrip { get; set; }
+    public string Statut { get; set; } = "Prêt";
+    public bool Cd { get; set; }
+    public string Lecteur { get; set; }
+    public bool EnCours { get; set; }
+    public EtatRip Rip { get; set; }
+    public List<Entree> Historique { get; set; } = new();
+    public object Config { get; set; }
+    public string Maj { get; set; } = "";
+    public bool MajEnCours { get; set; }
+    public bool Installee { get; set; }
+}
+
+public class EtatRip
+{
+    public string Artiste { get; set; } = "";
+    public string Album { get; set; } = "Lecture du CD…";
+    public string Pochette { get; set; }
+    public int Pc { get; set; }
+    public string Message { get; set; } = "";
+    public int Total { get; set; }
+    public List<EtatPiste> Pistes { get; set; } = new();
+    public bool Fini { get; set; }
+    public bool Ok { get; set; }
+}
+
+public class EtatPiste
+{
+    public int N { get; set; }
+    public int Pc { get; set; }
+    public bool Fini { get; set; }
+}
+
+/// <summary>
+/// SonoWalk Rip 0.2.0 : une fenêtre aux couleurs de SonoWalk (CD en cours, pistes, historique, journal, paramètres,
+/// mises à jour) + l'icône près de l'horloge. Un CD audio inséré → rip FLAC (cyanrip) → album déposé sur le NAS →
+/// SonoWalk le range tout seul. Le CD sort tout seul : on enchaîne.
+/// </summary>
 public class Appli : ApplicationContext
 {
     readonly NotifyIcon icone = new();
     readonly System.Windows.Forms.Timer minuteur = new() { Interval = 3000 };
-    readonly ToolStripMenuItem etat = new("Prêt") { Enabled = false };
     readonly SynchronizationContext ui;
     readonly Config config = Config.Charger();
+    readonly Fenetre fenetre = new();
+    readonly EtatFenetre etat = new();
+    readonly MiseAJour maj;
+    readonly EventWaitHandle montrer = new(false, EventResetMode.AutoReset, "SonoWalk-Rip-montrer");
     Dictionary<string, bool> avant;
     bool enCours;
-    string dernier = "";
-    readonly MiseAJour maj;
 
-    public Appli()
+    static string FichierHistorique => Path.Combine(Rip.Local, "historique.json");
+    static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, DefaultIgnoreCondition = JsonIgnoreCondition.Never };
+
+    public Appli(bool discret)
     {
-        // 0.1.7 : retour garanti sur le fil de l'interface (avant : contexte ordinaire -> menu modifié depuis le pool de threads,
-        // l'appli tombait en plein rip). Petit contrôle caché, créé ici, sur le fil de l'interface.
         var fil = new Control(); fil.CreateControl();
         ui = new FilInterface(fil);
+        etat.Version = MiseAJour.Actuelle.ToString(3);
+        etat.Cyanrip = Rip.VersionCyanrip;
+        etat.Installee = Installation.EstInstallee;
+        try { etat.Historique = JsonSerializer.Deserialize<List<Entree>>(File.ReadAllText(FichierHistorique)) ?? new(); } catch { }
+
         icone.Icon = Programme.Icone(); icone.Text = "SonoWalk Rip"; icone.Visible = true;
         var menu = new ContextMenuStrip();
-        menu.Items.Add(etat);
-        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add("Ouvrir SonoWalk Rip", null, (_, _) => Montrer());
         menu.Items.Add("Ripper le CD maintenant", null, (_, _) => { foreach (var l in CdAudio()) Lancer(l); });
-        menu.Items.Add("Voir le journal du dernier rip", null, (_, _) => { if (File.Exists(Rip.Journal)) System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("notepad.exe", $"\"{Rip.Journal}\"") { UseShellExecute = true }); });
-        menu.Items.Add("Ouvrir le dossier des rips", null, (_, _) =>
-        {
-            if (Directory.Exists(config.SortieMusique))
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(config.SortieMusique) { UseShellExecute = true });
-        });
-        menu.Items.Add("Paramètres…", null, (_, _) => Parametres());
-        menu.Items.Add("Rechercher une mise à jour", null, async (_, _) => { var r = await maj.Verifier(); MessageBox.Show(r, "SonoWalk Rip", MessageBoxButtons.OK, MessageBoxIcon.Information); });
         menu.Items.Add("Éjecter", null, (_, _) => { foreach (var d in Lecteurs()) Ejecter(d); });
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("Quitter", null, (_, _) => { icone.Visible = false; Application.Exit(); });
+        menu.Items.Add("Quitter", null, (_, _) => Quitter());
         icone.ContextMenuStrip = menu;
-        icone.DoubleClick += (_, _) => Parametres();
+        icone.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) Montrer(); };
+        fenetre.Message += m => ui.Post(_ => Recu(m), null);
+        fenetre.Pret += () => ui.Post(_ => Publier(), null);
+
+        // une 2e ouverture (raccourci, menu Démarrer) montre la fenêtre de l'instance en cours
+        ThreadPool.RegisterWaitForSingleObject(montrer, (_, _) => ui.Post(_ => Montrer(), null), null, -1, false);
+
         minuteur.Tick += (_, _) => Tour();
         minuteur.Start();
-        // mise à jour automatique : adresse retrouvée dans la marque de téléchargement de l'exe (HostUrl), modifiable
-        if (string.IsNullOrWhiteSpace(config.AdresseMaj) && Origine() is string o) { config.AdresseMaj = o; config.Enregistrer(); }
+        if (string.IsNullOrWhiteSpace(config.AdresseMaj) && Installation.Origine is string o) config.AdresseMaj = o;
         maj = new MiseAJour("SonoWalk Rip")
         {
             Manifeste = () => string.IsNullOrWhiteSpace(config.AdresseMaj) ? "" : Path.ChangeExtension(config.AdresseMaj, ".json"),
             Telechargement = () => config.AdresseMaj,
             Travail = () => enCours,
-            Quitter = () => ui.Post(_ => { icone.Visible = false; Application.Exit(); }, null),
+            Quitter = () => ui.Post(_ => Quitter(), null),
         };
-        maj.Info += m => ui.Post(_ => Bulle("SonoWalk Rip", m), null);
+        maj.Info += m => ui.Post(_ => { etat.Maj = m; Publier(); }, null);
         maj.Demarrer();
-        if (!string.IsNullOrWhiteSpace(config.SortieMusique)) Reprendre();
-        if (string.IsNullOrWhiteSpace(config.SortieMusique)) ui.Post(_ => Parametres(), null);
-        else { config.Enregistrer(); Bulle("SonoWalk Rip", "Prêt : mets un CD audio, il sera rippé pour SonoWalk."); }
+        if (!string.IsNullOrWhiteSpace(config.SortieMusique)) { config.Enregistrer(); Reprendre(); }
+        if (!discret || string.IsNullOrWhiteSpace(config.SortieMusique)) ui.Post(_ => Montrer(), null);
     }
 
-    /// <summary>0.1.6 : rips terminés par cyanrip mais jamais déposés (appli fermée ou tombée) : rangés et déposés au démarrage.</summary>
+    void Montrer()
+    {
+        if (!fenetre.Visible) fenetre.Show();
+        if (fenetre.WindowState == FormWindowState.Minimized) fenetre.WindowState = FormWindowState.Normal;
+        fenetre.Activate();
+        Publier();
+    }
+
+    void Quitter()
+    {
+        icone.Visible = false;
+        fenetre.Fermer();
+        Application.Exit();
+    }
+
+    /// <summary>Envoie tout l'état à la fenêtre (fil de l'interface).</summary>
+    void Publier()
+    {
+        etat.EnCours = enCours;
+        etat.Config = new
+        {
+            sortie = config.SortieMusique, depot = Rip.Destination(config), auto = config.RipAuto, ejecter = config.Ejecter,
+            demarrage = config.Demarrage, adresse = config.AdresseMaj, decalage = config.Decalage
+        };
+        fenetre.Envoyer(JsonSerializer.Serialize(etat, Json));
+        var t = "SonoWalk Rip — " + etat.Statut;
+        icone.Text = t.Length > 63 ? t[..63] : t;
+    }
+
+    /// <summary>Ce que demande la fenêtre (boutons).</summary>
+    async void Recu(JsonElement m)
+    {
+        var action = m.TryGetProperty("action", out var a) ? a.GetString() : "";
+        switch (action)
+        {
+            case "pret": Publier(); break;
+            case "ripper": foreach (var l in CdAudio()) Lancer(l); break;
+            case "ejecter": foreach (var d in Lecteurs()) Ejecter(d); break;
+            case "dossier":
+                var d2 = Rip.Destination(config);
+                if (Directory.Exists(d2)) System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(d2) { UseShellExecute = true });
+                break;
+            case "journal":
+                var nom = m.TryGetProperty("fichier", out var f) ? f.GetString() : null;
+                var chemin = string.IsNullOrEmpty(nom) ? Rip.Journal : Path.Combine(Rip.Local, "journaux", Path.GetFileName(nom));
+                string texte;
+                try { texte = File.ReadAllText(chemin); } catch { texte = "(journal introuvable)"; }
+                fenetre.Envoyer(JsonSerializer.Serialize(new { journal = texte, fichier = nom ?? "" }, Json));
+                break;
+            case "choisir": Choisir(); break;
+            case "reglages":
+                try
+                {
+                    var s = m.GetProperty("sortie").GetString()?.Trim() ?? "";
+                    if (s.Length > 0) Directory.CreateDirectory(s);
+                    config.SortieMusique = s;
+                    config.RipAuto = m.GetProperty("auto").GetBoolean();
+                    config.Ejecter = m.GetProperty("ejecter").GetBoolean();
+                    config.Demarrage = m.GetProperty("demarrage").GetBoolean();
+                    config.AdresseMaj = m.GetProperty("adresse").GetString()?.Trim() ?? "";
+                    config.Enregistrer();
+                    etat.Statut = "Paramètres enregistrés";
+                }
+                catch (Exception e) { etat.Statut = "Dossier inaccessible : " + e.Message; }
+                Publier();
+                break;
+            case "maj":
+                if (etat.MajEnCours) break;
+                etat.MajEnCours = true; etat.Maj = "Recherche d'une mise à jour…"; Publier();
+                var r = await maj.Verifier();
+                etat.MajEnCours = false; etat.Maj = r; Publier();
+                break;
+        }
+    }
+
+    void Choisir()
+    {
+        var depart = config.SortieMusique;
+        var proprio = new Proprietaire(fenetre.Handle);
+        var t = new Thread(() =>
+        {
+            string choix = null;
+            try
+            {
+                using var o = new FolderBrowserDialog { Description = "Dossier où déposer les albums rippés", UseDescriptionForTitle = true, ShowNewFolderButton = true };
+                try { if (depart.Length > 0 && Directory.Exists(depart)) o.InitialDirectory = depart; } catch { }
+                if (o.ShowDialog(proprio) == DialogResult.OK) choix = o.SelectedPath;
+            }
+            catch { }
+            if (choix != null) ui.Post(_ => { config.SortieMusique = choix; config.Enregistrer(); Publier(); }, null);
+        });
+        t.SetApartmentState(ApartmentState.STA);
+        t.IsBackground = true;
+        t.Start();
+    }
+
+    /// <summary>Rips terminés par cyanrip mais jamais déposés (appli fermée ou tombée) : rangés et déposés au démarrage.</summary>
     async void Reprendre()
     {
         enCours = true;
         try
         {
             var r = await Task.Run(() => Rip.Reprendre(config));
-            if (r != null) { dernier = "✅ " + r; Rip.PublierJournal(config); MessageBox.Show($"Rip retrouvé et déposé sur le NAS :\n{r}", "SonoWalk Rip", MessageBoxButtons.OK, MessageBoxIcon.Information); }
+            if (r != null)
+            {
+                Rip.PublierJournal(config);
+                Historiser(new Entree { Quand = DateTime.Now.ToString("dd/MM HH:mm"), Titre = r, Ok = true, Message = "Rip retrouvé au démarrage et déposé sur le NAS." });
+                etat.Statut = "Rip retrouvé et déposé : " + r;
+                Montrer();
+            }
         }
         catch (Exception e) { Rip.Noter("reprise impossible : " + e); }
-        finally { enCours = false; }
+        finally { enCours = false; Publier(); }
     }
 
-    static string Origine()
+    void Historiser(Entree e)
     {
         try
         {
-            foreach (var l in File.ReadAllLines(Environment.ProcessPath + ":Zone.Identifier"))
-                if (l.StartsWith("HostUrl=") && l.Contains("/telecharger/")) return l[8..].Trim();
+            var dossier = Path.Combine(Rip.Local, "journaux");
+            Directory.CreateDirectory(dossier);
+            var nom = $"rip-{DateTime.Now:yyyyMMdd-HHmmss}.txt";
+            if (File.Exists(Rip.Journal)) File.Copy(Rip.Journal, Path.Combine(dossier, nom), true);
+            e.Journal = nom;
         }
         catch { }
-        return null;
+        etat.Historique.Insert(0, e);
+        if (etat.Historique.Count > 50) etat.Historique.RemoveRange(50, etat.Historique.Count - 50);
+        try { File.WriteAllText(FichierHistorique, JsonSerializer.Serialize(etat.Historique)); } catch { }
     }
 
     static IEnumerable<string> Lecteurs() =>
@@ -165,10 +330,7 @@ public class Appli : ApplicationContext
 
     static bool EstCdAudio(string lettre)
     {
-        try
-        {
-            return SonoWalkRip.CdAudio.EstMusique(new DriveInfo(lettre));   // y compris les CD « enrichis » (CD-Extra)
-        }
+        try { return SonoWalkRip.CdAudio.EstMusique(new DriveInfo(lettre)); }
         catch { return false; }
     }
 
@@ -176,56 +338,74 @@ public class Appli : ApplicationContext
 
     void Tour()
     {
-        if (enCours) return;   // 0.1.6 : on ne touche pas au lecteur pendant que cyanrip le lit (l'appli tombait en plein rip)
+        if (enCours) return;   // on ne touche pas au lecteur pendant que cyanrip le lit
         var maintenant = Lecteurs().ToDictionary(l => l, EstCdAudio);
         if (avant != null && config.RipAuto)
             foreach (var (l, audio) in maintenant)
-                if (audio && !(avant.TryGetValue(l, out var a) && a)) Lancer(l);
+                if (audio && !(avant.TryGetValue(l, out var a) && a)) { Lancer(l); return; }
         avant = maintenant;
-        if (!enCours) Etat((maintenant.Values.Any(v => v) ? "CD audio prêt" : "Prêt — en attente d'un CD audio") + (dernier != "" ? " | dernier rip : " + dernier : ""));
+        var cd = maintenant.FirstOrDefault(x => x.Value);
+        var statut = cd.Key != null ? $"CD audio prêt dans {cd.Key}" : string.IsNullOrWhiteSpace(config.SortieMusique) ? "Choisis le dossier musique (Paramètres)" : "Prêt — mets un CD audio";
+        if (statut != etat.Statut || etat.Cd != (cd.Key != null))
+        {
+            if (!etat.Statut.StartsWith("Rip retrouvé") || cd.Key != null) etat.Statut = statut;
+            etat.Cd = cd.Key != null; etat.Lecteur = cd.Key;
+            Publier();
+        }
     }
-
-    void Etat(string t)
-    {
-        etat.Text = t.Length > 70 ? t[..70] + "…" : t;
-        var i = "SonoWalk Rip — " + t;
-        icone.Text = i.Length > 63 ? i[..63] : i;
-    }
-
-    void Bulle(string titre, string texte) => icone.ShowBalloonTip(6000, titre, texte, ToolTipIcon.Info);
 
     async void Lancer(string lettre)
     {
         if (enCours) return;
-        if (string.IsNullOrWhiteSpace(config.SortieMusique)) { Parametres(); if (string.IsNullOrWhiteSpace(config.SortieMusique)) return; }
+        if (string.IsNullOrWhiteSpace(config.SortieMusique)) { etat.Statut = "Choisis d'abord le dossier musique (Paramètres)"; Montrer(); return; }
         enCours = true;
-        Etat("Rip en cours…");
-        Bulle("Rip lancé", $"CD audio du lecteur {lettre} → FLAC pour SonoWalk.");
-        string message = "", titre = "CD audio";
-        int? pc = null;
+        etat.Rip = new EtatRip();
+        etat.Statut = $"Rip en cours ({lettre})";
+        etat.Lecteur = lettre;
+        Montrer();
         var suivi = new Rip.Suivi
         {
-            Message = m => { message = m; ui.Post(_ => Etat($"Rip{(pc != null ? $" {pc} %" : "")} — {message}"), null); },
-            Progression = p => pc = p
+            Message = m => ui.Post(_ => { etat.Rip.Message = m; Publier(); }, null),
+            Progression = p => ui.Post(_ => { if (p is int v) etat.Rip.Pc = v; }, null),
+            Piste = (n, total, pc) => ui.Post(_ =>
+            {
+                var r = etat.Rip;
+                if (total > 0 && r.Pistes.Count != total) { r.Total = total; r.Pistes = Enumerable.Range(1, total).Select(i => new EtatPiste { N = i }).ToList(); }
+                foreach (var p in r.Pistes) { if (p.N < n) { p.Fini = true; p.Pc = 100; } else if (p.N == n) p.Pc = (int)pc; }
+                Publier();
+            }, null),
+            Album = (artiste, album, id) => ui.Post(_ =>
+            {
+                if (!string.IsNullOrEmpty(artiste)) etat.Rip.Artiste = artiste;
+                if (!string.IsNullOrEmpty(album)) etat.Rip.Album = album;
+                if (!string.IsNullOrEmpty(id)) etat.Rip.Pochette = $"https://coverartarchive.org/release/{id}/front-250";
+                Publier();
+            }, null),
         };
+        Entree entree;
         try
         {
             Rip.NouveauJournal();
-            Rip.Noter($"rip du lecteur {lettre} vers {config.SortieMusique}");
+            Rip.Noter($"rip du lecteur {lettre} vers {Rip.Destination(config)}");
             var r = await Task.Run(() => Rip.Ripper(config, lettre, suivi, null));
-            titre = r.Titre;
             Rip.Noter($"résultat : {(r.Ok ? "ok" : "ERREUR")} — {r.Message}");
-            dernier = r.Ok ? "✅ " + r.Titre : "⚠️ erreur : " + r.Message;
-            Bulle(r.Ok ? "✅ Rip terminé" : "⚠️ Rip en erreur", $"{r.Titre} : {r.Message}");
+            entree = new Entree { Quand = DateTime.Now.ToString("dd/MM HH:mm"), Titre = r.Titre, Ok = r.Ok, Message = r.Message };
+            etat.Rip.Fini = true; etat.Rip.Ok = r.Ok; etat.Rip.Message = r.Message; etat.Rip.Pc = r.Depose ? 100 : etat.Rip.Pc;
+            if (r.Depose) foreach (var p in etat.Rip.Pistes) { p.Fini = true; p.Pc = 100; }
+            etat.Statut = r.Ok ? "Rip terminé ✓" : "Rip en erreur";
             if (r.Depose && config.Ejecter) Ejecter(lettre);
         }
-        catch (Exception e) { Rip.Noter("exception : " + e); dernier = "⚠️ " + e.Message; Bulle("⚠️ Rip impossible", e.Message); }
-        finally
+        catch (Exception e)
         {
-            enCours = false;
-            Rip.PublierJournal(config);
-            Etat("Dernier rip : " + dernier);
+            Rip.Noter("exception : " + e);
+            entree = new Entree { Quand = DateTime.Now.ToString("dd/MM HH:mm"), Titre = "CD audio", Ok = false, Message = e.Message };
+            etat.Rip.Fini = true; etat.Rip.Ok = false; etat.Rip.Message = e.Message; etat.Statut = "Rip impossible";
         }
+        enCours = false;
+        Rip.PublierJournal(config);
+        Historiser(entree);
+        avant = null;   // le CD suivant sera vu comme « nouveau »
+        Montrer();
     }
 
     [DllImport("winmm.dll", CharSet = CharSet.Unicode)]
@@ -240,85 +420,6 @@ public class Appli : ApplicationContext
             mciSendString("close swlecteur", null, 0, IntPtr.Zero);
         }
         catch { }
-    }
-
-    bool ouvert;
-    void Parametres()
-    {
-        if (ouvert) return;
-        ouvert = true;
-        try { using var f = new Parametres(config); f.ShowDialog(); }
-        finally { ouvert = false; }
-    }
-}
-
-public class Parametres : Form
-{
-    public Parametres(Config c)
-    {
-        Text = "SonoWalk Rip — Paramètres"; Icon = Programme.Icone();
-        Width = 620; Height = 520; FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; StartPosition = FormStartPosition.CenterScreen;
-        var p = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(14), ColumnCount = 3 };
-        p.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 130));
-        p.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        p.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 100));
-        Controls.Add(p);
-        int ligne = 0;
-        void Ligne(Control x) { p.Controls.Add(x, 0, ligne); p.SetColumnSpan(x, 3); ligne++; }
-        Label Aide(string t) { var l = new Label { Text = t, AutoSize = true, MaximumSize = new Size(570, 0), ForeColor = Color.DimGray, Margin = new Padding(0, 4, 0, 8) }; Ligne(l); return l; }
-
-        Ligne(new Label { Text = "Rip des CD audio pour SonoWalk", AutoSize = true, Font = new Font(Font.FontFamily, 11, FontStyle.Bold) });
-        Aide("Mets un CD audio : il est rippé en FLAC (titres et pochette MusicBrainz, vérification AccurateRip) avec cyanrip, " +
-             "outil libre intégré, puis déposé dans le dossier ci-dessous (Artiste\\Album). SonoWalk le voit au scan suivant (15 min). " +
-             "Le CD sort tout seul : on enchaîne.");
-        p.Controls.Add(new Label { Text = "Dossier musique", AutoSize = true, Anchor = AnchorStyles.Left }, 0, ligne);
-        var sortie = new TextBox { Text = c.SortieMusique, Dock = DockStyle.Fill }; p.Controls.Add(sortie, 1, ligne);
-        var choisir = new Button { Text = "Choisir…", Dock = DockStyle.Fill }; p.Controls.Add(choisir, 2, ligne); ligne++;
-        // La fenêtre « Choisir un dossier » de Windows peut mettre longtemps à s'ouvrir (lecteurs réseau, NAS occupé) :
-        // elle tourne sur son propre fil, la fenêtre des Paramètres reste utilisable et on peut aussi coller le chemin.
-        choisir.Click += (_, _) =>
-        {
-            choisir.Enabled = false; choisir.Text = "Ouverture…";
-            var depart = sortie.Text.Trim();
-            var proprio = new Proprietaire(Handle);
-            var t = new Thread(() =>
-            {
-                string choix = null;
-                try
-                {
-                    using var o = new FolderBrowserDialog { Description = "Dossier où déposer les albums rippés", UseDescriptionForTitle = true, ShowNewFolderButton = true };
-                    try { if (depart.Length > 0 && Directory.Exists(depart)) o.InitialDirectory = depart; } catch { }
-                    if (o.ShowDialog(proprio) == DialogResult.OK) choix = o.SelectedPath;
-                }
-                catch { }
-                BeginInvoke(() => { if (choix != null) sortie.Text = choix; choisir.Text = "Choisir…"; choisir.Enabled = true; });
-            });
-            t.SetApartmentState(ApartmentState.STA);
-            t.IsBackground = true;
-            t.Start();
-        };
-        Aide("Choisis ou colle le chemin du dossier musique de SonoWalk (sur le NAS, par exemple …\\Musique\\_À trier\\Rips CD). " +
-             "Le dossier est créé s'il manque.");
-        var auto = new CheckBox { Text = "Ripper automatiquement dès qu'un CD audio est inséré", Checked = c.RipAuto, AutoSize = true }; Ligne(auto);
-        var ejecter = new CheckBox { Text = "Éjecter le CD à la fin", Checked = c.Ejecter, AutoSize = true }; Ligne(ejecter);
-        var demarrage = new CheckBox { Text = "Lancer SonoWalk Rip au démarrage de Windows", Checked = c.Demarrage, AutoSize = true }; Ligne(demarrage);
-        p.Controls.Add(new Label { Text = "Mises à jour", AutoSize = true, Anchor = AnchorStyles.Left }, 0, ligne);
-        var adrMaj = new TextBox { Text = c.AdresseMaj, Dock = DockStyle.Fill }; p.Controls.Add(adrMaj, 1, ligne); p.SetColumnSpan(adrMaj, 2); ligne++;
-        Aide("Adresse de SonoWalk-Rip.exe sur ton serveur SonoWalk (remplie toute seule au premier lancement) : l'appli s'y met à jour seule, jamais pendant un rip.");
-        Aide(c.Decalage is int dec ? $"Réglage du lecteur : {dec:+0;-0;0} échantillons (trouvé automatiquement)."
-                                   : "Réglage du lecteur : trouvé tout seul au premier CD connu d'AccurateRip (1 à 3 min de plus, une fois).");
-        Aide($"SonoWalk Rip {Application.ProductVersion} — Tchangy Studio — cyanrip {Rip.VersionCyanrip} (LGPL)");
-        var ok = new Button { Text = "Enregistrer", DialogResult = DialogResult.OK, Width = 110 };
-        p.Controls.Add(ok, 2, ligne);
-        AcceptButton = ok;
-        ok.Click += (_, _) =>
-        {
-            var s = sortie.Text.Trim();
-            if (s.Length > 0) { try { Directory.CreateDirectory(s); } catch (Exception e) { MessageBox.Show("Dossier inaccessible : " + e.Message, "SonoWalk Rip"); DialogResult = DialogResult.None; return; } }
-            c.AdresseMaj = adrMaj.Text.Trim();
-            c.SortieMusique = s; c.RipAuto = auto.Checked; c.Ejecter = ejecter.Checked; c.Demarrage = demarrage.Checked;
-            c.Enregistrer();
-        };
     }
 }
 

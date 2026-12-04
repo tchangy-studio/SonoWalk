@@ -14,14 +14,20 @@
     <PublishSingleFile>true</PublishSingleFile>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
-    <Version>0.1.8</Version>
+    <Version>0.2.0</Version>
     <Company>Tchangy Studio</Company>
     <Product>SonoWalk Rip</Product>
     <Copyright>© 2026 Tchangy Studio</Copyright>
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="sonowalk.ico" LogicalName="sonowalk.ico" />
+    <!-- 0.2.0 : la fenêtre (page aux couleurs de SonoWalk, affichée par WebView2) -->
+    <EmbeddedResource Include="interface.html" LogicalName="interface.html" />
+    <EmbeddedResource Include="orbe.svg" LogicalName="orbe.svg" />
     <!-- cyanrip (LGPL, github.com/cyanreg/cyanrip) : ajouté par construire.sh au moment de la construction -->
     <EmbeddedResource Include="cyanrip.exe" LogicalName="cyanrip.exe" Condition="Exists('cyanrip.exe')" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
   </ItemGroup>
 </Project>

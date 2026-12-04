@@ -14,7 +14,7 @@ echo "$CYANRIP_SHA  $CYANRIP" | sha256sum -c -
 docker run --rm --network bridge --memory 1500m \
   -v "$PWD/windows:/src:ro" -v "$PWD/app/telecharger:/sortie" -v "$PWD/windows/.nuget:/root/.nuget/packages" \
   mcr.microsoft.com/dotnet/sdk:8.0 sh -c '
-    mkdir /tmp/app && cp /src/*.cs /src/*.csproj /src/*.ico /tmp/app/ && cp /src/.outils/cyanrip-win64-v0.9.3.1.exe /tmp/app/cyanrip.exe &&
+    mkdir /tmp/app && cp /src/*.cs /src/*.csproj /src/*.ico /src/*.html /src/*.svg /tmp/app/ && cp /src/.outils/cyanrip-win64-v0.9.3.1.exe /tmp/app/cyanrip.exe &&
     cd /tmp/app && dotnet publish -c Release -o /tmp/out -nologo -v q &&
     cp /tmp/out/SonoWalk-Rip.exe /sortie/SonoWalk-Rip.exe.tmp && mv /sortie/SonoWalk-Rip.exe.tmp /sortie/SonoWalk-Rip.exe'
 ls -la app/telecharger/SonoWalk-Rip.exe

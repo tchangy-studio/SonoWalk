@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>SonoWalk Rip</title>
+<style>
+/* SonoWalk Rip 0.2.0 — mêmes couleurs que SonoWalk (crème le jour, nuit sombre, accent orange) */
+:root{--fond:#F6F3EE;--texte:#17161A;--discret:#5F5B55;--surface:#FFFFFF;--bord:#D9D3C9;--bord-doux:#E6E1D8;--accent:#B8500E;--accent-fond:#FF8A3D;--ombre:#17161A1F;--ok:#178A4A;--ko:#C2362B;--piste:#EFEAE2}
+:root.sombre{--fond:#111114;--texte:#F4F1EC;--discret:#A9A6A0;--surface:#1E1E23;--bord:#34333A;--bord-doux:#2A2A31;--accent:#FF8A3D;--accent-fond:#FF8A3D;--ombre:#00000080;--ok:#3DDC84;--ko:#FF6B5E;--piste:#26262C}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--fond);color:var(--texte);font:15px/1.45 "Space Grotesk","Segoe UI Variable","Segoe UI",system-ui,sans-serif;-webkit-user-select:none;user-select:none}
+input{-webkit-user-select:text;user-select:text}
+body{display:flex;flex-direction:column}
+header{display:flex;align-items:center;gap:14px;padding:14px 22px;border-bottom:1px solid var(--bord-doux)}
+header img{width:40px;height:40px;filter:drop-shadow(0 3px 6px var(--ombre))}
+header h1{font-size:20px;margin:0;letter-spacing:.2px}
+header h1 small{display:block;font-size:12px;font-weight:500;color:var(--discret)}
+.statut{margin-left:auto;padding:7px 14px;border-radius:999px;background:var(--surface);border:1px solid var(--bord);font-weight:600;font-size:13px;max-width:46%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.statut.actif{border-color:var(--accent-fond);color:var(--accent)}
+.theme{border:1px solid var(--bord);background:var(--surface);color:var(--texte);width:38px;height:38px;border-radius:12px;cursor:pointer;font-size:17px}
+nav{display:flex;gap:6px;padding:10px 22px 0}
+nav button{border:0;background:none;color:var(--discret);font:inherit;font-weight:600;padding:9px 14px;border-radius:10px 10px 0 0;cursor:pointer;border-bottom:3px solid transparent}
+nav button.actif{color:var(--texte);border-bottom-color:var(--accent-fond)}
+main{flex:1;overflow:auto;padding:18px 22px 26px}
+.onglet{display:none}.onglet.actif{display:block}
+.carte{background:var(--surface);border:1px solid var(--bord-doux);border-radius:18px;padding:18px;box-shadow:0 6px 20px var(--ombre)}
+.cd{display:grid;grid-template-columns:168px 1fr;gap:20px;align-items:center}
+.pochette{width:168px;height:168px;border-radius:14px;background:var(--piste);display:flex;align-items:center;justify-content:center;overflow:hidden;position:relative}
+.pochette img{width:100%;height:100%;object-fit:cover}
+.disque{width:132px;height:132px;border-radius:50%;background:radial-gradient(circle,var(--fond) 0 11%,#bbb 11% 13%,transparent 13%),conic-gradient(from 20deg,#d7d2ca,#f7f4ef,#c9c2b7,#efe9df,#d7d2ca);box-shadow:inset 0 0 0 1px #0002,0 6px 16px var(--ombre)}
+.tourne .disque{animation:tourne 2.4s linear infinite}@keyframes tourne{to{transform:rotate(360deg)}}
+.titre-album{font-size:24px;font-weight:700;margin:0 0 2px;line-height:1.2}
+.artiste{font-size:16px;color:var(--discret);margin-bottom:12px}
+.barre{height:12px;border-radius:999px;background:var(--piste);overflow:hidden}
+.barre i{display:block;height:100%;width:0;border-radius:inherit;background:linear-gradient(90deg,var(--accent-fond),#ffb37a);transition:width .4s}
+.ligne-pc{display:flex;justify-content:space-between;margin-top:6px;color:var(--discret);font-size:13px}
+.boutons{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+button.b{border:1px solid var(--bord);background:var(--surface);color:var(--texte);font:inherit;font-weight:600;padding:9px 16px;border-radius:12px;cursor:pointer}
+button.b:hover{border-color:var(--accent-fond)}
+button.b.principal{background:var(--accent-fond);border-color:var(--accent-fond);color:#1b0d02}
+button.b:disabled{opacity:.45;cursor:default}
+.message{margin-top:12px;padding:10px 14px;border-radius:12px;background:var(--piste);font-size:14px}
+.message.ok{background:color-mix(in srgb,var(--ok) 14%,transparent);color:var(--ok)}
+.message.ko{background:color-mix(in srgb,var(--ko) 14%,transparent);color:var(--ko)}
+h2{font-size:15px;margin:22px 0 10px;color:var(--discret);text-transform:uppercase;letter-spacing:.8px}
+.pistes{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
+.piste{background:var(--surface);border:1px solid var(--bord-doux);border-radius:14px;padding:10px 12px;display:grid;grid-template-columns:32px 1fr 40px;gap:8px;align-items:center}
+.piste .n{width:28px;height:28px;border-radius:50%;background:var(--piste);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px}
+.piste.fini .n{background:var(--ok);color:#fff}
+.piste.encours .n{background:var(--accent-fond);color:#1b0d02}
+.piste .barre{height:8px}
+.piste .pc{font-size:12px;color:var(--discret);text-align:right}
+.vide{color:var(--discret);text-align:center;padding:34px 10px}
+.vide img{width:84px;opacity:.9;margin-bottom:8px}
+.histo{display:flex;flex-direction:column;gap:10px}
+.h{display:grid;grid-template-columns:34px 1fr auto;gap:12px;align-items:center;background:var(--surface);border:1px solid var(--bord-doux);border-radius:14px;padding:12px 14px}
+.h .ic{width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800}
+.h .ic.ok{background:var(--ok)}.h .ic.ko{background:var(--ko)}
+.h b{display:block}.h small{color:var(--discret)}
+pre{margin:0;white-space:pre-wrap;word-break:break-word;font:12.5px/1.5 Consolas,"Cascadia Mono",monospace;background:var(--surface);border:1px solid var(--bord-doux);border-radius:14px;padding:14px;max-height:calc(100vh - 230px);overflow:auto;-webkit-user-select:text;user-select:text}
+.champ{display:grid;grid-template-columns:170px 1fr auto;gap:10px;align-items:center;margin:10px 0}
+.champ label{font-weight:600}
+.champ input[type=text]{font:inherit;padding:9px 12px;border-radius:10px;border:1px solid var(--bord);background:var(--fond);color:var(--texte);width:100%}
+.aide{color:var(--discret);font-size:13px;margin:2px 0 12px 180px}
+.bascule{display:flex;align-items:center;gap:12px;margin:12px 0;cursor:pointer}
+.bascule input{display:none}
+.bascule span.int{width:44px;height:26px;border-radius:999px;background:var(--bord);position:relative;flex:none;transition:.2s}
+.bascule span.int::after{content:"";position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:.2s;box-shadow:0 1px 3px #0004}
+.bascule input:checked+span.int{background:var(--accent-fond)}
+.bascule input:checked+span.int::after{left:21px}
+.pied{color:var(--discret);font-size:12.5px;margin-top:16px}
+.maj{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+</style>
+</head>
+<body>
+<header>
+  <img src="orbe.svg" alt="">
+  <h1>SonoWalk Rip<small>Tes CD audio, rippés en FLAC pour SonoWalk</small></h1>
+  <div class="statut" id="statut">Démarrage…</div>
+  <button class="theme" id="theme" title="Clair / sombre">◐</button>
+</header>
+<nav>
+  <button data-o="cd" class="actif">CD</button>
+  <button data-o="histo">Historique</button>
+  <button data-o="journal">Journal</button>
+  <button data-o="reglages">Paramètres</button>
+</nav>
+<main>
+  <section class="onglet actif" id="o-cd">
+    <div class="carte cd" id="carte-cd">
+      <div class="pochette" id="pochette"><div class="disque"></div></div>
+      <div>
+        <p class="titre-album" id="album">Prêt</p>
+        <div class="artiste" id="artiste">Mets un CD audio dans le lecteur : il sera rippé tout seul.</div>
+        <div class="barre"><i id="barre"></i></div>
+        <div class="ligne-pc"><span id="etape"></span><span id="pc"></span></div>
+        <div class="boutons">
+          <button class="b principal" id="b-ripper">Ripper le CD</button>
+          <button class="b" id="b-ejecter">Éjecter</button>
+          <button class="b" id="b-dossier">Ouvrir le dossier des rips</button>
+        </div>
+        <div class="message" id="message" hidden></div>
+      </div>
+    </div>
+    <h2 id="titre-pistes" hidden>Pistes</h2>
+    <div class="pistes" id="pistes"></div>
+  </section>
+
+  <section class="onglet" id="o-histo">
+    <div class="histo" id="histo"></div>
+  </section>
+
+  <section class="onglet" id="o-journal">
+    <div class="boutons" style="margin:0 0 12px"><button class="b" id="b-journal">Journal du dernier rip</button><span id="nom-journal" class="pied" style="margin:auto 0"></span></div>
+    <pre id="journal">Le journal du dernier rip s'affiche ici.</pre>
+  </section>
+
+  <section class="onglet" id="o-reglages">
+    <div class="carte">
+      <div class="champ"><label for="sortie">Dossier musique</label><input type="text" id="sortie" placeholder="ex. Z:\Médiathèque\Musique\_À trier\Rips CD"><button class="b" id="b-choisir">Choisir…</button></div>
+      <div class="aide" id="aide-depot">Le dossier musique de SonoWalk sur le NAS. Choisir « _À trier » dépose dans « _À trier\Rips CD », là où SonoWalk range tout seul.</div>
+      <label class="bascule"><input type="checkbox" id="auto"><span class="int"></span>Ripper automatiquement dès qu'un CD audio est inséré</label>
+      <label class="bascule"><input type="checkbox" id="ejecter"><span class="int"></span>Éjecter le CD à la fin</label>
+      <label class="bascule"><input type="checkbox" id="demarrage"><span class="int"></span>Lancer SonoWalk Rip au démarrage de Windows</label>
+      <div class="champ"><label for="adresse">Mises à jour</label><input type="text" id="adresse" placeholder="https://…/telecharger/SonoWalk-Rip.exe"><span></span></div>
+      <div class="aide">Adresse de SonoWalk-Rip.exe sur ton serveur SonoWalk : l'appli s'y met à jour seule, jamais pendant un rip.</div>
+      <div class="boutons"><button class="b principal" id="b-enregistrer">Enregistrer</button></div>
+    </div>
+    <h2>Mise à jour</h2>
+    <div class="carte maj"><button class="b" id="b-maj">Rechercher une mise à jour</button><span id="maj"></span></div>
+    <div class="pied" id="pied"></div>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const envoyer = o => window.chrome?.webview?.postMessage(o);
+let E = null, reglagesTouches = false;
+
+// thème
+const th = localStorage.getItem("theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "sombre" : "clair");
+document.documentElement.classList.toggle("sombre", th === "sombre");
+$("theme").onclick = () => { const s = !document.documentElement.classList.contains("sombre"); document.documentElement.classList.toggle("sombre", s); localStorage.setItem("theme", s ? "sombre" : "clair"); };
+
+// onglets
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("nav button").forEach(x => x.classList.toggle("actif", x === b));
+  document.querySelectorAll(".onglet").forEach(o => o.classList.toggle("actif", o.id === "o-" + b.dataset.o));
+  if (b.dataset.o === "journal" && $("journal").dataset.charge !== "1") envoyer({ action: "journal" });
+});
+
+$("b-ripper").onclick = () => envoyer({ action: "ripper" });
+$("b-ejecter").onclick = () => envoyer({ action: "ejecter" });
+$("b-dossier").onclick = () => envoyer({ action: "dossier" });
+$("b-journal").onclick = () => envoyer({ action: "journal" });
+$("b-choisir").onclick = () => envoyer({ action: "choisir" });
+$("b-maj").onclick = () => envoyer({ action: "maj" });
+["sortie", "adresse", "auto", "ejecter", "demarrage"].forEach(id => $(id).addEventListener("input", () => reglagesTouches = true));
+$("b-enregistrer").onclick = () => { reglagesTouches = false; envoyer({ action: "reglages", sortie: $("sortie").value, adresse: $("adresse").value, auto: $("auto").checked, ejecter: $("ejecter").checked, demarrage: $("demarrage").checked }); };
+
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+function rendre(e) {
+  E = e;
+  $("statut").textContent = e.statut;
+  $("statut").classList.toggle("actif", e.enCours);
+  const r = e.rip;
+  const carte = $("carte-cd");
+  carte.classList.toggle("tourne", !!e.enCours);
+  if (r) {
+    $("album").textContent = r.album || "CD audio";
+    $("artiste").textContent = r.artiste || (e.enCours ? "Recherche de l'album sur MusicBrainz…" : "");
+    $("barre").style.width = (r.pc || 0) + "%";
+    $("pc").textContent = e.enCours || r.fini ? (r.pc || 0) + " %" : "";
+    $("etape").textContent = e.enCours ? (r.message || "") : "";
+    const p = $("pochette");
+    if (r.pochette && !p.dataset.url?.startsWith(r.pochette)) {
+      p.dataset.url = r.pochette;
+      const img = new Image(); img.alt = "";
+      img.onload = () => { p.innerHTML = ""; p.appendChild(img); };
+      img.src = r.pochette;
+    } else if (!r.pochette && p.dataset.url) { p.dataset.url = ""; p.innerHTML = '<div class="disque"></div>'; }
+    const m = $("message");
+    if (r.fini) { m.hidden = false; m.className = "message " + (r.ok ? "ok" : "ko"); m.textContent = (r.ok ? "✓ " : "⚠ ") + r.message; }
+    else m.hidden = true;
+    $("titre-pistes").hidden = !(r.pistes && r.pistes.length);
+    $("pistes").innerHTML = (r.pistes || []).map(t => {
+      const cl = t.fini ? "fini" : (t.pc > 0 ? "encours" : "");
+      return `<div class="piste ${cl}"><span class="n">${t.fini ? "✓" : t.n}</span><div class="barre"><i style="width:${t.fini ? 100 : t.pc}%"></i></div><span class="pc">${t.fini ? "OK" : (t.pc > 0 ? t.pc + " %" : "")}</span></div>`;
+    }).join("");
+  } else {
+    $("album").textContent = e.cd ? "CD audio prêt" : "Prêt";
+    $("artiste").textContent = e.cd ? `Un CD audio est dans le lecteur ${e.lecteur} : clique sur « Ripper le CD ».` : "Mets un CD audio dans le lecteur : il sera rippé tout seul.";
+    $("barre").style.width = "0"; $("pc").textContent = ""; $("etape").textContent = "";
+  }
+  $("b-ripper").disabled = e.enCours || !e.cd;
+  $("b-ejecter").disabled = e.enCours;
+
+  // historique
+  $("histo").innerHTML = e.historique.length ? e.historique.map(h =>
+    `<div class="h"><span class="ic ${h.ok ? "ok" : "ko"}">${h.ok ? "✓" : "!"}</span><div><b>${esc(h.titre)}</b><small>${esc(h.quand)} — ${esc(h.message)}</small></div>${h.journal ? `<button class="b" data-j="${esc(h.journal)}">Journal</button>` : ""}</div>`).join("")
+    : '<div class="vide"><img src="orbe.svg" alt=""><br>Aucun rip pour l\'instant. Le premier CD apparaîtra ici.</div>';
+  document.querySelectorAll("[data-j]").forEach(b => b.onclick = () => {
+    envoyer({ action: "journal", fichier: b.dataset.j });
+    document.querySelector('nav button[data-o="journal"]').click();
+  });
+
+  // paramètres (on n'écrase pas ce que l'utilisateur est en train de taper)
+  const c = e.config;
+  if (!reglagesTouches) {
+    $("sortie").value = c.sortie || ""; $("adresse").value = c.adresse || "";
+    $("auto").checked = c.auto; $("ejecter").checked = c.ejecter; $("demarrage").checked = c.demarrage;
+  }
+  $("aide-depot").textContent = c.depot && c.depot !== c.sortie
+    ? `Les albums sont déposés dans « ${c.depot} », là où SonoWalk les range tout seul.`
+    : "Le dossier musique de SonoWalk sur le NAS (par exemple …\\Musique\\_À trier\\Rips CD), là où SonoWalk range tout seul.";
+  $("maj").textContent = e.maj || "";
+  $("b-maj").disabled = e.majEnCours;
+  $("pied").textContent = `SonoWalk Rip ${e.version} — Tchangy Studio — cyanrip ${e.cyanrip} (LGPL)` +
+    (c.decalage != null ? ` — réglage du lecteur : ${c.decalage > 0 ? "+" : ""}${c.decalage} échantillons` : "") +
+    (e.installee ? "" : " — pas encore installée (lancée depuis un téléchargement)");
+}
+
+window.chrome?.webview?.addEventListener("message", ev => {
+  const d = ev.data;
+  if (d && d.journal !== undefined) { $("journal").textContent = d.journal; $("journal").dataset.charge = "1"; $("nom-journal").textContent = d.fichier ? d.fichier : "journal du dernier rip"; return; }
+  rendre(d);
+});
+envoyer({ action: "pret" });
+</script>
+</body>
+</html>

@@ -17,7 +17,7 @@ public static class Rip
     static readonly Regex Decalage = new(@"Drive offset of ([+-]\d+) found", RegexOptions.Compiled);
     static readonly Regex Exacts = new(@"Tracks ripped accurately: (\d+)/(\d+)", RegexOptions.Compiled);
 
-    static string Local => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SonoWalk Rip");
+    public static string Local => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SonoWalk Rip");
 
     /// <summary>Journal du dernier rip (commandes, sortie complète de cyanrip, résultat) : %LOCALAPPDATA%\SonoWalk Rip\journal.txt</summary>
     public static string Journal => Path.Combine(Local, "journal.txt");
@@ -66,7 +66,12 @@ public static class Rip
     {
         public Action<string> Message;
         public Action<int?> Progression;
+        public Action<int, int, double> Piste;           // 0.2.0 : piste, nombre de pistes, % de la piste
+        public Action<string, string, string> Album;     // 0.2.0 : artiste, album, identifiant MusicBrainz de l'édition
     }
+
+    static readonly Regex Trouve = new(@"Found MusicBrainz release:\s*(.+?)\s+-\s+(.+)$", RegexOptions.Compiled);
+    static readonly Regex Edition = new(@"\b([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\b", RegexOptions.Compiled);
 
     /// <summary>Lance cyanrip et lit sa sortie (les lignes d'avancement finissent par \r, pas \n).</summary>
     static async Task<(int Code, string Sortie)> Lancer(string exe, IEnumerable<string> args, string dossier, Suivi suivi, Action<Process> demarre)
@@ -79,6 +84,7 @@ public static class Rip
         foreach (var a in args) psi.ArgumentList.Add(a);
         var tout = new StringBuilder();
         int pistes = 0;
+        string edition = Edition1;
         using var p = new Process { StartInfo = psi };
         Noter($"> cyanrip {string.Join(' ', psi.ArgumentList)}   (dossier : {dossier})");
         p.Start();
@@ -98,11 +104,19 @@ public static class Rip
                     lock (tout) tout.AppendLine(t);
                     var mp = NbPistes.Match(t);
                     if (mp.Success) pistes = int.Parse(mp.Groups[1].Value);
+                    var ma = Trouve.Match(t);
+                    if (ma.Success) suivi.Album?.Invoke(ma.Groups[2].Value.Trim(), ma.Groups[1].Value.Trim(), edition);
+                    if (edition == null && (t.StartsWith("1 (ID:") || t.Contains("Release ID", StringComparison.OrdinalIgnoreCase)))
+                    {
+                        var me = Edition.Match(t);
+                        if (me.Success) edition = me.Groups[1].Value;
+                    }
                     var m = Avancement.Match(t);
                     if (m.Success && double.TryParse(m.Groups[2].Value, System.Globalization.NumberStyles.Float,
                                                      System.Globalization.CultureInfo.InvariantCulture, out var pc))
                     {
                         var piste = int.Parse(m.Groups[1].Value);
+                        suivi.Piste?.Invoke(piste, pistes, pc);
                         suivi.Progression?.Invoke(pistes > 0 ? (int)Math.Min(99, ((piste - 1) + pc / 100) * 100 / pistes) : null);
                         suivi.Message?.Invoke(pistes > 0 ? $"Piste {piste}/{pistes}" : $"Piste {piste}");
                     }
@@ -110,15 +124,19 @@ public static class Rip
         }
         await Task.WhenAll(Lire(p.StandardOutput), Lire(p.StandardError));
         await p.WaitForExitAsync();
+        if (edition != null) Edition1 = edition;
         Noter($"code de sortie {p.ExitCode}{Environment.NewLine}{tout}");
         return (p.ExitCode, tout.ToString());
     }
+
+    static string Edition1;   // 1re édition listée par MusicBrainz (gardée d'un lancement de cyanrip au suivant)
 
     public record Resultat(bool Ok, bool Depose, string Titre, string Message);
 
     public static async Task<Resultat> Ripper(Config config, string lettre, Suivi suivi, Action<Process> demarre)
     {
         var exe = Outil();
+        Edition1 = null;
         var dest = Destination(config);
         if (string.IsNullOrWhiteSpace(dest))
             return new(false, false, "CD audio", "Dossier de la musique pas réglé dans l'appli (Paramètres).");
