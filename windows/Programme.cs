@@ -89,7 +89,7 @@ public class Appli : ApplicationContext
                 System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(config.SortieMusique) { UseShellExecute = true });
         });
         menu.Items.Add("Paramètres…", null, (_, _) => Parametres());
-        menu.Items.Add("Rechercher une mise à jour", null, async (_, _) => { var r = await maj.Verifier(); Bulle("SonoWalk Rip", r); });
+        menu.Items.Add("Rechercher une mise à jour", null, async (_, _) => { var r = await maj.Verifier(); MessageBox.Show(r, "SonoWalk Rip", MessageBoxButtons.OK, MessageBoxIcon.Information); });
         menu.Items.Add("Éjecter", null, (_, _) => { foreach (var d in Lecteurs()) Ejecter(d); });
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Quitter", null, (_, _) => { icone.Visible = false; Application.Exit(); });

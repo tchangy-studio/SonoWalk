@@ -129,7 +129,8 @@ public static class Rip
         }
         var dec = (config.Decalage ?? 0).ToString();
 
-        var base_ = new List<string> { "-d", lettre, "-s", dec, "-o", "flac", "-D", "{album_artist}/{album}" };
+        // 0.1.5 : noms neutres côté cyanrip (il échoue sur certains caractères, ex. « … »), l'appli renomme ensuite
+        var base_ = new List<string> { "-d", lettre, "-s", dec, "-o", "flac", "-D", "rip", "-F", "{track}", "-L", "rip", "-M", "rip" };
         suivi.Message?.Invoke("Lecture du CD et recherche de l'album…");
         var (code, sortie) = await Lancer(exe, base_, travail, suivi, demarre);
         if (code != 0 && sortie.Contains("Multiple releases found"))
@@ -145,7 +146,7 @@ public static class Rip
         }
 
         // dépôt sur le NAS
-        var albums = Directory.GetDirectories(travail).SelectMany(Directory.GetDirectories)
+        var albums = Directory.GetDirectories(travail)
                               .Where(a => Directory.EnumerateFiles(a, "*.flac").Any()).ToList();
         if (albums.Count == 0)
         {
@@ -156,8 +157,7 @@ public static class Rip
         int nb = 0;
         foreach (var album in albums)
         {
-            var artiste = Path.GetFileName(Path.GetDirectoryName(album));
-            var nom = Path.GetFileName(album);
+            var (artiste, nom) = Ranger(album);
             titre = $"{artiste} — {nom}";
             nb += Directory.EnumerateFiles(album, "*.flac").Count();
             suivi.Message?.Invoke("Dépôt sur le NAS…");
@@ -173,6 +173,68 @@ public static class Rip
             ? $"{nb} titres en FLAC{verif}. SonoWalk le range tout seul (et remplace l'ancienne version s'il y en a une)."
             : $"{nb} titres en FLAC, mais avec des erreurs de lecture (CD rayé ?){verif}. Vérifie l'album dans SonoWalk.";
         return new(code == 0, true, titre, msg);
+    }
+
+    /// <summary>0.1.5 : lit les étiquettes des FLAC, renomme les pistes « 01 - Titre.flac » et renvoie (artiste, album) nettoyés.</summary>
+    static (string, string) Ranger(string album)
+    {
+        string artiste = null, nom = null;
+        foreach (var f in Directory.GetFiles(album, "*.flac").OrderBy(x => x))
+        {
+            var t = Etiquettes(f);
+            artiste ??= t.GetValueOrDefault("ALBUMARTIST") ?? t.GetValueOrDefault("ALBUM ARTIST") ?? t.GetValueOrDefault("ARTIST");
+            nom ??= t.GetValueOrDefault("ALBUM");
+            var num = int.TryParse((t.GetValueOrDefault("TRACKNUMBER") ?? Path.GetFileNameWithoutExtension(f)).Split('/')[0], out var n) ? n : 0;
+            var titre = t.GetValueOrDefault("TITLE");
+            var nouveau = Path.Combine(album, Propre($"{num:00}" + (string.IsNullOrWhiteSpace(titre) ? "" : " - " + titre), "piste") + ".flac");
+            if (!string.Equals(nouveau, f, StringComparison.OrdinalIgnoreCase) && !File.Exists(nouveau)) File.Move(f, nouveau);
+        }
+        artiste = Propre(artiste, "Inconnu"); nom = Propre(nom, $"CD du {DateTime.Now:yyyy-MM-dd}");
+        foreach (var f in Directory.GetFiles(album, "rip.*"))
+        {   // journal gardé sous le nom de l'album ; la feuille CUE citait les anciens noms de fichiers : retirée
+            if (f.EndsWith(".cue", StringComparison.OrdinalIgnoreCase)) { File.Delete(f); continue; }
+            var d = Path.Combine(album, nom + Path.GetExtension(f));
+            if (!File.Exists(d)) File.Move(f, d);
+        }
+        return (artiste, nom);
+    }
+
+    /// <summary>Nom utilisable comme dossier/fichier Windows (caractères interdits remplacés, pas de point ni d'espace final).</summary>
+    static string Propre(string texte, string defaut)
+    {
+        if (string.IsNullOrWhiteSpace(texte)) return defaut;
+        var interdits = Path.GetInvalidFileNameChars();
+        var r = new string(texte.Select(c => interdits.Contains(c) ? ' ' : c).ToArray());
+        r = System.Text.RegularExpressions.Regex.Replace(r, @"\s+", " ").Trim().TrimEnd('.', ' ');
+        if (r.Length > 120) r = r[..120].TrimEnd('.', ' ');
+        return r.Length == 0 ? defaut : r;
+    }
+
+    /// <summary>Étiquettes Vorbis d'un FLAC (bloc VORBIS_COMMENT), clés en majuscules.</summary>
+    static Dictionary<string, string> Etiquettes(string fichier)
+    {
+        var res = new Dictionary<string, string>();
+        try
+        {
+            using var br = new BinaryReader(File.OpenRead(fichier));
+            if (Encoding.ASCII.GetString(br.ReadBytes(4)) != "fLaC") return res;
+            bool dernier = false;
+            while (!dernier)
+            {
+                var h = br.ReadBytes(4); dernier = (h[0] & 0x80) != 0; int type = h[0] & 0x7F, lg = (h[1] << 16) | (h[2] << 8) | h[3];
+                if (type != 4) { br.BaseStream.Seek(lg, SeekOrigin.Current); continue; }
+                var vendeur = br.ReadInt32(); br.ReadBytes(vendeur);
+                var nb = br.ReadInt32();
+                for (int i = 0; i < nb; i++)
+                {
+                    var l = br.ReadInt32(); var c = Encoding.UTF8.GetString(br.ReadBytes(l)); var e = c.IndexOf('=');
+                    if (e > 0) res.TryAdd(c[..e].ToUpperInvariant(), c[(e + 1)..]);
+                }
+                break;
+            }
+        }
+        catch { }
+        return res;
     }
 
     static void Copier(string source, string cible)
