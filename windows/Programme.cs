@@ -67,6 +67,21 @@ static class Programme
 /// SonoWalk Rip : une icône près de l'horloge, rien d'autre. Un CD audio inséré → rip FLAC (cyanrip) → album déposé
 /// sur le NAS → SonoWalk le voit au scan suivant. Le CD sort tout seul : on enchaîne.
 /// </summary>
+/// <summary>Renvoie le travail sur le fil de l'interface (celui qui a créé le contrôle).</summary>
+sealed class FilInterface : SynchronizationContext
+{
+    readonly Control c;
+    public FilInterface(Control c) => this.c = c;
+    public override void Post(SendOrPostCallback d, object state)
+    {
+        try { if (!c.IsDisposed) c.BeginInvoke(d, state); } catch (InvalidOperationException) { }
+    }
+    public override void Send(SendOrPostCallback d, object state)
+    {
+        if (c.InvokeRequired) c.Invoke(d, state); else d(state);
+    }
+}
+
 public class Appli : ApplicationContext
 {
     readonly NotifyIcon icone = new();
@@ -81,7 +96,10 @@ public class Appli : ApplicationContext
 
     public Appli()
     {
-        ui = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
+        // 0.1.7 : retour garanti sur le fil de l'interface (avant : contexte ordinaire -> menu modifié depuis le pool de threads,
+        // l'appli tombait en plein rip). Petit contrôle caché, créé ici, sur le fil de l'interface.
+        var fil = new Control(); fil.CreateControl();
+        ui = new FilInterface(fil);
         icone.Icon = Programme.Icone(); icone.Text = "SonoWalk Rip"; icone.Visible = true;
         var menu = new ContextMenuStrip();
         menu.Items.Add(etat);

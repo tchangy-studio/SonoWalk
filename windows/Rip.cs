@@ -29,7 +29,17 @@ public static class Rip
 
     public static void NouveauJournal()
     {
-        try { Directory.CreateDirectory(Local); File.WriteAllText(Journal, $"SonoWalk Rip {System.Reflection.Assembly.GetEntryAssembly()?.GetName().Version}{Environment.NewLine}"); } catch { }
+        try
+        {   // 0.1.7 : chaque rip garde son journal (l'ancien est archivé à côté, les 20 derniers sont gardés)
+            Directory.CreateDirectory(Local);
+            if (File.Exists(Journal))
+            {
+                File.Move(Journal, Path.Combine(Local, $"journal-{File.GetLastWriteTime(Journal):yyyyMMdd-HHmmss}.txt"), true);
+                foreach (var vieux in Directory.GetFiles(Local, "journal-*.txt").OrderByDescending(x => x).Skip(20)) File.Delete(vieux);
+            }
+            File.WriteAllText(Journal, $"SonoWalk Rip {System.Reflection.Assembly.GetEntryAssembly()?.GetName().Version}{Environment.NewLine}");
+        }
+        catch { }
     }
 
     /// <summary>Copie du journal à côté des rips (sur le NAS) : lisible depuis le serveur pour le dépannage.</summary>
