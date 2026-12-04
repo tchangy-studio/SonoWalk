@@ -48,6 +48,11 @@ static class Programme
         using var seul = new Mutex(true, "SonoWalk-Rip", out var premier);
         if (!premier) { MessageBox.Show("SonoWalk Rip est déjà ouvert (icône près de l'horloge).", "SonoWalk Rip"); return; }
         ApplicationConfiguration.Initialize();
+        // 0.1.6 : une erreur imprévue laisse une trace dans le journal au lieu de faire disparaître l'appli sans rien dire
+        Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+        Application.ThreadException += (_, e) => Rip.Noter("erreur imprévue (fenêtre) : " + e.Exception);
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => Rip.Noter("erreur imprévue (fatale) : " + e.ExceptionObject);
+        TaskScheduler.UnobservedTaskException += (_, e) => { Rip.Noter("erreur imprévue (tâche) : " + e.Exception); e.SetObserved(); };
         Application.Run(new Appli());
     }
 
@@ -108,8 +113,22 @@ public class Appli : ApplicationContext
         };
         maj.Info += m => ui.Post(_ => Bulle("SonoWalk Rip", m), null);
         maj.Demarrer();
+        if (!string.IsNullOrWhiteSpace(config.SortieMusique)) Reprendre();
         if (string.IsNullOrWhiteSpace(config.SortieMusique)) ui.Post(_ => Parametres(), null);
         else { config.Enregistrer(); Bulle("SonoWalk Rip", "Prêt : mets un CD audio, il sera rippé pour SonoWalk."); }
+    }
+
+    /// <summary>0.1.6 : rips terminés par cyanrip mais jamais déposés (appli fermée ou tombée) : rangés et déposés au démarrage.</summary>
+    async void Reprendre()
+    {
+        enCours = true;
+        try
+        {
+            var r = await Task.Run(() => Rip.Reprendre(config));
+            if (r != null) { dernier = "✅ " + r; Rip.PublierJournal(config); MessageBox.Show($"Rip retrouvé et déposé sur le NAS :\n{r}", "SonoWalk Rip", MessageBoxButtons.OK, MessageBoxIcon.Information); }
+        }
+        catch (Exception e) { Rip.Noter("reprise impossible : " + e); }
+        finally { enCours = false; }
     }
 
     static string Origine()
@@ -139,6 +158,7 @@ public class Appli : ApplicationContext
 
     void Tour()
     {
+        if (enCours) return;   // 0.1.6 : on ne touche pas au lecteur pendant que cyanrip le lit (l'appli tombait en plein rip)
         var maintenant = Lecteurs().ToDictionary(l => l, EstCdAudio);
         if (avant != null && config.RipAuto)
             foreach (var (l, audio) in maintenant)

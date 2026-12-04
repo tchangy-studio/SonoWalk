@@ -109,7 +109,7 @@ public static class Rip
     public static async Task<Resultat> Ripper(Config config, string lettre, Suivi suivi, Action<Process> demarre)
     {
         var exe = Outil();
-        var dest = config.SortieMusique;
+        var dest = Destination(config);
         if (string.IsNullOrWhiteSpace(dest))
             return new(false, false, "CD audio", "Dossier de la musique pas réglé dans l'appli (Paramètres).");
         try { Directory.CreateDirectory(dest); }
@@ -173,6 +173,48 @@ public static class Rip
             ? $"{nb} titres en FLAC{verif}. SonoWalk le range tout seul (et remplace l'ancienne version s'il y en a une)."
             : $"{nb} titres en FLAC, mais avec des erreurs de lecture (CD rayé ?){verif}. Vérifie l'album dans SonoWalk.";
         return new(code == 0, true, titre, msg);
+    }
+
+    /// <summary>Dossier de dépôt : « _À trier » choisi -> « _À trier\Rips CD », le dossier que SonoWalk range tout seul.</summary>
+    public static string Destination(Config config)
+    {
+        var d = config.SortieMusique;
+        if (string.IsNullOrWhiteSpace(d)) return d;
+        var nom = Path.GetFileName(d.TrimEnd('\\', '/'));
+        return string.Equals(nom, "_À trier", StringComparison.OrdinalIgnoreCase) ? Path.Combine(d, "Rips CD") : d;
+    }
+
+    /// <summary>Reprise au démarrage : dépose les rips restés en local (FLAC présents), retire les dossiers vides.</summary>
+    public static string Reprendre(Config config)
+    {
+        var racine = Path.Combine(Local, "rips");
+        if (!Directory.Exists(racine)) return null;
+        var dest = Destination(config);
+        string fait = null;
+        foreach (var travail in Directory.GetDirectories(racine))
+        {
+            var albums = Directory.GetDirectories(travail).Where(a => Directory.EnumerateFiles(a, "*.flac").Any()).ToList();
+            if (albums.Count == 0)
+            {
+                if (!Directory.EnumerateFiles(travail, "*.flac", SearchOption.AllDirectories).Any())
+                    try { Directory.Delete(travail, true); } catch { }
+                continue;
+            }
+            NouveauJournal();
+            Noter($"reprise d'un rip resté en local : {travail}");
+            Directory.CreateDirectory(dest);
+            foreach (var album in albums)
+            {
+                var (artiste, nom) = Ranger(album);
+                var cible = Path.Combine(dest, artiste, nom);
+                for (int i = 2; Directory.Exists(cible); i++) cible = Path.Combine(dest, artiste, $"{nom} ({i})");
+                Copier(album, cible);
+                Noter($"déposé : {cible}");
+                fait = $"{artiste} — {nom}";
+            }
+            try { Directory.Delete(travail, true); } catch { }
+        }
+        return fait;
     }
 
     /// <summary>0.1.5 : lit les étiquettes des FLAC, renomme les pistes « 01 - Titre.flac » et renvoie (artiste, album) nettoyés.</summary>
