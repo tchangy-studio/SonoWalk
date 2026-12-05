@@ -80,5 +80,6 @@
 .eq-bandes { min-width: 0; grid-template-columns: minmax(0, 1.3fr) repeat(10, minmax(0, 1fr)); }
 /* titre en cours : léger fondu sur les bords pendant qu'il défile (02/12) */
 .lcd-defile { -webkit-mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent); mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent); }
-/* sur téléphone, le volume se règle avec les boutons du téléphone : la barre VOL laisse sa place à la file d'attente */
-@media (pointer: coarse) { .lecteur .volume { display: none; } }
+/* sur téléphone, le volume se règle avec les boutons du téléphone : la barre VOL laisse sa place à la file d'attente.
+   Sauf en diffusion (05/12) : les boutons du téléphone ne règlent que le téléphone, la barre VOL pilote l'appareil. */
+@media (pointer: coarse) { .lecteur:not(.diffuse) .volume { display: none; } }

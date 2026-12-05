@@ -50,6 +50,9 @@ Application {
     property real posVueA: 0               // … et l'heure à laquelle on l'a vue
     onPosChanged: { posVue = pos; posVueA = Date.now(); }
     property real vol: 0.7                 // volume de l'appli : l'affichage suit cette valeur, pas celle que le lecteur veut bien annoncer
+    property bool volVu: false             // 05/12 : barre VOL montrée 3 s à chaque changement, puis effacée
+    onVolChanged: { volVu = true; minuterieVol.restart(); }
+    Timer { id: minuterieVol; interval: 3000; onTriggered: appli.volVu = false }
     property real debut: 0                 // secondes déjà passées quand le flux a commencé (flux égalisé repris en cours de titre)
     property real dureeConnue: 0           // durée du titre donnée par le serveur (un flux égalisé n'annonce pas la sienne)
     property string eqNom: ""              // préréglage d'égaliseur appliqué par le serveur, vide si aucun
@@ -960,9 +963,11 @@ Application {
                 }
             }
 
-            // volume
+            // volume (affiché seulement quand il change)
             Item {
                 x: 490 * u; y: 430 * u; width: parent.width - 514 * u; height: 50 * u
+                opacity: appli.volVu ? 1 : 0; visible: opacity > 0
+                Behavior on opacity { NumberAnimation { duration: 300 } }
                 Text { text: "VOL  " + Math.round(appli.vol * 100); color: appli.sk.titre; font.family: appli.pTitre; font.pixelSize: 18 * u * appli.kp; font.bold: true; font.letterSpacing: 2 * u }
                 Rectangle { y: 30 * u; width: parent.width; height: 10 * u; radius: 3 * u; color: appli.sk.lcd2; border.width: 1; border.color: appli.sk.sombre
                             Rectangle { x: 1; y: 1; width: (parent.width - 2) * appli.vol; height: parent.height - 2; radius: 3 * u; color: appli.sk.lcdTexte } }
