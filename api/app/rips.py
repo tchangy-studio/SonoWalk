@@ -26,6 +26,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+from . import identifier as ident
 from . import navidrome as nd
 from . import profils as pf
 
@@ -151,6 +152,8 @@ def _libre(p: Path) -> Path:
 
 
 def ranger(album_dir: Path) -> str:
+    if ident.est_inconnu(album_dir):   # rip sans titres : rattrapage par la table des matières
+        album_dir = ident.identifier(album_dir)
     flacs = sorted(album_dir.rglob("*.flac"))
     neufs = {f: _etiquettes(f) for f in flacs}
     e0 = next(iter(neufs.values()))
