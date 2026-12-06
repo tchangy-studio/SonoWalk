@@ -14,7 +14,7 @@
     <PublishSingleFile>true</PublishSingleFile>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
-    <Version>0.2.0</Version>
+    <Version>0.2.1</Version>
     <Company>Tchangy Studio</Company>
     <Product>SonoWalk Rip</Product>
     <Copyright>© 2026 Tchangy Studio</Copyright>

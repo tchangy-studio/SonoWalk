@@ -129,6 +129,10 @@ public static class Rip
         return (p.ExitCode, tout.ToString());
     }
 
+    static bool MusicBrainzEnPanne(string s) =>
+        s.Contains("MusicBrainz lookup failed") || s.Contains("Error fetching") || s.Contains("requesting/auth")
+        || s.Contains("503") || s.Contains("Service Temporarily Unavailable");
+
     static string Edition1;   // 1re édition listée par MusicBrainz (gardée d'un lancement de cyanrip au suivant)
 
     public record Resultat(bool Ok, bool Depose, string Titre, string Message);
@@ -161,13 +165,21 @@ public static class Rip
         var base_ = new List<string> { "-d", lettre, "-s", dec, "-o", "flac", "-D", "rip", "-F", "{track}", "-L", "rip", "-M", "rip" };
         suivi.Message?.Invoke("Lecture du CD et recherche de l'album…");
         var (code, sortie) = await Lancer(exe, base_, travail, suivi, demarre);
+        // 0.2.1 : MusicBrainz saturé (« Error fetching/requesting/auth », 503) : deux nouveaux essais avant de ripper sans titres
+        for (int essai = 1; essai <= 2 && code != 0 && MusicBrainzEnPanne(sortie); essai++)
+        {
+            suivi.Message?.Invoke($"MusicBrainz ne répond pas, nouvel essai dans 20 s ({essai}/2)…");
+            await Task.Delay(20000);
+            (code, sortie) = await Lancer(exe, base_, travail, suivi, demarre);
+        }
         if (code != 0 && sortie.Contains("Multiple releases found"))
         {   // plusieurs éditions de l'album sur MusicBrainz : la première (titres identiques en pratique)
             suivi.Message?.Invoke("Plusieurs éditions trouvées : première retenue…");
             (code, sortie) = await Lancer(exe, base_.Concat(new[] { "-R", "1" }), travail, suivi, demarre);
         }
-        if (code != 0 && (sortie.Contains("Unable to find release info") || sortie.Contains("MusicBrainz lookup failed")))
-        {   // CD inconnu de MusicBrainz (ou MusicBrainz injoignable) : rip quand même, étiquettes à corriger ensuite
+        if (code != 0 && (sortie.Contains("Unable to find release info") || MusicBrainzEnPanne(sortie)))
+        {   // CD inconnu de MusicBrainz (ou MusicBrainz injoignable) : rip quand même ; le serveur SonoWalk retrouve
+            // ensuite l'album d'après la durée des pistes et remet les titres (rattrapage du 06/12/2026)
             suivi.Message?.Invoke("Album inconnu de MusicBrainz : rip sans les titres…");
             (code, sortie) = await Lancer(exe, base_.Concat(new[] { "-N", "-a", $"album=CD du {DateTime.Now:yyyy-MM-dd HH'h'mm}:album_artist=Inconnu" }),
                                           travail, suivi, demarre);
