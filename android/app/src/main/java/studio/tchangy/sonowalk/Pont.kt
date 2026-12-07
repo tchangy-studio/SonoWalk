@@ -122,6 +122,9 @@ class Pont(private val a: MainActivity) {
         val extras = Bundle().apply {
             putString("cle", cle); putString("js", o.optString("js")); putString("uri", o.optString("uri"))
             putString("pochette", o.optString("cle").ifBlank { null })
+            // pochette trouvée par le serveur (/api/pochette, sans jeton) : c'est elle que la page affiche, on la donne aussi
+            // à la notification (07/12 : sans elle, les titres sans image dans le fichier n'avaient pas de pochette)
+            o.optString("secours").takeIf { it.startsWith("/api/pochette") }?.let { putString("image", "url:" + a.relais.reel(it)) }
         }
         val radio = o.optBoolean("radio")
         val md = MediaMetadata.Builder().setTitle(o.optString("titre")).setArtist(o.optString("artiste"))

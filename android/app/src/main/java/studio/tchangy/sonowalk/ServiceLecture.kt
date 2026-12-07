@@ -178,6 +178,7 @@ class ServiceLecture : MediaLibraryService() {
         val skin = biblio.reglages.skin
         portee.launch {
             val brute = Pochettes.charger(this@ServiceLecture, m.extras?.getString("pochette"), 600)
+                ?: Pochettes.charger(this@ServiceLecture, m.extras?.getString("image"), 600)
             val img = Pochettes.habiller(brute, m.title?.toString() ?: "", m.artist?.toString() ?: "", skin)
             val octets = kotlinx.coroutines.withContext(Dispatchers.Default) { Pochettes.enOctets(img) }
             val i = lecteur.currentMediaItemIndex

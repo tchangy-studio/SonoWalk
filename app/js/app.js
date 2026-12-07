@@ -1181,6 +1181,9 @@ async function fileNative() {
     return { id: String(t.id), uri: t.radio ? t.url : gardes.has(t.id) ? `natif:hl/${t.id}` : etat.api.flux(t.id, t.suffix),
       titre: t.title || '', artiste: t.artist || '', album: t.album || '', duree: t.duration || 0, radio: !!t.radio,
       pochette: t.image || (c ? etat.api.pochette(c, 600) : ''), cle: c ? (c.startsWith('tel-a') ? `tel:${c.slice(5)}` : `srv:${c}`) : '',
+      // pas d'image dans le fichier : la pochette trouvée par le serveur, comme dans la page (07/12, notification Android)
+      secours: !t.radio && !c.startsWith('tel-a') && (t.album || t.title)
+        ? `/api/pochette?${new URLSearchParams({ artiste: t.artist || '', album: t.album || t.title, ...(t.title ? { titre: t.title } : {}), v: '4' })}` : '',
       js: JSON.stringify(t) };
   });
 }

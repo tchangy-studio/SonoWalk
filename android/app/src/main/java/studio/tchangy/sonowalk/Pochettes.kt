@@ -35,6 +35,15 @@ object Pochettes {
                         c.connectTimeout = 6000; c.readTimeout = 10000
                         try { if (c.responseCode == 200) BitmapFactory.decodeStream(c.inputStream) else null } finally { c.disconnect() }
                     }
+                    cle.startsWith("url:") -> {
+                        val r = Reglages(context)
+                        val u = cle.removePrefix("url:")
+                        if (r.serveurUrl.isBlank() || !u.startsWith(r.serveurUrl + "/api/pochette")) null else {
+                            val c = URL(u).openConnection() as HttpURLConnection
+                            c.connectTimeout = 6000; c.readTimeout = 10000
+                            try { if (c.responseCode == 200) BitmapFactory.decodeStream(c.inputStream) else null } finally { c.disconnect() }
+                        }
+                    }
                     else -> null
                 }
             }.getOrNull()
