@@ -146,3 +146,26 @@ def identifier(album_dir: Path) -> Path:
         pass
     log.info("CD « %s » identifié par sa table des matières : %s — %s", album_dir.name, artiste_album, rel["title"])
     return cible
+
+
+def pochette(album_dir: Path) -> None:
+    """Album reconnu par MusicBrainz sans image : pochette de la Cover Art Archive dans folder.jpg (07/12).
+    Sinon la recherche de pochette du serveur devine d'après artiste + album, et se trompe parfois
+    (Taxi 2 par One Shot affiché avec la pochette d'un album de Nuttea, membre du groupe)."""
+    if any((album_dir / n).exists() for n in ("folder.jpg", "cover.jpg", "front.jpg")):
+        return
+    from mutagen.flac import FLAC
+    flacs = sorted(album_dir.glob("*.flac"))
+    if not flacs:
+        return
+    m = FLAC(flacs[0])
+    mbid = (m.get("musicbrainz_albumid") or [""])[0]
+    if m.pictures or not re.fullmatch(r"[0-9a-f-]{36}", mbid):
+        return
+    try:
+        r = urllib.request.urlopen(urllib.request.Request(f"https://coverartarchive.org/release/{mbid}/front-500", headers=UA), timeout=30)
+        if r.status == 200 and r.headers.get("Content-Type", "").startswith("image/"):
+            (album_dir / "folder.jpg").write_bytes(r.read())
+            log.info("%s : pochette prise sur la Cover Art Archive", album_dir.name)
+    except Exception as e:  # noqa: BLE001 — pas de pochette enregistrée : la recherche du serveur prendra le relais
+        log.info("%s : pas de pochette sur la Cover Art Archive (%s)", album_dir.name, e)
