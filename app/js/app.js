@@ -2,6 +2,7 @@
 import { Subsonic } from './subsonic.js';
 import { api, demanderCode, demanderImages, installation, codeOublie, gerer, quandFenetre, fenetre } from './profils.js';
 import { initDiffusion } from './diffusion.js';
+import { empreintePourProfil, empreintePourGerer, proposerEmpreinte, etatEmpreinte, basculerEmpreinte } from './empreinte.js';
 import { initRadios } from './radios.js';
 import { peindreAvatar } from './avatar.js';
 import { regrouper, premierArtiste, cleArtiste, estGenerique, plat } from './regroupe.js';
@@ -415,15 +416,32 @@ function ouvrirMenuMoi() {
   zone.querySelector('[data-m="profils"]').onclick = () => { d.close(); actions_profils(); };
   const g = zone.querySelector('[data-m="gerer"]');
   if (g) g.onclick = () => { d.close(); ouvrirGerer(); };
+  if (p.type === 'parent' && !p.local) etatEmpreinte(etat.profils.find((x) => x.id === p.id) || p).then((actif) => {
+    if (actif === null || !zone.isConnected) return;
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'menu-moi-item';
+    b.innerHTML = `<span>👆</span>${actif ? 'Désactiver l’empreinte sur ce téléphone' : 'Ouvrir mon profil avec l’empreinte'}`;
+    b.onclick = async () => {
+      d.close();
+      const demanderLeCode = async () => {
+        const r = await demanderCode({ titre: p.nom, texte: 'Ton code, pour l’associer à ton empreinte.',
+          verifier: async (c) => { const v = await api('/api/connexion', { methode: 'POST', json: { profil: p.id, pin: c } }); return v.ok ? { ok: true } : { erreur: v.data.detail }; } });
+        return r && r.code;
+      };
+      await basculerEmpreinte(etat.profils.find((x) => x.id === p.id) || p, actif, demanderLeCode, toast);
+    };
+    (g || zone.querySelector('[data-m="profils"]')).after(b);
+  });
   if (NATIF) completerMenu(zone, d, { profil: p, telephone: ouvrirTelephone, profils: () => actions_profils(), serveur: () => demanderServeur({ fenetre, toast }) });
 }
 let actions_profils = () => {};
 async function ouvrirGerer() {
   const adultes = etat.profils.filter((p) => p.type === 'parent');
+  const verifier = async (code) => { const r = await api('/api/gerer/ouvrir', { methode: 'POST', json: { pin: code } }); return r.ok ? { ok: true } : { erreur: r.data.detail }; };
   const ok = await demanderCode({
-    titre: 'Gérer les profils', texte: 'Code d’un adulte.',
-    verifier: async (code) => { const r = await api('/api/gerer/ouvrir', { methode: 'POST', json: { pin: code } }); return r.ok ? { ok: true } : { erreur: r.data.detail }; },
+    titre: 'Gérer les profils', texte: 'Code d’un adulte.', verifier,
     oubli: adultes.length === 1 ? () => codeOublie(adultes[0], toast) : null,
+    empreinte: await empreintePourGerer(adultes, verifier),
   });
   if (ok) gerer(toast, async () => { await chargerProfils(); afficherProfils(); rafraichirMoi(); });
 }
@@ -449,7 +467,10 @@ async function choisirProfil(p) {
   };
   let res;
   if (p.type === 'parent') {
-    res = await demanderCode({ titre: p.nom, texte: `Code de ${p.nom}.`, verifier: (c) => connecter({ pin: c }), oubli: () => codeOublie(p, toast) });
+    const verifier = (c) => connecter({ pin: c });
+    res = await demanderCode({ titre: p.nom, texte: `Code de ${p.nom}.`, verifier, oubli: () => codeOublie(p, toast),
+      empreinte: await empreintePourProfil(p, verifier) });
+    const codeTape = res && !res.resultat.profil.pin_provisoire ? res.code : null;
     if (res && res.resultat.profil.pin_provisoire) {
       const nouveau = await demanderCode({ titre: 'Ton propre code', texte: `Bienvenue ${p.nom} ! Ce code était provisoire : choisis maintenant le tien.` });
       if (nouveau) {
@@ -458,6 +479,7 @@ async function choisirProfil(p) {
       }
     }
     res = res && res.resultat;
+    if (res && codeTape) setTimeout(() => proposerEmpreinte(p, codeTape, toast), 600);
   } else if (p.a_code_image) {
     res = await demanderImages({ titre: `Coucou ${p.nom} !`, texte: 'Touche tes 3 images secrètes.', verifier: (c) => connecter({ code_image: c }) });
     res = res && res.resultat;
@@ -814,6 +836,23 @@ async function ouvrirPlaylist(p) {
     chargerAlbums();
   };
   rangee.append(b);
+  // retirer un titre de la playlist (07/12) : petite croix au bout de chaque ligne
+  const entrees = d.entry || [];
+  $('#detail-album .pistes').querySelectorAll(':scope > li').forEach((li, i) => {
+    const x = document.createElement('button');
+    x.className = 'retirer-titre'; x.type = 'button';
+    x.setAttribute('aria-label', 'Retirer de la playlist'); x.title = 'Retirer de la playlist';
+    x.textContent = '×';
+    x.onclick = async (ev) => {
+      ev.stopPropagation();
+      const t = entrees[i];
+      if (!t || !confirm(`Retirer « ${t.title} » de la playlist ? Le titre reste dans la bibliothèque.`)) return;
+      try { await etat.api.appel('updatePlaylist', { playlistId: p.id, songIndexToRemove: i }); } catch (e) { toast(`Impossible de retirer le titre : ${e.message}`); return; }
+      toast('Titre retiré de la playlist');
+      ouvrirPlaylist(p);
+    };
+    li.append(x);
+  });
 }
 async function chargerAlbums() {
   const grille = $('#grille-albums');

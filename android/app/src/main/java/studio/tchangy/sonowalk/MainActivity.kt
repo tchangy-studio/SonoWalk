@@ -53,6 +53,7 @@ class MainActivity : ComponentActivity() {
     val relais by lazy { Relais(applicationContext, locale, achats) }
     val portee = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     val principal = Handler(Looper.getMainLooper())
+    val empreinte by lazy { Empreinte(this) }
     var controleur: MediaController? = null
         private set
 

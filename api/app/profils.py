@@ -248,6 +248,16 @@ def connecter(pid: str, pin=None, code_image=None) -> tuple[dict, str]:
         return _publique(p), _nouvelle_session(c, pid, gerer=False)
 
 
+def connecter_reconnu(pid: str, gerer: bool = False) -> tuple[dict, str]:
+    """Adulte déjà reconnu par son empreinte (passkeys.py) : session de profil, ou de Gérer."""
+    with _verrou, _cx() as c:
+        p = _profil(c, pid)
+        if not p or not p["actif"] or p["type"] != "parent":
+            raise ErreurCode("Ce profil n'est pas activé.")
+        _reussite(c, "gerer" if gerer else "profil:" + pid)
+        return _publique(p), _nouvelle_session(c, pid, gerer=gerer)
+
+
 def ouvrir_gerer(pin) -> tuple[dict, str]:
     """Le code de n'importe quel adulte actif ouvre Gérer."""
     pin = str(pin or "")

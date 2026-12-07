@@ -21,6 +21,7 @@ from . import pochettes as po
 from . import upgrade as up
 from . import navidrome as nd
 from . import profils as pf
+from . import passkeys as pk
 from . import radios as ra
 from . import bibliotheque as bi
 from . import egalise as eg
@@ -144,7 +145,11 @@ def _subsonic(pid: str) -> dict:
 # ---------------------------------------------------------------- profils et connexion
 @app.get("/api/profils")
 def profils_publics():
-    return {"installe": pf.installe(), "profils": pf.liste()}
+    avec = pk.profils_avec_cle()
+    liste = pf.liste()
+    for p in liste:
+        p["empreinte"] = p["type"] == "parent" and p["id"] in avec
+    return {"installe": pf.installe(), "profils": liste}
 
 
 @app.post("/api/installation")
@@ -508,6 +513,63 @@ def pin_secours(corps: dict = Body(...)):
         return {"profil": pf.pin_par_cle_secours(str(corps.get("profil")), corps.get("cle"), corps.get("nouveau"))}
     except (pf.ErreurCode, ValueError) as e:
         return _erreur(e)
+
+
+# ---------------------------------------------------------------- empreinte (passkeys, https://sonowalk.home)
+def _adulte(p: dict = Depends(joueur)) -> dict:
+    if p["type"] != "parent":
+        raise HTTPException(403, "Réservé aux adultes.")
+    return p
+
+
+@app.get("/api/passkeys")
+def passkeys_liste(p: dict = Depends(_adulte)):
+    return {"nom": p["nom"], "cles": pk.de_profil(p["id"])}
+
+
+@app.post("/api/passkeys/options-enregistrement")
+def passkeys_options_enregistrement(p: dict = Depends(_adulte)):
+    return pk.options_enregistrement(p)
+
+
+@app.post("/api/passkeys/enregistrer")
+def passkeys_enregistrer(corps: dict = Body(...), p: dict = Depends(_adulte)):
+    try:
+        return pk.enregistrer(p, corps.get("reponse") or {}, str(corps.get("appareil") or ""))
+    except pk.ErreurCle as e:
+        return JSONResponse({"detail": str(e)}, status_code=400)
+
+
+@app.delete("/api/passkeys/{cid}")
+def passkeys_supprimer(cid: str, p: dict = Depends(_adulte)):
+    return {"retirees": pk.supprimer(p["id"], cid)}
+
+
+@app.post("/api/passkeys/options-connexion")
+def passkeys_options_connexion(corps: dict = Body(...)):
+    try:
+        return pk.options_connexion(corps.get("profil") or None)
+    except pk.ErreurCle as e:
+        return JSONResponse({"detail": str(e)}, status_code=400)
+
+
+@app.post("/api/passkeys/connexion")
+def passkeys_connexion(response: Response, corps: dict = Body(...)):
+    """Profil (gerer=false) ou Gérer (gerer=true) ouvert par l'empreinte d'un adulte."""
+    gerer = bool(corps.get("gerer"))
+    try:
+        pid = pk.verifier_connexion(corps.get("profil") or None, corps.get("reponse") or {})
+        profil, jeton = pf.connecter_reconnu(pid, gerer=gerer)
+        if gerer:
+            _poser_cookie(response, COOKIE_GERER, jeton, pf.DUREE_GERER)
+            return {"profil": profil}
+        sub = _subsonic(profil["id"])
+    except pk.ErreurCle as e:
+        return JSONResponse({"detail": str(e)}, status_code=400)
+    except (pf.ErreurCode, ValueError, nd.ErreurNavidrome) as e:
+        return _erreur(e)
+    _poser_cookie(response, COOKIE, jeton, pf.DUREE_SESSION)
+    return {"profil": profil, "subsonic": sub}
 
 
 # ---------------------------------------------------------------- Gérer

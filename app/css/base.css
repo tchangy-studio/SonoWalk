@@ -510,3 +510,7 @@ body.mode-telephone #onglets [data-ecran="upgrade"], body.mode-telephone #garder
 #hl-file-progression.fini b { background: #3FB950; }
 #file-attente li.garde span:last-child::before { content: '✓ '; color: #3FB950; font-weight: 700; }
 #hl-file-progression.pause b { background: #9A9AA0; }
+
+/* playlist : retirer un titre (07/12) */
+.pistes .retirer-titre { flex: none; width: 36px; height: 44px; align-self: center; border: none; background: none; color: var(--discret); font: 600 22px 'Space Grotesk', sans-serif; display: grid; place-items: center; }
+.pistes .retirer-titre:hover { color: #e5484d; }

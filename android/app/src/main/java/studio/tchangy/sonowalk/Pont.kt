@@ -30,6 +30,7 @@ class Pont(private val a: MainActivity) {
                 when (nom) {
                     "permission" -> JSONObject().put("ok", a.demanderMusique()).toString()
                     "telephone" -> a.locale.traiter(j)
+                    "empreinte" -> a.empreinte.traiter(j)
                     "requete" -> withContext(Dispatchers.IO) { a.relais.requete(j) }
                     "garder" -> withContext(Dispatchers.IO) { a.relais.telecharger(j) }
                     "boutique" -> a.achats.boutique()

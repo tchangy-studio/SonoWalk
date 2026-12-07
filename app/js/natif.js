@@ -69,6 +69,7 @@ export const natif = NATIF ? {
   egaliseur: (r) => P.egaliseur(JSON.stringify(r || {})),
   spectre: () => { const s = P.spectre(); return s ? s.split(',').map(Number) : null; },
   telephone: (m, args = {}) => appel('telephone', { m, ...args }),
+  empreinte: (args = {}) => appel('empreinte', args),            // empreinte d'Android (Empreinte.kt)
   garder: (id, url) => appel('garder', { id, url }),
   oublierFichier: (id) => P.oublierFichier(String(id)),
   libre: () => Number(P.libre()),
@@ -197,6 +198,13 @@ export class ApiTelephone {
   }
   async appel(methode, params = {}) {
     if (methode === 'deletePlaylist') { ecrire(CLE_PLAYLISTS, lire(CLE_PLAYLISTS, []).filter((p) => p.id !== params.id)); return { status: 'ok' }; }
+    if (methode === 'updatePlaylist') {      // retirer un titre (même paramètre que Subsonic : songIndexToRemove)
+      const l = lire(CLE_PLAYLISTS, []);
+      const p = l.find((x) => x.id === params.playlistId);
+      const i = Number(params.songIndexToRemove);
+      if (p && i >= 0 && i < p.ids.length) { p.ids.splice(i, 1); ecrire(CLE_PLAYLISTS, l); }
+      return { status: 'ok' };
+    }
     if (methode === 'scrobble') return this.scrobbler(params.id);
     return { status: 'ok' };
   }

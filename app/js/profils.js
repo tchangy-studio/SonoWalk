@@ -51,13 +51,14 @@ export function fenetre(titre, contenu) {
 export const el = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
 
 // Code à 4 chiffres. `verifier(code)` renvoie {ok} ou {erreur} ; sans `verifier`, on choisit un code (2 fois).
-export function demanderCode({ titre, texte, verifier, oubli }) {
+export function demanderCode({ titre, texte, verifier, oubli, empreinte }) {
   return new Promise((resoudre) => {
     let saisie = '', premier = null, occupe = false;
     const zone = el(`<div class="code">
       <p class="discret"></p><div class="points"><span></span><span></span><span></span><span></span></div>
       <div class="pave"></div><p class="erreur" role="alert"></p>
-      <div class="rangee"><button type="button" class="bouton secondaire" data-oubli hidden>Code oublié ?</button>
+      <div class="rangee"><button type="button" class="bouton" data-empreinte hidden>👆 Empreinte</button>
+      <button type="button" class="bouton secondaire" data-oubli hidden>Code oublié ?</button>
       <button type="button" class="bouton secondaire" data-annuler>Annuler</button></div></div>`);
     $('p', zone).textContent = texte || '';
     const d = fenetre(titre, zone);
@@ -89,6 +90,17 @@ export function demanderCode({ titre, texte, verifier, oubli }) {
     d.addEventListener('close', () => { document.removeEventListener('keydown', clavier); resoudre(null); });
     $('[data-annuler]', zone).onclick = () => d.close();
     if (oubli) { const b = $('[data-oubli]', zone); b.hidden = false; b.onclick = () => { d.close(); oubli(); }; }
+    if (empreinte) {
+      const b = $('[data-empreinte]', zone);
+      const essayer = async () => {
+        if (occupe) return;
+        occupe = true; const r = await empreinte(); occupe = false;
+        if (r && r.ok) { d.close(); resoudre({ code: null, resultat: r.ok }); }
+        else if (r && r.erreur) $('.erreur', zone).textContent = r.erreur;
+      };
+      b.hidden = false; b.onclick = essayer;
+      setTimeout(essayer, 250);   // proposée d'emblée ; « Code » dans la fenêtre d'Android revient au pavé
+    }
   });
 }
 
