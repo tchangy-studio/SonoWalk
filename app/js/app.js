@@ -1366,11 +1366,14 @@ function afficherFile() {
   $('#file-attente').replaceChildren(...etat.file.map((t, i) => {
     const li = document.createElement('li');
     li.className = i === etat.index ? 'actif' : '';
-    li.innerHTML = '<button><img class="file-pochette" alt="" width="40" height="40" loading="lazy"><span></span><span></span></button>';
+    li.innerHTML = '<button><img class="file-pochette" alt="" width="40" height="40" loading="lazy"><span class="file-titre"><span></span></span><span></span>'
+      + '<i class="file-retirer" role="button" aria-label="Retirer de la file" title="Retirer de la file">×</i></button>';
     poserPochette(li.querySelector('img'), t.coverArt, 80, t.album || t.title, t.artist, { titre: t.title, image: t.image });
-    const [a, b] = li.querySelectorAll('span');
-    a.textContent = `${i + 1}. ${t.artist} – ${t.title}`;
+    const a = li.querySelector('.file-titre'), b = li.querySelector('button > span:last-of-type');
+    a.firstElementChild.textContent = `${i + 1}. ${t.artist} – ${t.title}`;
+    surveillerDefile.observe(a);          // titre trop long : il défile (07/12)
     b.textContent = duree(t.duration);
+    li.querySelector('.file-retirer').onclick = (ev) => { ev.stopPropagation(); retirerDeLaFile(i); };
     li.querySelector('button').onclick = async () => {
       if (!etat.diffusion) return lireIndex(i);
       if (typeof etat.diffusion.total === 'number' && etat.diffusion.total !== etat.file.length) await diffusion.majFile();
@@ -1378,6 +1381,35 @@ function afficherFile() {
     };
     return li;
   }));
+}
+// Retirer un titre de la file d'attente (07/12) : la lecture continue ; si c'est le titre en cours, on passe au suivant
+async function retirerDeLaFile(i) {
+  if (i < 0 || i >= etat.file.length) return;
+  const t = etat.file[i];
+  const enCours = i === etat.index;
+  const joue = etat.diffusion ? etat.diffusion.etat === 'lecture' : !audio.paused;
+  etat.file.splice(i, 1);
+  if (i < etat.index) etat.index--;
+  toast(`« ${t.title} » retiré de la file`);
+  if (!etat.file.length) {
+    etat.index = -1;
+    if (etat.diffusion && diffusion) { await diffusion.majFile(); diffusion.commande('pause'); } else audio.pause();
+    afficherFile();
+    return;
+  }
+  if (enCours) {
+    const n = Math.min(etat.index, etat.file.length - 1);
+    afficherFile();
+    if (etat.diffusion && diffusion) { await diffusion.majFile(); diffusion.commande('index', n); }
+    else lireIndex(n, { lecture: joue });
+    return;
+  }
+  afficherFile();
+  if (etat.diffusion && diffusion) diffusion.majFile();
+  else if (NATIF) {
+    const titres = await fileNative();
+    audio.lireFile(titres, etat.index, { position: audio.currentTime || 0, lecture: joue, aleatoire: etat.aleatoire, repetition: etat.repetition });
+  } else garderFileEnCours(etat.file, etat.index);
 }
 function duree(s) {
   if (!s && s !== 0) return '';

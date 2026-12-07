@@ -90,3 +90,11 @@
 .lecteur .file li button { min-width: 0; }
 .lecteur .file li button > span:first-of-type { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lecteur .file li button > span:last-of-type { flex: none; }
+/* 07/12 : titre trop long = il défile (aller-retour) ; croix pour retirer un titre de la file */
+.lecteur .file .file-titre > span { display: inline-block; white-space: nowrap; }
+.lecteur .file li button > span.file-titre.defile { text-overflow: clip;
+  -webkit-mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 14px), transparent); mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 14px), transparent); }
+.lecteur .file .file-titre.defile > span { animation: defile-titre var(--duree, 6s) ease-in-out infinite alternate; }
+@media (prefers-reduced-motion: reduce) { .lecteur .file .file-titre.defile > span { animation: none; } }
+.lecteur .file .file-retirer { flex: none; width: 28px; margin-left: 2px; font-style: normal; font-weight: 700; font-size: 1.2em; line-height: 1; text-align: center; opacity: .55; cursor: pointer; }
+.lecteur .file .file-retirer:hover { opacity: 1; color: #e5484d; }

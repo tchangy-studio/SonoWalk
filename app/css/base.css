@@ -508,7 +508,7 @@ body.mode-telephone #onglets [data-ecran="upgrade"], body.mode-telephone #garder
 #hl-file-progression i { display: block; height: 4px; border-radius: 4px; background: rgba(127, 127, 127, .25); overflow: hidden; }
 #hl-file-progression b { display: block; height: 100%; width: 0; border-radius: 4px; background: var(--accent, #FF8A3D); transition: width .3s; }
 #hl-file-progression.fini b { background: #3FB950; }
-#file-attente li.garde span:last-child::before { content: '✓ '; color: #3FB950; font-weight: 700; }
+#file-attente li.garde button > span:last-of-type::before { content: '✓ '; color: #3FB950; font-weight: 700; }
 #hl-file-progression.pause b { background: #9A9AA0; }
 
 /* playlist : retirer un titre (07/12) */
