@@ -97,6 +97,11 @@ def identifier(album_dir: Path) -> Path:
         log.warning("MusicBrainz injoignable pour %s : %s", album_dir.name, e)
         return album_dir
     rels = [r for r in rels if any(m.get("track-count") == len(flacs) for m in r.get("media", []))]
+    if len(flacs) <= 3:
+        # singles de 1 à 3 titres : la recherche floue trouve presque toujours un disque sans rapport aux durées
+        # voisines (Ophélie Winter « Rien que pour lui » rangé en Ash « Starcrossed », 07/12). On laisse « Inconnu ».
+        log.info("%s : %d titre(s) seulement, recherche floue trop peu fiable, album laissé tel quel", album_dir.name, len(flacs))
+        return album_dir
     if not rels:
         log.info("%s : aucune édition MusicBrainz, album laissé tel quel", album_dir.name)
         return album_dir

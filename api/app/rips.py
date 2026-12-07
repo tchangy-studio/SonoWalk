@@ -129,7 +129,9 @@ def _albums_prets() -> list[Path]:
                 continue
             if any(f.name.endswith(".partiel") for f in fichiers):
                 continue
-            if time.time() - max(f.stat().st_mtime for f in fichiers) < STABLE_S:
+            # le journal .log est écrit en fin de rip : dès qu'il est là, 30 s de calme suffisent (07/12)
+            fini = any(f.suffix.lower() == ".log" for f in fichiers)
+            if time.time() - max(f.stat().st_mtime for f in fichiers) < (30 if fini else STABLE_S):
                 continue
             prets.append(album)
     return prets
@@ -311,7 +313,7 @@ def boucle() -> None:
             except Exception as e:
                 echecs[str(album)] = echecs.get(str(album), 0) + 1
                 log.exception("échec pour %s (%s)", album, e)
-        time.sleep(120)
+        time.sleep(30)
 
 
 if __name__ == "__main__":
