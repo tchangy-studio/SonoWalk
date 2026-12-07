@@ -55,6 +55,28 @@ def _toc(flacs: list[Path]) -> str | None:
     return "+".join(map(str, [1, len(flacs), off[-1]] + off[:-1]))
 
 
+def _par_durees(flacs: list[Path], rels: list) -> tuple[dict, dict] | None:
+    from mutagen.flac import FLAC
+    durees = [FLAC(f).info.length for f in flacs]
+    bons = []
+    for r in rels[:8]:
+        try:
+            rel = _mb(f"release/{r['id']}", {"inc": "recordings artist-credits"})
+        except Exception:  # noqa: BLE001
+            continue
+        for m in rel.get("media", []):
+            pistes = m.get("tracks") or []
+            if len(pistes) != len(flacs) or any(not p.get("length") for p in pistes):
+                continue
+            ecart = max(abs(p["length"] / 1000 - d) for p, d in zip(pistes, durees))
+            if ecart <= 3:
+                bons.append((len(rel.get("media", [])), ecart, rel, m))
+    if not bons:
+        return None
+    bons.sort(key=lambda x: (x[0], x[1]))
+    return bons[0][2], bons[0][3]
+
+
 def _propre(s: str) -> str:
     return re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", s).strip(" .") or "Sans titre"
 
@@ -75,11 +97,23 @@ def identifier(album_dir: Path) -> Path:
         log.warning("MusicBrainz injoignable pour %s : %s", album_dir.name, e)
         return album_dir
     rels = [r for r in rels if any(m.get("track-count") == len(flacs) for m in r.get("media", []))]
-    if len({r.get("release-group", {}).get("id") or r["title"] for r in rels}) != 1:
-        log.info("%s : %d édition(s) MusicBrainz possibles, album laissé tel quel", album_dir.name, len(rels))
+    if not rels:
+        log.info("%s : aucune édition MusicBrainz, album laissé tel quel", album_dir.name)
         return album_dir
-    rel = _mb(f"release/{rels[0]['id']}", {"inc": "recordings artist-credits"})
-    media = next(m for m in rel["media"] if m.get("track-count") == len(flacs))
+    if len({r.get("release-group", {}).get("id") or r["title"] for r in rels}) == 1:
+        rel = _mb(f"release/{rels[0]['id']}", {"inc": "recordings artist-credits"})
+        media = next(m for m in rel["media"] if m.get("track-count") == len(flacs))
+    else:
+        # recherche floue : plusieurs disques sans rapport ont souvent la même table des matières à peu près.
+        # On garde celui dont chaque piste a la bonne durée (± 3 s) ; à égalité, l'édition la plus simple (moins de disques).
+        trouve = _par_durees(flacs, rels)
+        if not trouve:
+            log.info("%s : %d édition(s) MusicBrainz possibles, aucune ne colle aux durées, album laissé tel quel",
+                     album_dir.name, len(rels))
+            return album_dir
+        rel, media = trouve
+        log.info("%s : %d éditions possibles, retenue d'après les durées : %s — %s", album_dir.name, len(rels),
+                 "".join(a["name"] + a.get("joinphrase", "") for a in rel.get("artist-credit", [])), rel["title"])
     credit = lambda ac: "".join(a["name"] + a.get("joinphrase", "") for a in ac or [])
     artiste_album = credit(rel.get("artist-credit")) or "Inconnu"
     annee = (rel.get("date") or "")[:4]
