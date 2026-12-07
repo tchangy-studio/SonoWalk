@@ -83,3 +83,10 @@
 /* sur téléphone, le volume se règle avec les boutons du téléphone : la barre VOL laisse sa place à la file d'attente.
    Sauf en diffusion (05/12) : les boutons du téléphone ne règlent que le téléphone, la barre VOL pilote l'appareil. */
 @media (pointer: coarse) { .lecteur:not(.diffuse) .volume { display: none; } }
+
+/* 07/12 : une ligne trop longue (titre + pochette) élargissait la file, qui défilait de côté (titres décalés, pochettes cachées) */
+.lecteur .file ol { overflow-x: hidden; grid-template-columns: minmax(0, 1fr); }
+.lecteur .file li { min-width: 0; }
+.lecteur .file li button { min-width: 0; }
+.lecteur .file li button > span:first-of-type { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lecteur .file li button > span:last-of-type { flex: none; }
