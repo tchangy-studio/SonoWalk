@@ -572,6 +572,17 @@ def passkeys_connexion(response: Response, corps: dict = Body(...)):
     return {"profil": profil, "subsonic": sub}
 
 
+# ---------------------------------------------------------------- rips (appli Windows SonoWalk Rip)
+@app.get("/api/rips/etat")
+def rips_etat():
+    """Résultat des derniers rangements de rips, par nom de dossier (voir rips.noter_etat)."""
+    f = pathlib.Path(os.environ.get("SONOWALK_DATA", "/data")) / "rips_etat.json"
+    try:
+        return json.loads(f.read_text())
+    except (OSError, ValueError):
+        return {}
+
+
 # ---------------------------------------------------------------- Gérer
 @app.post("/api/gerer/ouvrir")
 def gerer_ouvrir(response: Response, corps: dict = Body(...)):

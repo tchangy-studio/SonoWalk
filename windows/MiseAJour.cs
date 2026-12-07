@@ -77,6 +77,13 @@ public sealed class MiseAJour
     }
 
 
+    /// <summary>Petite lecture sur le serveur de la maison (même confiance au certificat que les mises à jour).</summary>
+    public async Task<string> Lire(string url)
+    {
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        return await http.GetStringAsync(url, cts.Token);
+    }
+
     public static Version Actuelle => Assembly.GetEntryAssembly()?.GetName().Version ?? new Version(0, 0);
 
     public void Demarrer() => minuteur = new System.Threading.Timer(async _ => await Verifier(), null, TimeSpan.FromSeconds(30), TimeSpan.FromHours(3));

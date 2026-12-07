@@ -272,6 +272,29 @@ def _sortir_du_rapport(dossiers: set[str]) -> None:
         log.exception("rapport qualité")
 
 
+ETAT = Path(os.environ.get("SONOWALK_DATA", "/data")) / "rips_etat.json"
+
+
+def noter_etat(dossier: str, message: str) -> None:
+    """Résultat du rangement, par nom du dossier du rip (« CD du … » ou l'album) : l'appli SonoWalk Rip le lit
+    (/api/rips/etat) pour mettre son historique à jour quand un CD « Inconnu » a été reconnu ensuite (07/12)."""
+    m = re.search(r"«\s*(.+?)\s*»", message)
+    if m:
+        titre = m.group(1)
+    else:
+        m = re.search(r"rangé dans (.+?)/([^/]+?) \(\d+ titres\)", message)
+        titre = f"{m.group(1).split('/')[-1]} — {m.group(2)}" if m else dossier
+    try:
+        etat = json.loads(ETAT.read_text()) if ETAT.exists() else {}
+    except ValueError:
+        etat = {}
+    etat[dossier] = {"titre": titre, "message": message, "le": int(time.time())}
+    etat = dict(sorted(etat.items(), key=lambda kv: kv[1].get("le", 0))[-200:])
+    tmp = ETAT.with_suffix(".tmp")
+    tmp.write_text(json.dumps(etat, ensure_ascii=False, indent=1))
+    tmp.replace(ETAT)
+
+
 def boucle() -> None:
     logging.basicConfig(filename=os.environ.get("SONOWALK_RIPS_LOG", "/data/rips.log"), level=logging.INFO,
                         format="%(asctime)s %(levelname)s %(message)s", datefmt="%d/%m %H:%M:%S")
@@ -282,7 +305,9 @@ def boucle() -> None:
             if echecs.get(str(album), 0) >= 3:
                 continue
             try:
-                log.info("%s", ranger(album))
+                resultat = ranger(album)
+                log.info("%s", resultat)
+                noter_etat(album.name, resultat)
             except Exception as e:
                 echecs[str(album)] = echecs.get(str(album), 0) + 1
                 log.exception("échec pour %s (%s)", album, e)

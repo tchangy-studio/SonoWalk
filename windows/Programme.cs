@@ -94,6 +94,8 @@ public class Entree
     public bool Ok { get; set; }
     public string Message { get; set; }
     public string Journal { get; set; }
+    public bool Range { get; set; }      // le serveur a rangé (et peut-être reconnu) l'album : plus besoin de demander
+    public int Essais { get; set; }
 }
 
 /// <summary>Ce que la fenêtre affiche (envoyé en entier à chaque changement).</summary>
@@ -142,6 +144,7 @@ public class Appli : ApplicationContext
 {
     readonly NotifyIcon icone = new();
     readonly System.Windows.Forms.Timer minuteur = new() { Interval = 3000 };
+    readonly System.Windows.Forms.Timer suivi = new() { Interval = 60000 };
     readonly SynchronizationContext ui;
     readonly Config config = Config.Charger();
     readonly Fenetre fenetre = new();
@@ -180,6 +183,8 @@ public class Appli : ApplicationContext
 
         minuteur.Tick += (_, _) => Tour();
         minuteur.Start();
+        suivi.Tick += (_, _) => SuivreRangement();
+        suivi.Start();
         if (string.IsNullOrWhiteSpace(config.AdresseMaj) && Installation.Origine is string o) config.AdresseMaj = o;
         maj = new MiseAJour("SonoWalk Rip")
         {
@@ -307,6 +312,38 @@ public class Appli : ApplicationContext
         }
         catch (Exception e) { Rip.Noter("reprise impossible : " + e); }
         finally { enCours = false; Publier(); }
+    }
+
+    /// <summary>
+    /// Toutes les minutes : le serveur dit ce qu'il a fait de chaque rip récent (/api/rips/etat). Un CD « Inconnu »
+    /// reconnu ensuite prend son vrai nom dans l'historique (07/12). On arrête de demander au bout d'une heure.
+    /// </summary>
+    async void SuivreRangement()
+    {
+        var attente = etat.Historique.Where(e => e.Ok && !e.Range && e.Essais < 60 && e.Titre != null && e.Titre.Contains(" — ")).Take(10).ToList();
+        if (attente.Count == 0 || string.IsNullOrWhiteSpace(config.AdresseMaj)) return;
+        string json;
+        try { var u = new Uri(config.AdresseMaj); json = await maj.Lire($"{u.Scheme}://{u.Authority}/api/rips/etat"); }
+        catch { return; }
+        var change = false;
+        try
+        {
+            using var d = JsonDocument.Parse(json);
+            foreach (var e in attente)
+            {
+                e.Essais++; change = true;
+                var cle = e.Titre[(e.Titre.IndexOf(" — ") + 3)..];
+                if (!d.RootElement.TryGetProperty(cle, out var r)) continue;
+                e.Titre = r.GetProperty("titre").GetString() ?? e.Titre;
+                e.Message = "Rangé par SonoWalk : " + r.GetProperty("message").GetString();
+                e.Range = true;
+                Rip.Noter("rangement : " + e.Titre);
+            }
+        }
+        catch { return; }
+        if (!change) return;
+        try { File.WriteAllText(FichierHistorique, JsonSerializer.Serialize(etat.Historique)); } catch { }
+        Publier();
     }
 
     void Historiser(Entree e)
