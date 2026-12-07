@@ -130,6 +130,16 @@ export class Subsonic {
     return (await rep.json())['subsonic-response'];
   }
 
+  // remplace les titres d'une playlist existante (createPlaylist avec playlistId, API Subsonic 1.14+)
+  async majPlaylist(id, idsTitres) {
+    const q = new URLSearchParams({ ...this.auth, playlistId: id });
+    idsTitres.forEach((t) => q.append('songId', t));
+    const rep = await fetch(`${this.serveur}/rest/createPlaylist?${q}`);
+    const r = (await rep.json())['subsonic-response'];
+    if (r?.status !== 'ok') throw new Error(r?.error?.message || 'refusé par le serveur');
+    return r;
+  }
+
   async partager(id, description = '') {
     const r = await this.appel('createShare', { id, description });
     return r.shares?.share?.[0]?.url;

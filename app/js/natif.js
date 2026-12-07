@@ -190,6 +190,14 @@ export class ApiTelephone {
     const titres = await this._t('titres', { ids: p.ids });
     return { id: p.id, name: p.name, owner: 'telephone', songCount: titres.length, entry: titres };
   }
+  async majPlaylist(id, ids) {
+    const l = lire(CLE_PLAYLISTS, []);
+    const p = l.find((x) => x.id === id);
+    if (!p) throw new Error('Playlist introuvable');
+    p.ids = ids.filter((i) => String(i).startsWith('tel-t'));
+    ecrire(CLE_PLAYLISTS, l);
+    return { status: 'ok' };
+  }
   async creerPlaylist(nom, ids) {
     const l = lire(CLE_PLAYLISTS, []);
     l.push({ id: `tel-p${Date.now()}`, name: nom, ids: ids.filter((i) => String(i).startsWith('tel-t')), le: new Date().toISOString() });

@@ -818,8 +818,10 @@ async function ouvrirPlaylist(p) {
   let d;
   try { d = await etat.api.playlist(p.id); } catch { toast('Playlist indisponible.'); return; }
   const n = (d.entry || []).length;
+  const source = { id: p.id, nom: d.name || p.name, titres: d.entry || [], a_moi: !(p.owner && p.owner !== etat.api.auth?.u) };
   await ouvrirAlbum(p.id, { id: p.id, name: d.name || p.name, artist: `Playlist · ${n} titre${n > 1 ? 's' : ''}`, coverArt: d.coverArt || p.coverArt,
     song: d.entry || [], melange: true });
+  etat.vueSource = source;          // « Tout lire » ou un titre touché ici : la file vient de cette playlist (07/12)
   // supprimer : seulement ses propres playlists (celles des autres profils restent à eux)
   if (p.owner && p.owner !== etat.api.auth?.u) return;
   const rangee = $('#detail-album .rangee-boutons');
@@ -944,6 +946,7 @@ function rechercher(texte) {
   }, 300);
 }
 async function ouvrirAlbum(id, pret = null) {
+  etat.vueSource = null;
   let a = pret;
   const local = await hl.collection(id);
   if (!a && !etat.horsLigne) a = await etat.api.album(id).catch(async () => { await verifierReseau(); return null; });
@@ -1123,6 +1126,9 @@ function lireRadio(s) {
 const radios = initRadios({ etat, toast, jouer: lireRadio });
 function lireFile(titres, index) {
   etat.file = titres.slice();
+  const vs = etat.vueSource;
+  etat.fileSource = vs && vs.a_moi && titres === vs.titres ? { id: vs.id, nom: vs.nom, profil: etat.profil?.id } : null;
+  try { localStorage.setItem('sonowalk.fileSource', JSON.stringify(etat.fileSource)); } catch { /* rien */ }
   if (etat.diffusion && diffusion) {      // la musique est sur un appareil : c'est lui qui joue la nouvelle file, pas le téléphone
     etat.index = -1;                      // l'affichage se met à jour dès que l'appareil confirme
     afficherFile();
@@ -1664,8 +1670,36 @@ audio.addEventListener('ended', () => {
 });
 
 // ---------- Playlists & partage ----------
+// File venue d'une de ses playlists : « + PLAYLIST » propose de la mettre à jour (07/12)
+function sourceDeLaFile() {
+  let s = etat.fileSource;
+  if (s === undefined) { try { s = JSON.parse(localStorage.getItem('sonowalk.fileSource') || 'null'); } catch { s = null; } }
+  return s && s.profil === etat.profil?.id ? s : null;
+}
 async function sauverPlaylist() {
   if (!etat.file.length) return;
+  const src = !etat.horsLigne && sourceDeLaFile();
+  if (src) {
+    const choix = await new Promise((ok) => {
+      const zone = document.createElement('div');
+      zone.className = 'menu-titre';
+      const d = fenetre('Enregistrer la file', zone);
+      for (const [nom, classe, v] of [[`Mettre à jour « ${src.nom} »`, 'bouton', 'maj'], ['Nouvelle playlist', 'bouton secondaire', 'nouvelle'], ['Annuler', 'bouton secondaire', null]]) {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = classe; b.textContent = nom;
+        b.style.cssText = 'display:block;width:100%;margin:.4em 0';
+        b.onclick = () => { d.close(); ok(v); };
+        zone.append(b);
+      }
+      d.addEventListener('close', () => ok(null));
+    });
+    if (!choix) return;
+    if (choix === 'maj') {
+      try { await etat.api.majPlaylist(src.id, etat.file.map((t) => t.id)); } catch (e) { toast(`Mise à jour impossible : ${e.message}`); return; }
+      toast(`Playlist « ${src.nom} » mise à jour`);
+      return;
+    }
+  }
   const nom = prompt('Nom de la playlist ?', `Mix du ${new Date().toLocaleDateString('fr-FR')}`);
   if (!nom) return;
   if (etat.horsLigne) {
@@ -1675,6 +1709,12 @@ async function sauverPlaylist() {
   }
   await etat.api.creerPlaylist(nom, etat.file.map((t) => t.id));
   toast('Playlist enregistrée');
+  // la file correspond maintenant à cette nouvelle playlist : la prochaine fois, on pourra la mettre à jour
+  try {
+    const l = await etat.api.playlists();
+    const p = l.filter((x) => x.name === nom).sort((x, y) => String(y.created || '').localeCompare(String(x.created || '')))[0];
+    if (p) { etat.fileSource = { id: p.id, nom, profil: etat.profil?.id }; localStorage.setItem('sonowalk.fileSource', JSON.stringify(etat.fileSource)); }
+  } catch { /* rien */ }
 }
 async function partager() {
   const t = etat.file[etat.index];
