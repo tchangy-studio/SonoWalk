@@ -68,9 +68,9 @@ android {
         applicationId = "studio.tchangy.sonowalk"
         minSdk = 26
         targetSdk = 36
-        versionCode = 11
+        versionCode = 12
         buildConfigField("String", "CLE_BOUTIQUE", "\"$cleBoutique\"")
-        versionName = "0.2.9"
+        versionName = "0.2.10"
     }
     signingConfigs {
         if (cle.exists()) create("maison") {

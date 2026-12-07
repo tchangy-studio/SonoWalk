@@ -77,14 +77,14 @@ export function regrouper(albums, dossiers = [], { alpha = false } = {}) {
   if (alpha) {
     liste.push(...nouveaux);
     liste.sort((x, y) => String(x.name).localeCompare(String(y.name), 'fr', { sensitivity: 'base' }));
-  } else liste.unshift(...nouveaux);
+  } else liste.push(...nouveaux);      // Récents / plus écoutés : ces regroupements n'ont pas de date, ils passent après (07/12)
   const reste = sansAlbum.filter((a) => (pris.get(a.id) || 0) < (a.songCount || 1));      // albums « inconnus » pas entièrement repris
   sansAlbum.length = 0;
   sansAlbum.push(...reste);
   if (sansAlbum.length) {
     const artistes = new Set(sansAlbum.map((a) => cleArtiste(a.artist)));
     const titres = sansAlbum.reduce((n, a) => n + (a.songCount || 0) - (pris.get(a.id) || 0), 0);
-    liste.unshift({
+    liste[alpha ? 'unshift' : 'push']({      // A → Z : en tête ; Récents : à la fin, les nouveaux rips d'abord (07/12)
       // un identifiant par contenu : la tuile d'un artiste ne doit pas être confondue avec celle d'un autre
       id: artistes.size > 1 ? `g:sans-album:${sansAlbum.length}` : `g:sans-album:${sansAlbum[0].id}`, name: 'Titres sans album', sansAlbum: true, ids: sansAlbum.map((a) => a.id), songCount: titres, exclus,
       artist: artistes.size > 1 ? `${titres} titres · ${artistes.size} artistes` : (sansAlbum[0].artist || ''),
