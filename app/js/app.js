@@ -1367,20 +1367,52 @@ function afficherFile() {
     const li = document.createElement('li');
     li.className = i === etat.index ? 'actif' : '';
     li.innerHTML = '<button><img class="file-pochette" alt="" width="40" height="40" loading="lazy"><span class="file-titre"><span></span></span><span></span>'
-      + '<i class="file-retirer" role="button" aria-label="Retirer de la file" title="Retirer de la file">×</i></button>';
+      + '</button>';
     poserPochette(li.querySelector('img'), t.coverArt, 80, t.album || t.title, t.artist, { titre: t.title, image: t.image });
     const a = li.querySelector('.file-titre'), b = li.querySelector('button > span:last-of-type');
     a.firstElementChild.textContent = `${i + 1}. ${t.artist} – ${t.title}`;
     surveillerDefile.observe(a);          // titre trop long : il défile (07/12)
     b.textContent = duree(t.duration);
-    li.querySelector('.file-retirer').onclick = (ev) => { ev.stopPropagation(); retirerDeLaFile(i); };
+    glisserPourRetirer(li, () => retirerDeLaFile(i));      // glisser le titre vers la gauche le retire (07/12)
     li.querySelector('button').onclick = async () => {
+      if (Date.now() - (li._glisse || 0) < 500) return;      // c'était un glissé, pas un toucher
       if (!etat.diffusion) return lireIndex(i);
       if (typeof etat.diffusion.total === 'number' && etat.diffusion.total !== etat.file.length) await diffusion.majFile();
       diffusion.commande('index', i);
     };
     return li;
   }));
+}
+// Glisser une ligne vers la gauche (au doigt ou à la souris) : au-delà d'un tiers de la largeur, elle part et `action` est appelée
+function glisserPourRetirer(li, action) {
+  const btn = li.querySelector('button');
+  let x0 = null, y0 = 0, dx = 0, actif = false;
+  const remettre = () => { btn.style.transition = 'transform .2s'; btn.style.transform = ''; setTimeout(() => { btn.style.transition = ''; }, 220); li.classList.remove('glisse', 'retirer-pret'); };
+  li.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse' && e.button !== 0) return; x0 = e.clientX; y0 = e.clientY; dx = 0; actif = false; });
+  li.addEventListener('pointermove', (e) => {
+    if (x0 === null) return;
+    const ddx = e.clientX - x0, ddy = e.clientY - y0;
+    if (!actif) {
+      if (Math.abs(ddy) > 10 && Math.abs(ddy) > Math.abs(ddx)) { x0 = null; return; }        // défilement vertical de la file
+      if (Math.abs(ddx) < 12 || ddx > 0) return;
+      actif = true; li.classList.add('glisse');
+      try { li.setPointerCapture(e.pointerId); } catch { /* rien */ }
+    }
+    dx = Math.min(0, ddx);
+    btn.style.transform = `translateX(${dx}px)`;
+    li.classList.toggle('retirer-pret', dx < -li.clientWidth / 3);
+  });
+  li.addEventListener('pointerup', () => {
+    if (x0 === null) return;
+    x0 = null;
+    if (!actif) return;
+    li._glisse = Date.now();
+    if (dx < -li.clientWidth / 3) {
+      btn.style.transition = 'transform .18s ease-in'; btn.style.transform = 'translateX(-105%)';
+      setTimeout(action, 170);
+    } else remettre();
+  });
+  li.addEventListener('pointercancel', () => { if (actif) remettre(); x0 = null; });
 }
 // Retirer un titre de la file d'attente (07/12) : la lecture continue ; si c'est le titre en cours, on passe au suivant
 async function retirerDeLaFile(i) {
