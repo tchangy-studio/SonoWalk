@@ -1676,9 +1676,28 @@ function sourceDeLaFile() {
   if (s === undefined) { try { s = JSON.parse(localStorage.getItem('sonowalk.fileSource') || 'null'); } catch { s = null; } }
   return s && s.profil === etat.profil?.id ? s : null;
 }
+// File lancée avant la mise à jour, reprise après un rechargement… : on cherche parmi ses playlists celle qui lui ressemble
+// le plus (au moins la moitié des titres en commun)
+async function playlistProche() {
+  try {
+    const moi = etat.api.auth?.u;
+    const l = (await etat.api.playlists()).filter((p) => !p.owner || !moi || p.owner === moi).slice(0, 30);
+    const ids = new Set(etat.file.map((t) => t.id));
+    let mieux = null, score = 0;
+    for (const p of l) {
+      const d = await etat.api.playlist(p.id);
+      const e = (d.entry || []).map((t) => t.id);
+      if (!e.length) continue;
+      const communs = e.filter((x) => ids.has(x)).length;
+      const s = communs / Math.max(e.length, ids.size);
+      if (communs / e.length >= 0.5 && s > score) { score = s; mieux = { id: p.id, nom: d.name || p.name, profil: etat.profil?.id }; }
+    }
+    return mieux;
+  } catch { return null; }
+}
 async function sauverPlaylist() {
   if (!etat.file.length) return;
-  const src = !etat.horsLigne && sourceDeLaFile();
+  const src = !etat.horsLigne && (sourceDeLaFile() || await playlistProche());
   if (src) {
     const choix = await new Promise((ok) => {
       const zone = document.createElement('div');
