@@ -2048,6 +2048,44 @@ if (!NATIF) hl.surProgression(majProgression);
 // chargée, et pendant 20 s après une saccade (le lecteur attend des données).
 let ecouteFragileJusqua = 0;
 audio.addEventListener('waiting', () => { ecouteFragileJusqua = Date.now() + 20000; });
+
+// ---------- Reprise après coupure réseau (08/12) ----------
+// En 5G/VPN, un trou réseau arrêtait net le titre en cours. Maintenant : si le titre est déjà téléchargé
+// sur le téléphone, on bascule sur cette copie à la même seconde ; sinon on réessaie le flux (5 fois max).
+const reprise = { id: null, essais: 0, pos: 0, attente: null };
+audio.addEventListener('timeupdate', () => {
+  const t = etat.file[etat.index];
+  if (t && audio.currentTime > 0) { if (reprise.id !== t.id) { reprise.id = t.id; reprise.essais = 0; } reprise.pos = audio.currentTime; }
+});
+async function reprendreApresCoupure({ localSeulement = false } = {}) {
+  if (NATIF || etat.diffusion) return;
+  const t = etat.file[etat.index];
+  if (!t || t.radio) return;
+  if (reprise.id !== t.id) { reprise.id = t.id; reprise.essais = 0; reprise.pos = 0; }
+  const local = await hl.source(t.id).catch(() => null);
+  if (etat.file[etat.index] !== t) return;
+  if (local && audio.src === local) return;                      // déjà sur la copie du téléphone
+  if (!local && localSeulement) return;
+  if (!local) {
+    if (reprise.essais >= 5) { toast('Réseau coupé : touche ▶ pour reprendre'); return; }
+    reprise.essais += 1;
+    await new Promise((r) => setTimeout(r, 2000 * reprise.essais));
+    if (etat.file[etat.index] !== t) return;
+  }
+  const pos = reprise.pos;
+  audio.src = local || etat.api.flux(t.id, t.suffix);
+  if (pos) audio.addEventListener('loadedmetadata', () => { audio.currentTime = pos; }, { once: true });
+  audio.play().catch(() => {});
+  if (local) toast('Réseau coupé : la musique continue depuis le téléphone');
+}
+audio.addEventListener('error', () => reprendreApresCoupure());
+// Le réseau peut aussi « geler » sans erreur : après 8 s d'attente, on passe sur la copie téléchargée si elle existe.
+audio.addEventListener('waiting', () => {
+  clearTimeout(reprise.attente);
+  const avant = audio.currentTime;
+  reprise.attente = setTimeout(() => { if (!audio.paused && audio.currentTime === avant) reprendreApresCoupure({ localSeulement: true }); }, 8000);
+});
+audio.addEventListener('playing', () => clearTimeout(reprise.attente));
 hl.priorite = () => {
   if (NATIF || audio.paused || audio.estDirect) return false;
   if (Date.now() < ecouteFragileJusqua) return true;
