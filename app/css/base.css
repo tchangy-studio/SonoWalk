@@ -514,3 +514,6 @@ body.mode-telephone #onglets [data-ecran="upgrade"], body.mode-telephone #garder
 /* playlist : retirer un titre (07/12) */
 .pistes .retirer-titre { flex: none; width: 36px; height: 44px; align-self: center; border: none; background: none; color: var(--discret); font: 600 22px 'Space Grotesk', sans-serif; display: grid; place-items: center; }
 .pistes .retirer-titre:hover { color: #e5484d; }
+
+/* 13/12 : la barre d onglets et le mini-lecteur restent au-dessus du contenu (la file d attente du lecteur passait par-dessus les onglets) */
+.onglets, .mini-lecteur { z-index: 7; }
