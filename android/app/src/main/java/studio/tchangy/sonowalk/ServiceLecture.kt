@@ -69,6 +69,7 @@ class ServiceLecture : MediaLibraryService() {
     private lateinit var cacheFactory: CacheDataSource.Factory
     private var avance: Job? = null
     private var gardees = setOf<String>()
+    private var enPauseDepuis = 0L
 
     override fun onCreate() {
         super.onCreate()
@@ -76,7 +77,10 @@ class ServiceLecture : MediaLibraryService() {
         relais = Relais(this, Locale(this))   // (sans boutique : le service ne sert que le son)
         // le son du serveur SonoWalk (radios comprises) demande la session du profil : on joint ses cookies
         val http = DefaultHttpDataSource.Factory().setUserAgent("SonoWalk-Android").setAllowCrossProtocolRedirects(true)
-            .setConnectTimeoutMs(8000).setReadTimeoutMs(20000)
+            .setConnectTimeoutMs(6000).setReadTimeoutMs(8000)
+            // 15/12 : une connexion gardée ouverte pendant une pause meurt en silence en 5G/VPN ; à la reprise le lecteur
+            // attendait 20 s sur elle avant d'en rouvrir une (≈ 30 s de silence). Plus de connexion réutilisée, délai court.
+            .setDefaultRequestProperties(mapOf("Connection" to "close"))
         val avecCookies = ResolvingDataSource.Factory(http) { spec ->
             val s = relais.serveur
             if (s.isNotBlank() && spec.uri.toString().startsWith(s)) {
@@ -111,6 +115,15 @@ class ServiceLecture : MediaLibraryService() {
                 if (item != null) habiller(item)
             }
             override fun onIsPlayingChanged(joue: Boolean) { if (joue) erreursDeSuite = 0 }
+            // reprise après une longue pause (15/12) : on repart d'une connexion neuve au lieu d'attendre l'ancienne
+            override fun onPlayWhenReadyChanged(joue: Boolean, raison: Int) {
+                val maintenant = android.os.SystemClock.elapsedRealtime()
+                if (!joue) { enPauseDepuis = maintenant; return }
+                val longue = enPauseDepuis > 0 && maintenant - enPauseDepuis > 20_000
+                enPauseDepuis = 0
+                val radio = lecteur.currentMediaItem?.mediaMetadata?.mediaType == androidx.media3.common.MediaMetadata.MEDIA_TYPE_RADIO_STATION
+                if (longue && !radio && lecteur.isCurrentMediaItemSeekable && lecteur.playbackState != Player.STATE_IDLE) lecteur.seekTo(lecteur.currentPosition)
+            }
             override fun onTimelineChanged(tl: androidx.media3.common.Timeline, raison: Int) {
                 if (raison == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) garderLaFile()
             }
