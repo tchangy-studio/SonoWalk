@@ -660,7 +660,9 @@ def _urls(pid: str, format_mp3: bool):
 def paroles(artiste: str = "", titre: str = "", album: str = "", duree: str = "", p: dict = Depends(joueur)):
     """Paroles LRCLIB (en cache sur le serveur) quand Navidrome n'en a pas : voir paroles.py."""
     try:
-        return JSONResponse(pa.chercher(artiste, titre, album, duree), headers={"Cache-Control": "private, max-age=86400"})
+        res = pa.chercher(artiste, titre, album, duree)
+        # seules les paroles synchronisées sont définitives ; les autres peuvent être remplacées par une meilleure version
+        return JSONResponse(res, headers={"Cache-Control": "private, max-age=86400" if res.get("synchro") else "no-store"})
     except Exception as e:  # noqa: BLE001 — LRCLIB injoignable : pas de paroles, pas d'erreur à l'écran
         logging.getLogger("sonowalk").info("paroles : %s", e)
         return JSONResponse({}, status_code=503)

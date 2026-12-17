@@ -71,7 +71,7 @@ async function chercher(titre, api) {
   if (!res || !res.synchro) {
     try {
       const q = new URLSearchParams({ artiste: titre.artist || '', titre: titre.title || '', album: titre.album || '', duree: String(titre.duration || '') });
-      const r = await fetch(`/api/paroles?${q}`, { credentials: 'same-origin' });
+      const r = await fetch(`/api/paroles?${q}`, { credentials: 'same-origin', cache: 'no-cache' });
       if (r.ok) {
         const d = await r.json();
         const lrc = d.synchro ? lireLrc(d.synchro) : null;
