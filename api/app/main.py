@@ -18,6 +18,7 @@ from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 
 from . import diffusion as df
 from . import pochettes as po
+from . import paroles as pa
 from . import upgrade as up
 from . import navidrome as nd
 from . import profils as pf
@@ -654,6 +655,16 @@ def _urls(pid: str, format_mp3: bool):
 
 
 # ---------------------------------------------------------------- pochettes manquantes (Deezer / iTunes, en cache)
+@app.get("/api/paroles")
+def paroles(artiste: str = "", titre: str = "", album: str = "", duree: str = "", p: dict = Depends(joueur)):
+    """Paroles LRCLIB (en cache sur le serveur) quand Navidrome n'en a pas : voir paroles.py."""
+    try:
+        return JSONResponse(pa.chercher(artiste, titre, album, duree), headers={"Cache-Control": "private, max-age=86400"})
+    except Exception as e:  # noqa: BLE001 — LRCLIB injoignable : pas de paroles, pas d'erreur à l'écran
+        logging.getLogger("sonowalk").info("paroles : %s", e)
+        return JSONResponse({}, status_code=503)
+
+
 @app.get("/api/pochette")
 def pochette(artiste: str = "", album: str = "", titre: str = "", id: str = "", p: dict = Depends(joueur)):
     chemin = po.chercher(artiste, album, titre)

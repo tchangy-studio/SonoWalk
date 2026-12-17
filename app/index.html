@@ -92,6 +92,7 @@
       <button data-action="aleatoire" aria-label="Aléatoire" aria-pressed="false" class="bascule icone"><svg viewBox="0 0 24 24" aria-hidden="true" class="trait"><path d="M3 7h3.5c2 0 3.3 1 4.5 2.6l2 2.8c1.2 1.6 2.5 2.6 4.5 2.6H21M3 17h3.5c2 0 3.3-1 4.5-2.6M14.5 9.6C15.7 8 17 7 19 7h2M18 4l3 3-3 3M18 14l3 3-3 3"/></svg></button>
       <button data-action="repetition" aria-label="Répétition : non" aria-pressed="false" class="bascule icone" id="bouton-repet" data-mode="non"><svg viewBox="0 0 24 24" aria-hidden="true" class="trait"><path d="M17 3l3 3-3 3"/><path d="M4 11V9a3 3 0 0 1 3-3h13"/><path d="M7 21l-3-3 3-3"/><path d="M20 13v2a3 3 0 0 1-3 3H4"/></svg><b class="rep-un">1</b></button>
       <button data-action="egaliseur" aria-label="Égaliseur" aria-pressed="false" class="bascule">EQ</button>
+      <button data-action="paroles" aria-label="Paroles" aria-pressed="false" class="bascule" id="bouton-paroles">TXT</button>
     </div>
     <label class="volume"><span>VOL</span><input id="volume" type="range" min="0" max="100" value="80" aria-label="Volume"></label>
     <div class="egaliseur" id="egaliseur" hidden>
@@ -103,6 +104,10 @@
       </div>
       <div class="eq-graduation"><span>+12</span><span>0</span><span>-12</span></div>
       <div class="eq-bandes" id="eq-bandes"></div>
+    </div>
+    <div class="paroles" id="paroles" hidden>
+      <div class="lecteur-titre petit"><span>PAROLES</span> <span class="paroles-info" id="paroles-info"></span></div>
+      <ol class="paroles-lignes" id="paroles-lignes"></ol>
     </div>
     <div class="file">
       <div class="lecteur-titre petit"><span>FILE D'ATTENTE</span></div>

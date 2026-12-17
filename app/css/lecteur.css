@@ -104,3 +104,12 @@
 .lecteur .file li.glisse:nth-child(odd) > button { background: var(--file-fond, #fff); }
 .lecteur .file li.retirer-pret { background: #c93a3f; }
 .lecteur .file li.retirer-pret::after { color: #fff; }
+
+/* Paroles synchronisées (17/12/2026) : mêmes couleurs que l'égaliseur, donc suivent la skin */
+.paroles { background: var(--lcd-fond); border-radius: var(--lcd-rayon); padding: 10px 12px 12px; color: var(--lcd-texte); box-sizing: border-box; max-width: 100%; }
+.paroles[hidden] { display: none; }
+.paroles-info { opacity: .6; font-size: .85em; }
+.paroles-lignes { list-style: none; margin: 8px 0 0; padding: 30% 0; max-height: 42vh; overflow-y: auto; scroll-behavior: smooth; text-align: center; }
+.paroles-lignes li { padding: 5px 4px; line-height: 1.35; opacity: .45; transition: opacity .25s, transform .25s; cursor: pointer; border-radius: 8px; }
+.paroles-lignes li.actuelle { opacity: 1; font-weight: 700; transform: scale(1.06); }
+.paroles-lignes li:focus-visible { outline: 2px solid currentColor; }

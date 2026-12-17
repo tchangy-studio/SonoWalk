@@ -137,6 +137,21 @@ def test_recherche(enfant_nav):
     assert [s["title"] for s in d.get("song", [])] == ["Deuxième"]
 
 
+def test_paroles_synchronisees_navidrome(enfant_nav):
+    """Le fichier .lrc posé à côté du morceau remonte en paroles synchronisées (lues par le lecteur, js/paroles.js)."""
+    d = enfant_nav.get("/rest/getLyricsBySongId", params=sub("", id=ETAT["titre"])).json()["subsonic-response"]
+    l = d["lyricsList"]["structuredLyrics"]
+    assert l and l[0]["synced"] and [x["value"] for x in l[0]["line"]][:2] == ["Première ligne", "Deuxième ligne"]
+    assert l[0]["line"][1]["start"] == 2000
+
+
+def test_paroles_en_ligne_route(enfant_nav, web):
+    """Route des paroles LRCLIB : réservée à un profil ; répond même si LRCLIB est injoignable (503, pas de plantage)."""
+    assert web.get("/api/paroles", params={"artiste": "x", "titre": "y"}).status_code == 401
+    r = enfant_nav.get("/api/paroles", params={"artiste": "Artiste Test", "titre": "Titre qui n'existe pas 4815"})
+    assert r.status_code in (200, 503)
+
+
 def test_pochette_absente_sans_planter(enfant_nav):
     r = enfant_nav.get("/api/pochette", params={"artiste": "Artiste Test", "album": "Album Test"})
     assert r.status_code in (200, 204, 404)

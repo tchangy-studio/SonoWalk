@@ -9,6 +9,7 @@ import { regrouper, premierArtiste, cleArtiste, estGenerique, plat } from './reg
 import { HorsLigne, QUALITES, garderSession, sessionsGardees, profilsGardes, profilsEnCache } from './hors-ligne.js';
 import { Egaliseur, BANDES, NOMS_BANDES, PREREGLAGES, REGLAGE_DEFAUT, normaliser } from './egaliseur.js';
 import { AudioWeb } from './audio-web.js';
+import { initParoles } from './paroles.js';
 import { NATIF, natif, AudioNatif, ApiTelephone, profilTelephone, garderProfilTelephone, demanderServeur, afficherBienvenue,
   completerProfils, completerMenu, afficherBoutique, carteFileGardee } from './natif.js';
 
@@ -1115,6 +1116,7 @@ async function lancerMix(type) {
 
 // ---------- Lecture ----------
 const audio = NATIF ? new AudioNatif() : new AudioWeb($('#audio'));
+const parolesUi = initParoles({ audio, etat, panneau: $('#paroles'), liste: $('#paroles-lignes'), info: $('#paroles-info') });
 let analyseur;
 // une radio est jouée comme une file d'un seul « titre », sans fin : le lecteur, le mini-lecteur et l'égaliseur servent tels quels
 function lireRadio(s) {
@@ -1871,6 +1873,7 @@ document.addEventListener('click', (ev) => {
       toast({ non: 'Répétition désactivée', tout: 'Répéter toute la file', un: 'Répéter ce titre' }[etat.repetition]);
     },
     egaliseur: () => { const z = $('#egaliseur'); z.hidden = !z.hidden; el.setAttribute('aria-pressed', String(!z.hidden)); },
+    paroles: () => { el.setAttribute('aria-pressed', String(parolesUi.basculer())); },
     'sauver-playlist': sauverPlaylist,
     partager: () => { document.querySelector('dialog.fenetre')?.close(); partager(); },
     diffuser: () => (etat.profil?.local ? toast('Diffuser demande un serveur SonoWalk.') : etat.horsLigne ? toast('Diffuser demande le réseau de la maison.') : diffusion?.ouvrir()),

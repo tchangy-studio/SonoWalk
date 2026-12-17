@@ -22,7 +22,8 @@ docker run --rm -v "$TMP/musique":/m --entrypoint sh "$API_IMAGE" -c '
   n=1; for t in Premier Deuxième Troisième; do
     ffmpeg -loglevel error -f lavfi -i "sine=frequency=$((300 + n * 100)):duration=5" -c:a libmp3lame -b:a 128k \
       -metadata title="$t" -metadata artist="Artiste Test" -metadata album_artist="Artiste Test" -metadata album="Album Test" -metadata track=$n \
-      "/m/Artiste Test/Album Test/0$n - $t.mp3"; n=$((n + 1)); done' || { echo "ÉCHEC : titres de test" | tee -a tests/dernier.txt; exit 2; }
+      "/m/Artiste Test/Album Test/0$n - $t.mp3"; n=$((n + 1)); done
+  printf "[00:00.50]Première ligne\n[00:02.00]Deuxième ligne\n[00:03.50]Troisième ligne\n" > "/m/Artiste Test/Album Test/01 - Premier.lrc"' || { echo "ÉCHEC : titres de test" | tee -a tests/dernier.txt; exit 2; }
 chmod -R a+rwX "$TMP"
 # 3) la pile jetable, puis les tests depuis son réseau
 docker compose -p $P -f tests/compose.test.yml up -d > "$TMP/up.txt" 2>&1 || { cat "$TMP/up.txt" >> tests/dernier.txt; echo "ÉCHEC : démarrage de la pile de test (garde-compose ?)" | tee -a tests/dernier.txt; exit 2; }
