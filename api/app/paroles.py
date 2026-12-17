@@ -3,6 +3,7 @@ Le serveur interroge LRCLIB (pas chaque téléphone) et garde la réponse en cac
 Une recherche sans résultat est retentée au bout de 30 jours."""
 import hashlib
 import json
+import re
 import os
 import time
 import unicodedata
@@ -32,6 +33,22 @@ def _appel(chemin: str, params: dict):
         raise
 
 
+def _sans_feat(titre: str) -> str:
+    """« Bad Intentions (feat. Knock-turn'al) » → « Bad Intentions »."""
+    return re.sub(r"\s*[\(\[](feat\.?|ft\.?|featuring|with|avec)\s[^\)\]]*[\)\]]", "", titre, flags=re.I).strip()
+
+
+def _synchro_proche(artiste: str, titres, d: int):
+    """Cherche une version synchronisée de la même durée (±3 s), sinon le minutage ne collerait pas."""
+    for t in titres:
+        liste = [x for x in (_appel("search", {"artist_name": artiste, "track_name": t}) or []) if x.get("syncedLyrics")]
+        if d:
+            liste = sorted((x for x in liste if abs((x.get("duration") or 0) - d) <= 3), key=lambda x: abs((x.get("duration") or 0) - d))
+        if liste:
+            return liste[0]
+    return None
+
+
 def chercher(artiste: str, titre: str, album: str = "", duree: str = "") -> dict:
     artiste, titre = (artiste or "").strip(), (titre or "").strip()
     if not artiste or not titre:
@@ -41,7 +58,11 @@ def chercher(artiste: str, titre: str, album: str = "", duree: str = "") -> dict
     if f.exists():
         try:
             d = json.loads(f.read_text(encoding="utf-8"))
-            if d.get("trouve") or time.time() - d.get("le", 0) < RETENTER:
+            # une version sans minutage est re-cherchée (v2 : recherche élargie), puis chaque semaine
+            sans_synchro = d.get("trouve") and not d.get("synchro") and not d.get("instrumental")
+            if sans_synchro and (d.get("v", 1) < 2 or time.time() - d.get("le", 0) > 7 * 86400):
+                pass
+            elif d.get("trouve") or time.time() - d.get("le", 0) < RETENTER:
                 return d
         except ValueError:
             pass
@@ -57,7 +78,10 @@ def chercher(artiste: str, titre: str, album: str = "", duree: str = "") -> dict
             liste.sort(key=lambda x: abs((x.get("duration") or 0) - d))
             liste = [x for x in liste if abs((x.get("duration") or 0) - d) <= 5] or []
         rep = liste[0] if liste else None
-    res = {"le": time.time(), "trouve": bool(rep)}
+    if not (rep or {}).get("syncedLyrics") and not (rep or {}).get("instrumental"):
+        titres = list(dict.fromkeys([titre, _sans_feat(titre)]))
+        rep = _synchro_proche(artiste, titres, d) or rep
+    res = {"le": time.time(), "trouve": bool(rep), "v": 2}
     if rep:
         res.update(synchro=rep.get("syncedLyrics") or "", texte=rep.get("plainLyrics") or "", instrumental=bool(rep.get("instrumental")))
     DOSSIER.mkdir(parents=True, exist_ok=True)
