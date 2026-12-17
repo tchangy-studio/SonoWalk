@@ -1323,8 +1323,12 @@ function majDiffusion(opts = {}) {
 function basculerLecture() {
   if (etat.diffusion) return diffusion.commande(etat.diffusion.etat === 'lecture' ? 'pause' : 'lecture');
   if (etat.index < 0) return;
-  if (audio.paused) audio.play(); else audio.pause();
+  if (audio.paused) audio.play(); else pauseVoulue();
 }
+// 17/12 : la musique s'arrêtait écran éteint quand le lecteur changeait de source (hors ligne ↔ réseau, secours) sans
+// relancer. On retient si l'utilisateur veut de la musique ; une pause qu'il n'a pas demandée est relancée toute seule.
+let veutJouer = false;
+function pauseVoulue() { veutJouer = false; audio.pause(); }
 // Titre touché dans la recherche ou un album : il passe tout de suite, inséré juste après le titre en cours,
 // sans effacer la file (avant, la file était remplacée par ce seul titre). File vide : il la commence.
 function lireMaintenant(t) {
@@ -1434,7 +1438,7 @@ async function retirerDeLaFile(i) {
   toast(`« ${t.title} » retiré de la file`);
   if (!etat.file.length) {
     etat.index = -1;
-    if (etat.diffusion && diffusion) { await diffusion.majFile(); diffusion.commande('pause'); } else audio.pause();
+    if (etat.diffusion && diffusion) { await diffusion.majFile(); diffusion.commande('pause'); } else pauseVoulue();
     afficherFile();
     return;
   }
@@ -1850,7 +1854,7 @@ document.addEventListener('click', (ev) => {
   const actions = {
     'menu-moi': () => ouvrirMenuMoi(),
     theme: basculerTheme,
-    profils: async () => { viderRetour(); sauverReprise(); audio.pause(); etat.profil = null; etat.file = []; etat.index = -1; etat.diffusion = null; if (!etat.horsLigne) api('/api/deconnexion', { methode: 'POST' }); await chargerProfils(); afficherProfils(); afficher('profils', { pousser: false }); },
+    profils: async () => { viderRetour(); sauverReprise(); pauseVoulue(); etat.profil = null; etat.file = []; etat.index = -1; etat.diffusion = null; if (!etat.horsLigne) api('/api/deconnexion', { methode: 'POST' }); await chargerProfils(); afficherProfils(); afficher('profils', { pousser: false }); },
     retour,
     lecteur: () => afficher('lecteur'),
     skins: () => afficher('skins'),
@@ -1917,7 +1921,7 @@ if ('mediaSession' in navigator) {
   // boutons lecture / pause de l'écran verrouillé et du casque (17/12)
   try {
     navigator.mediaSession.setActionHandler('play', () => { if (!etat.diffusion) audio.play().catch(() => {}); });
-    navigator.mediaSession.setActionHandler('pause', () => { if (!etat.diffusion) audio.pause(); });
+    navigator.mediaSession.setActionHandler('pause', () => { if (!etat.diffusion) pauseVoulue(); });
   } catch { /* navigateur sans ces actions */ }
   audio.addEventListener('play', () => { navigator.mediaSession.playbackState = 'playing'; });
   audio.addEventListener('pause', () => { navigator.mediaSession.playbackState = 'paused'; });
@@ -2088,11 +2092,22 @@ async function reprendreApresCoupure({ localSeulement = false } = {}) {
   if (local) toast('Réseau coupé : la musique continue depuis le téléphone');
 }
 audio.addEventListener('error', () => reprendreApresCoupure());
+audio.addEventListener('play', () => { if (!NATIF) veutJouer = true; });
+audio.addEventListener('pause', () => {
+  if (NATIF || !veutJouer || etat.diffusion || audio.ended) return;
+  clearTimeout(reprise.gardien);
+  reprise.gardien = setTimeout(() => {
+    if (!veutJouer || !audio.paused || etat.diffusion || etat.index < 0) return;
+    audio.play().catch(() => reprendreApresCoupure());
+  }, 1500);
+});
+// casque débranché : Chrome met en pause exprès (on ne relance pas, comme une vraie pause)
+navigator.mediaDevices?.addEventListener?.('devicechange', () => { if (audio.paused) veutJouer = false; });
 // Le réseau peut aussi « geler » sans erreur : après 8 s d'attente, on passe sur la copie téléchargée si elle existe.
 audio.addEventListener('waiting', () => {
   clearTimeout(reprise.attente);
   const avant = audio.currentTime;
-  reprise.attente = setTimeout(() => { if (!audio.paused && audio.currentTime === avant) reprendreApresCoupure({ localSeulement: true }); }, 8000);
+  reprise.attente = setTimeout(() => { if (!audio.paused && audio.currentTime === avant) reprendreApresCoupure(); }, 8000);
 });
 audio.addEventListener('playing', () => clearTimeout(reprise.attente));
 hl.priorite = () => {

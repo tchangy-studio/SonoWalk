@@ -47,13 +47,12 @@ export class AudioWeb extends EventTarget {
     const enLecture = !de.paused, pos = de.currentTime;
     this.actif = vers;                                            // les événements de l'ancien ne remontent plus
     if (!url) return;
+    vers.preload = 'auto';                                         // le secours est en « none » : il ne chargeait rien
     if (vers.src !== url) vers.src = url;
-    const partir = () => {
-      try { vers.currentTime = pos; } catch { /* pas encore prêt */ }
-      if (enLecture) vers.play().catch(() => {});
-    };
-    if (vers.readyState >= 1) partir(); else vers.addEventListener('loadedmetadata', partir, { once: true });
+    const caler = () => { try { if (Math.abs(vers.currentTime - pos) > 1) vers.currentTime = pos; } catch { /* pas prêt */ } };
+    if (vers.readyState >= 1) caler(); else { vers.addEventListener('loadedmetadata', caler, { once: true }); vers.load(); }
     de.pause();
+    if (enLecture) vers.play().catch(() => {});                    // tout de suite : Chrome garde la main sur le son
     if (!arriere) { this.secours.removeAttribute('src'); this.secours.load(); }   // plus de double téléchargement
     this.dispatchEvent(new Event(enLecture ? 'play' : 'pause'));
   }
