@@ -19,6 +19,7 @@ from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from . import diffusion as df
 from . import pochettes as po
 from . import paroles as pa
+from . import traduction as tr
 from . import upgrade as up
 from . import navidrome as nd
 from . import profils as pf
@@ -663,6 +664,18 @@ def paroles(artiste: str = "", titre: str = "", album: str = "", duree: str = ""
     except Exception as e:  # noqa: BLE001 — LRCLIB injoignable : pas de paroles, pas d'erreur à l'écran
         logging.getLogger("sonowalk").info("paroles : %s", e)
         return JSONResponse({}, status_code=503)
+
+
+@app.post("/api/paroles/traduire")
+def paroles_traduire(corps: dict = Body(...), p: dict = Depends(joueur)):
+    """Traduction des paroles en français, en local (traduction.py) ; une entrée par ligne, dans le même ordre."""
+    lignes = corps.get("lignes")
+    if not isinstance(lignes, list) or not lignes:
+        raise HTTPException(400, "Aucune ligne à traduire.")
+    try:
+        return {"lignes": tr.traduire([str(x) for x in lignes])}
+    except tr.Indisponible as e:
+        return JSONResponse({"detail": str(e)}, status_code=503)
 
 
 @app.get("/api/pochette")

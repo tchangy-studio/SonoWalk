@@ -152,6 +152,14 @@ def test_paroles_en_ligne_route(enfant_nav, web):
     assert r.status_code in (200, 503)
 
 
+def test_traduction_sans_modele(enfant_nav, web):
+    """Installation neuve sans modèle de traduction : réponse claire (503), pas de plantage ; réservée à un profil."""
+    assert web.post("/api/paroles/traduire", json={"lignes": ["Hello"]}).status_code == 401
+    r = enfant_nav.post("/api/paroles/traduire", json={"lignes": ["Hello world"]})
+    assert r.status_code == 503 and "Traduction" in r.json()["detail"]
+    assert enfant_nav.post("/api/paroles/traduire", json={"lignes": []}).status_code == 400
+
+
 def test_pochette_absente_sans_planter(enfant_nav):
     r = enfant_nav.get("/api/pochette", params={"artiste": "Artiste Test", "album": "Album Test"})
     assert r.status_code in (200, 204, 404)

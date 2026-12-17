@@ -113,3 +113,12 @@
 .lecteur .paroles .paroles-lignes li.actuelle { opacity: 1; background: var(--file-actif-fond); color: var(--file-actif-texte); }
 .lecteur .paroles .paroles-lignes li:focus-visible { outline: 2px solid currentColor; }
 .lecteur .paroles .paroles-info { margin: 4px 2px 0; font-size: 11px; opacity: .65; text-align: right; letter-spacing: 0; }
+.lecteur .paroles .paroles-tete { position: relative; }
+.lecteur .paroles .paroles-fr { position: absolute; right: 0; top: 50%; transform: translateY(-50%); height: 26px; padding: 0 8px; background: var(--b-fond); color: var(--b-texte);
+  border: var(--b-bord); border-radius: var(--b-rayon); font: 12px var(--lcd-police); letter-spacing: 0; }
+.lecteur .paroles .paroles-fr[aria-pressed="true"] { background: var(--file-actif-fond); color: var(--file-actif-texte); }
+.lecteur .paroles .paroles-lignes li .mot { transition: color .12s, opacity .12s; }
+.lecteur .paroles .paroles-lignes li.actuelle .mot { opacity: .55; }
+.lecteur .paroles .paroles-lignes li.actuelle .mot.chante { opacity: 1; }
+.lecteur .paroles .paroles-lignes li.actuelle .mot.en-cours { opacity: 1; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.lecteur .paroles .paroles-lignes li .fr { display: block; font-size: .78em; font-style: italic; opacity: .8; margin-top: 1px; }

@@ -1,0 +1,56 @@
+"""Traduction des paroles en français, 100 % locale (modèle Argos/OPUS-MT EN→FR, moteur CTranslate2, sur le CPU).
+Le même modèle que news.home : copié dans /data/modele-en-fr (79 Mo). Aucune donnée ne sort de la maison.
+Une ligne = une phrase traduite à part, pour que la traduction reste en face de sa ligne. Cache : /data/paroles-fr/."""
+import hashlib
+import json
+import os
+import threading
+from pathlib import Path
+
+DATA = Path(os.environ.get("SONOWALK_DATA", "/data"))
+MODELE = Path(os.environ.get("SONOWALK_MODELE_TRAD", str(DATA / "modele-en-fr")))
+CACHE = DATA / "paroles-fr"
+_verrou = threading.Lock()
+_tr = _sp = None
+
+
+class Indisponible(Exception):
+    pass
+
+
+def disponible() -> bool:
+    return (MODELE / "model" / "model.bin").exists() and (MODELE / "sentencepiece.model").exists()
+
+
+def _charger():
+    global _tr, _sp
+    if _tr is None:
+        if not disponible():
+            raise Indisponible("Traduction non installée sur le serveur.")
+        import ctranslate2
+        import sentencepiece
+        _tr = ctranslate2.Translator(str(MODELE / "model"), device="cpu", inter_threads=1, intra_threads=2)
+        _sp = sentencepiece.SentencePieceProcessor(model_file=str(MODELE / "sentencepiece.model"))
+
+
+def traduire(lignes: list[str]) -> list[str]:
+    lignes = [str(x or "")[:300] for x in lignes[:300]]
+    cle = hashlib.sha1("\n".join(lignes).encode()).hexdigest()
+    f = CACHE / f"{cle}.json"
+    if f.exists():
+        try:
+            return json.loads(f.read_text(encoding="utf-8"))
+        except ValueError:
+            pass
+    with _verrou:                                  # un modèle chargé une fois, une traduction à la fois
+        _charger()
+        a_faire = [i for i, x in enumerate(lignes) if x.strip()]
+        res = _tr.translate_batch([_sp.encode(lignes[i], out_type=str) for i in a_faire], max_batch_size=32, beam_size=2) if a_faire else []
+    sortie = list(lignes)
+    for i, r in zip(a_faire, res):
+        sortie[i] = "".join(r.hypotheses[0]).replace("\u2581", " ").strip()
+    CACHE.mkdir(parents=True, exist_ok=True)
+    tmp = f.with_suffix(".tmp")
+    tmp.write_text(json.dumps(sortie, ensure_ascii=False), encoding="utf-8")
+    tmp.replace(f)
+    return sortie

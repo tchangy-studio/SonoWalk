@@ -1116,7 +1116,7 @@ async function lancerMix(type) {
 
 // ---------- Lecture ----------
 const audio = NATIF ? new AudioNatif() : new AudioWeb($('#audio'));
-const parolesUi = initParoles({ audio, etat, panneau: $('#paroles'), liste: $('#paroles-lignes'), info: $('#paroles-info') });
+const parolesUi = initParoles({ audio, etat, panneau: $('#paroles'), liste: $('#paroles-lignes'), info: $('#paroles-info'), boutonTrad: $('#paroles-fr') });
 let analyseur;
 // une radio est jouée comme une file d'un seul « titre », sans fin : le lecteur, le mini-lecteur et l'égaliseur servent tels quels
 function lireRadio(s) {
