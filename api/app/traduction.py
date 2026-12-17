@@ -1,5 +1,6 @@
 """Traduction des paroles en français, 100 % locale (modèle Argos/OPUS-MT EN→FR, moteur CTranslate2, sur le CPU).
-Le même modèle que news.home : copié dans /data/modele-en-fr (79 Mo). Aucune donnée ne sort de la maison.
+Modèle Argos Translate 1.9, embarqué dans l'image de l'API (Dockerfile, empreinte vérifiée) : SonoWalk se suffit
+à lui-même, rien ne dépend d'un autre serveur. Aucune donnée ne sort de la maison.
 Une ligne = une phrase traduite à part, pour que la traduction reste en face de sa ligne. Cache : /data/paroles-fr/."""
 import hashlib
 import json
@@ -8,7 +9,7 @@ import threading
 from pathlib import Path
 
 DATA = Path(os.environ.get("SONOWALK_DATA", "/data"))
-MODELE = Path(os.environ.get("SONOWALK_MODELE_TRAD", str(DATA / "modele-en-fr")))
+MODELE = Path(os.environ.get("SONOWALK_MODELE_TRAD", "/srv/modele-en-fr"))
 CACHE = DATA / "paroles-fr"
 _verrou = threading.Lock()
 _tr = _sp = None

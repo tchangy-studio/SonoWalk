@@ -152,11 +152,13 @@ def test_paroles_en_ligne_route(enfant_nav, web):
     assert r.status_code in (200, 503)
 
 
-def test_traduction_sans_modele(enfant_nav, web):
-    """Installation neuve sans modèle de traduction : réponse claire (503), pas de plantage ; réservée à un profil."""
+def test_traduction_embarquee(enfant_nav, web):
+    """Le modèle de traduction est dans l'image de l'API : une installation neuve traduit sans rien d'autre."""
     assert web.post("/api/paroles/traduire", json={"lignes": ["Hello"]}).status_code == 401
-    r = enfant_nav.post("/api/paroles/traduire", json={"lignes": ["Hello world"]})
-    assert r.status_code == 503 and "Traduction" in r.json()["detail"]
+    r = enfant_nav.post("/api/paroles/traduire", json={"lignes": ["Tomorrow is another day", ""]})
+    assert r.status_code == 200, r.text
+    fr = r.json()["lignes"]
+    assert len(fr) == 2 and "demain" in fr[0].lower() and fr[1] == ""
     assert enfant_nav.post("/api/paroles/traduire", json={"lignes": []}).status_code == 400
 
 
