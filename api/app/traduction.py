@@ -3,6 +3,7 @@ Modèle Argos Translate 1.9, embarqué dans l'image de l'API (Dockerfile, emprei
 à lui-même, rien ne dépend d'un autre serveur. Aucune donnée ne sort de la maison.
 Une ligne = une phrase traduite à part, pour que la traduction reste en face de sa ligne. Cache : /data/paroles-fr/."""
 import hashlib
+import re
 import json
 import os
 import threading
@@ -36,7 +37,7 @@ def _charger():
 
 def traduire(lignes: list[str]) -> list[str]:
     lignes = [str(x or "")[:300] for x in lignes[:300]]
-    cle = hashlib.sha1("\n".join(lignes).encode()).hexdigest()
+    cle = hashlib.sha1(("v2\n" + "\n".join(lignes)).encode()).hexdigest()
     f = CACHE / f"{cle}.json"
     if f.exists():
         try:
@@ -49,7 +50,9 @@ def traduire(lignes: list[str]) -> list[str]:
         res = _tr.translate_batch([_sp.encode(lignes[i], out_type=str) for i in a_faire], max_batch_size=32, beam_size=2) if a_faire else []
     sortie = list(lignes)
     for i, r in zip(a_faire, res):
-        sortie[i] = "".join(r.hypotheses[0]).replace("\u2581", " ").strip()
+        texte = "".join(r.hypotheses[0]).replace("\u2581", " ").strip()
+        # le modèle sépare parfois les élisions : « l ' espace » → « l'espace »
+        sortie[i] = re.sub(r"(\w)\s*['’]\s*(?=\w)", r"\1'", texte)
     CACHE.mkdir(parents=True, exist_ok=True)
     tmp = f.with_suffix(".tmp")
     tmp.write_text(json.dumps(sortie, ensure_ascii=False), encoding="utf-8")
