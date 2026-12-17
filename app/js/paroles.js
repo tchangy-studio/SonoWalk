@@ -83,7 +83,7 @@ async function chercher(titre, api) {
   }
   res = res || { synchro: false, lignes: [] };
   if (res.synchro) tempsDesMots(res.lignes);
-  cache.set(titre.id, res);
+  if (res.synchro) cache.set(titre.id, res);   // sans minutage : on redemandera au serveur (il peut trouver mieux)
   return res;
 }
 

@@ -53,3 +53,10 @@
 .lecteur[data-skin="chrome-liquide"] .file { padding-bottom: 18px; }
 .lecteur[data-skin="chrome-liquide"] .file ol { max-height: 230px; }
 .lecteur[data-skin="chrome-liquide"] .file-actions { justify-content: center; padding: 8px 28px 0; }
+
+/* 17/12 : paroles — le bouton FR et la ligne d'info restent dans le boîtier (coins arrondis 56 px) */
+.lecteur[data-skin="chrome-liquide"] .paroles .paroles-fr { right: 30px; }
+.lecteur[data-skin="chrome-liquide"] .paroles .paroles-tete { padding-right: 84px; }
+.lecteur[data-skin="chrome-liquide"] .paroles .paroles-lignes { display: block; padding: 70px 6px; max-height: 300px; }
+.lecteur[data-skin="chrome-liquide"] .paroles .paroles-lignes li { border-radius: 12px; padding: 4px 10px; }
+.lecteur[data-skin="chrome-liquide"] .paroles .paroles-info { padding: 0 34px 0 0; }
