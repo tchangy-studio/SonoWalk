@@ -34,6 +34,9 @@ docker run --rm --network ${P}_default -v "$RACINE/tests":/tests:ro -v /var/cach
   python:3.12-slim sh -c "pip install -q --root-user-action=ignore pytest==8.3.4 httpx==0.28.1 2>/dev/null && cd /tmp && python -m pytest -q -p no:cacheprovider /tests/fonctionnels" \
   >> tests/dernier.txt 2>&1
 R=$?
+# la traduction sur l'appareil : vrai moteur WebAssembly, modèles servis par la pile de test
+[ $R -eq 0 ] && { docker run --rm --network ${P}_default -v "$RACINE/app":/app:ro -v "$RACINE/tests/js":/t:ro node:22-alpine node /t/traduction.test.mjs \
+  >> tests/dernier.txt 2>&1 || { R=1; echo "ÉCHEC : traduction sur l'appareil" >> tests/dernier.txt; }; }
 [ $R -ne 0 ] && docker compose -p $P -f tests/compose.test.yml logs --tail 15 sonowalk-api >> tests/dernier.txt 2>&1
 tail -25 tests/dernier.txt
 exit $R

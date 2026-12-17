@@ -24,6 +24,9 @@ Un projet [Tchangy Studio](https://github.com/tchangy-studio).
   faux FLAC) et liste les albums à remplacer.
 - **CD** : guide pour ripper en FLAC vérifié et ranger automatiquement
   ([docs/rip-cd.md](docs/rip-cd.md)).
+- **Paroles** : synchronisées (la ligne chantée s'allume, et le mot exact quand le fichier
+  le permet), depuis tes fichiers .lrc ou [LRCLIB](https://lrclib.net). Traduction en français
+  à la demande, faite sur l'appareil, même hors ligne (anglais, espagnol, italien, allemand, portugais).
 
 ## Comment c'est fait
 
@@ -105,6 +108,9 @@ Si SonoWalk te plaît, un café est toujours apprécié :
 ## Licence
 
 [MIT](LICENSE) © 2026 Tchangy Studio
+
+Traduction : moteur et modèles [Firefox Translations](https://github.com/mozilla/firefox-translations-models)
+(Mozilla, projet Bergamot), sous licence [MPL 2.0](https://mozilla.org/MPL/2.0/), dans `app/vendor/bergamot`.
 
 ## Diffuser
 

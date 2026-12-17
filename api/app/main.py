@@ -668,16 +668,18 @@ def paroles(artiste: str = "", titre: str = "", album: str = "", duree: str = ""
         return JSONResponse({}, status_code=503)
 
 
-@app.post("/api/paroles/traduire")
-def paroles_traduire(corps: dict = Body(...), p: dict = Depends(joueur)):
-    """Traduction des paroles en français, en local (traduction.py) ; une entrée par ligne, dans le même ordre."""
-    lignes = corps.get("lignes")
-    if not isinstance(lignes, list) or not lignes:
-        raise HTTPException(400, "Aucune ligne à traduire.")
-    try:
-        return {"lignes": tr.traduire([str(x) for x in lignes])}
-    except tr.Indisponible as e:
-        return JSONResponse({"detail": str(e)}, status_code=503)
+@app.get("/api/trad/registre")
+def trad_registre():
+    """Modèles de traduction disponibles (publics : modèles libres de Firefox Translations). La traduction se fait sur l'appareil."""
+    return JSONResponse(tr.registre(), headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/api/trad/{paire}/{nom}")
+def trad_fichier(paire: str, nom: str):
+    f = tr.fichier(paire, nom)
+    if not f:
+        raise HTTPException(404, "Modèle inconnu.")
+    return FileResponse(f, media_type="application/octet-stream", headers={"Cache-Control": "public, max-age=31536000, immutable"})
 
 
 @app.get("/api/pochette")

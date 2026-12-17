@@ -3,11 +3,11 @@
 // - les pochettes : copie gardée en priorité (rangée sans les paramètres d'identification, qui changent) ;
 // - les polices Google : copie gardée en priorité ;
 // - la musique hors ligne n'est pas ici : elle est dans IndexedDB (voir js/hors-ligne.js).
-const APPLI = 'sonowalk-appli-v35';
+const APPLI = 'sonowalk-appli-v36';
 const POCHETTES = 'sonowalk-pochettes-v1';  // (v1 gardé : les téléchargements hors ligne y rangent aussi)
 const POLICES = 'sonowalk-polices-v1';
 const COQUILLE = ['./', 'index.html', 'manifest.webmanifest', 'icone.svg', 'icone-192.png', 'icone-maskable-192.png', 'icone-maskable-512.png', 'css/base.css', 'css/lecteur.css',
-  'js/app.js', 'js/profils.js', 'js/subsonic.js', 'js/egaliseur.js', 'js/diffusion.js', 'js/hors-ligne.js', 'js/radios.js', 'js/regroupe.js', 'js/avatar.js', 'js/natif.js', 'js/audio-web.js', 'js/empreinte.js', 'js/paroles.js',
+  'js/app.js', 'js/profils.js', 'js/subsonic.js', 'js/egaliseur.js', 'js/diffusion.js', 'js/hors-ligne.js', 'js/radios.js', 'js/regroupe.js', 'js/avatar.js', 'js/natif.js', 'js/audio-web.js', 'js/empreinte.js', 'js/paroles.js', 'js/traduction.js',
   'skins/index.json'];
 
 self.addEventListener('install', (e) => {

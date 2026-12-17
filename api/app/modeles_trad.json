@@ -1,0 +1,92 @@
+{
+ "source": "https://storage.googleapis.com/bergamot-models-sandbox/0.3.3",
+ "origine": "Firefox Translations (Mozilla) \u2014 https://github.com/mozilla/firefox-translations-models",
+ "licence": "MPL-2.0",
+ "paires": {
+  "enfr": {
+   "model": {
+    "name": "model.enfr.intgemm.alphas.bin",
+    "size": 17140961,
+    "expectedSha256Hash": "0678019c4d74c8c81d2de17e3e58d3aba5f5eb48f5595d9240c17f69d30461de"
+   },
+   "lex": {
+    "name": "lex.50.50.enfr.s2t.bin",
+    "size": 7886500,
+    "expectedSha256Hash": "38fb44bad1fd5f1e6bfdcf15cc8baa09d61aad2a4f9c587914e24e7b5c25c32c"
+   },
+   "vocab": {
+    "name": "vocab.fren.spm",
+    "size": 831382,
+    "expectedSha256Hash": "4c84b95b62c930f0791466d73eb996841eef474c96d0c2f0e6c6d80640f2005a"
+   }
+  },
+  "esen": {
+   "model": {
+    "name": "model.esen.intgemm.alphas.bin",
+    "size": 17140755,
+    "expectedSha256Hash": "4b6b7f451094aaa447d012658af158ffc708fc8842dde2f871a58404f5457fe0"
+   },
+   "lex": {
+    "name": "lex.50.50.esen.s2t.bin",
+    "size": 3860888,
+    "expectedSha256Hash": "f11a2c23ef85ab1fee1c412b908d69bc20d66fd59faa8f7da5a5f0347eddf969"
+   },
+   "vocab": {
+    "name": "vocab.esen.spm",
+    "size": 825463,
+    "expectedSha256Hash": "909b1eea1face0d7f90a474fe29a8c0fef8d104b6e41e65616f864c964ba8845"
+   }
+  },
+  "iten": {
+   "model": {
+    "name": "model.iten.intgemm.alphas.bin",
+    "size": 17140899,
+    "expectedSha256Hash": "7dfdf189146d9353fdea264b9e4c8ac36441c770dc4353a8380b64e589dc035b"
+   },
+   "lex": {
+    "name": "lex.50.50.iten.s2t.bin",
+    "size": 4977500,
+    "expectedSha256Hash": "e30ec549bd0da9ac42cccdcd3806d3be84d485f7fd329f90f6e40ee027e841d9"
+   },
+   "vocab": {
+    "name": "vocab.iten.spm",
+    "size": 812781,
+    "expectedSha256Hash": "603f3349657c3deb9736a0c567452d102a5a03c377dfdf1d32c428608f2cff1b"
+   }
+  },
+  "deen": {
+   "model": {
+    "name": "model.deen.intgemm.alphas.bin",
+    "size": 17140837,
+    "expectedSha256Hash": "1980225d00dc5645491777accff5b3c9d20b92eff67a25135f1cf8fe2ed8fb8f"
+   },
+   "lex": {
+    "name": "lex.50.50.deen.s2t.bin",
+    "size": 5047568,
+    "expectedSha256Hash": "2f7c0f7bbce97ae5b52454074a892ba7b7610fb98e3c5d341e4ca79f0850c4de"
+   },
+   "vocab": {
+    "name": "vocab.deen.spm",
+    "size": 784269,
+    "expectedSha256Hash": "417668f2ed297970febafb5b079a9d5ebc4ed0b3550ac8386d67a90473a09bd7"
+   }
+  },
+  "pten": {
+   "model": {
+    "name": "model.pten.intgemm.alphas.bin",
+    "size": 17140899,
+    "expectedSha256Hash": "b4a1fd101f59ca258bfb051a3a4e5762497b9f91d7e74f28b7a2d68dc075f8fa"
+   },
+   "lex": {
+    "name": "lex.50.50.pten.s2t.bin",
+    "size": 4801740,
+    "expectedSha256Hash": "702d9b09fbc020168998bb81afc927e74262f5a1455e9b443608a5d8efa4b52d"
+   },
+   "vocab": {
+    "name": "vocab.pten.spm",
+    "size": 817234,
+    "expectedSha256Hash": "2326a27577b5ffa0b822c55fe850986961728097521de35fcc186f7d6dce72d4"
+   }
+  }
+ }
+}

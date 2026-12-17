@@ -1,3 +1,4 @@
+import hashlib
 """Tests fonctionnels de SonoWalk : une installation neuve et jetable (Navidrome + API + site), avec 3 titres de test.
 Lancés par tests/lancer.sh, jamais sur la vraie bibliothèque ni les vrais profils. Les tests s'enchaînent dans l'ordre."""
 import json
@@ -152,15 +153,18 @@ def test_paroles_en_ligne_route(enfant_nav, web):
     assert r.status_code in (200, 503)
 
 
-def test_traduction_embarquee(enfant_nav, web):
-    """Le modèle de traduction est dans l'image de l'API : une installation neuve traduit sans rien d'autre."""
-    assert web.post("/api/paroles/traduire", json={"lignes": ["Hello"]}).status_code == 401
-    r = enfant_nav.post("/api/paroles/traduire", json={"lignes": ["Tomorrow is another day", ""]})
-    assert r.status_code == 200, r.text
-    fr = r.json()["lignes"]
-    assert len(fr) == 2 and "demain" in fr[0].lower() and fr[1] == ""
-    assert enfant_nav.post("/api/paroles/traduire", json={"lignes": []}).status_code == 400
-
+def test_traduction_modeles(web):
+    """Les modèles de traduction (Firefox Translations) sont dans l'image ; publics et vérifiables ; rien d'autre n'est servi."""
+    r = web.get("/api/trad/registre")
+    assert r.status_code == 200
+    reg = r.json()
+    assert {"enfr", "esen", "iten", "deen", "pten"} <= set(reg)
+    v = reg["enfr"]["vocab"]
+    f = web.get(v["name"])
+    assert f.status_code == 200 and hashlib.sha256(f.content).hexdigest() == v["expectedSha256Hash"]
+    assert web.get("/api/trad/enfr/inconnu.bin").status_code == 404
+    assert web.get("/api/trad/xxyy/vocab.fren.spm").status_code == 404
+    assert web.post("/api/paroles/traduire", json={"lignes": ["Hello"]}).status_code in (404, 405)
 
 def test_pochette_absente_sans_planter(enfant_nav):
     r = enfant_nav.get("/api/pochette", params={"artiste": "Artiste Test", "album": "Album Test"})

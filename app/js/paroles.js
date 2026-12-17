@@ -3,7 +3,7 @@
 // 2) sinon celles que le serveur SonoWalk trouve sur LRCLIB (base libre et gratuite), gardées en cache sur le serveur.
 // Synchronisées : la ligne en cours est centrée, le mot chanté s'allume ; toucher une ligne y amène la musique.
 // Mots : allumés un par un seulement si le fichier donne leur temps exact (LRC « enrichi » : <mm:ss.xx>mot).
-// Traduction en français à la demande (bouton FR) : faite par le serveur, en local (traduction.py).
+// Traduction en français à la demande (bouton FR) : faite sur l'appareil (traduction.js, moteur Firefox Translations).
 
 const cache = new Map();          // id du titre -> { lignes: [{t, texte, mots?}], synchro, source }
 const RE_MOT = /<(\d{1,3}):(\d{1,2}(?:\.\d{1,3})?)>/g;
@@ -115,10 +115,11 @@ export function initParoles({ audio, etat, panneau, liste, info, boutonTrad }) {
     liste.textContent = '';
     // FR : caché si la chanson est déjà en français, grisé pour une langue que le traducteur ne connaît pas
     d.langue = d.langue || detecterLangue(d.lignes);
-    const traduisible = d.langue === 'en' || d.langue === '?';
+    const traduisible = typeof WebAssembly === 'object' && ['en', 'es', 'it', 'de', 'pt', '?'].includes(d.langue);
     boutonTrad.hidden = !d.lignes.length || d.langue === 'fr';
     boutonTrad.disabled = !traduisible;
-    boutonTrad.title = traduisible ? 'Traduire en français' : `Paroles en ${NOMS_LANGUE[d.langue]} : traduction pas encore disponible`;
+    boutonTrad.title = traduisible ? 'Traduire en français (sur cet appareil)'
+      : NOMS_LANGUE[d.langue] ? `Paroles en ${NOMS_LANGUE[d.langue]} : traduction pas encore disponible` : 'Traduction impossible sur cet appareil';
     if (!d.lignes.length) {
       info.textContent = d.instrumental ? 'Morceau instrumental' : 'Pas de paroles trouvées pour ce titre';
       return;
@@ -153,15 +154,18 @@ export function initParoles({ audio, etat, panneau, liste, info, boutonTrad }) {
     if (!d?.lignes.length) return;
     if (!d.fr) {
       boutonTrad.textContent = '…';
+      const avant = info.textContent;
+      const lent = setTimeout(() => { if (donnees === d) info.textContent = 'Préparation du traducteur (1re fois)…'; }, 1500);
       try {
-        const r = await fetch('/api/paroles/traduire', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ lignes: d.lignes.map((l) => l.texte) }) });
-        if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || 'Traduction indisponible');
-        d.fr = (await r.json()).lignes;
+        const { traduire: traduireIci } = await import('./traduction.js');   // chargé seulement au premier appui sur FR
+        d.fr = await traduireIci(d.lignes.map((l) => l.texte), d.langue);
       } catch (e) {
+        clearTimeout(lent);
         boutonTrad.textContent = 'FR'; traduire = false; boutonTrad.setAttribute('aria-pressed', 'false');
-        info.textContent = e.message; return;
+        info.textContent = `Traduction impossible : ${e?.message || e}`; return;
       }
+      clearTimeout(lent);
+      if (donnees === d) info.textContent = avant;
       boutonTrad.textContent = 'FR';
     }
     if (donnees !== d || !traduire) return;
