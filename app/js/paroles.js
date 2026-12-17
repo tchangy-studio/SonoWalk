@@ -75,7 +75,7 @@ export function initParoles({ audio, etat, panneau, liste, info }) {
       }
       liste.appendChild(li);
     });
-    suivre(true);
+    requestAnimationFrame(() => suivre(true));
   }
 
   async function charger() {
@@ -102,8 +102,8 @@ export function initParoles({ audio, etat, panneau, liste, info }) {
     const li = liste.children[i];
     if (li) {
       li.classList.add('actuelle');
-      const haut = li.offsetTop - liste.clientHeight / 2 + li.clientHeight / 2;
-      liste.scrollTo({ top: Math.max(0, haut), behavior: forcer ? 'auto' : 'smooth' });
+      const dans = li.getBoundingClientRect().top - liste.getBoundingClientRect().top + liste.scrollTop;
+      liste.scrollTo({ top: Math.max(0, dans - liste.clientHeight / 2 + li.offsetHeight / 2), behavior: forcer ? 'auto' : 'smooth' });
     }
   }
 
