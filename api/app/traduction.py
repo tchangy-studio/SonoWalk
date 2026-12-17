@@ -35,9 +35,26 @@ def _charger():
         _sp = sentencepiece.SentencePieceProcessor(model_file=str(MODELE / "sentencepiece.model"))
 
 
+# Anglais parlé des chansons (« provokin' », « wanna », « 'til ») → anglais standard, sinon le modèle invente des mots.
+_ORAL = [
+    (r"\b(\w+)in['’](?=\W|$)", r"\1ing"),           # provokin' → provoking, goin' → going
+    (r"\bwan['’]", "want to"), (r"\bwanna\b", "want to"), (r"\bgonna\b", "going to"), (r"\bgotta\b", "have to"),
+    (r"\bgimme\b", "give me"), (r"\blemme\b", "let me"), (r"\bkinda\b", "kind of"), (r"\boutta\b", "out of"),
+    (r"\bain['’]t\b", "is not"), (r"['’]til\b", "until"), (r"['’]cause\b", "because"), (r"\bcuz\b", "because"),
+    (r"['’]em\b", "them"), (r"\by['’]all\b", "you all"), (r"\bya\b", "you"), (r"\bnothin\b", "nothing"),
+    (r"\bhoes\b", "women"),
+]
+
+
+def _standard(ligne: str) -> str:
+    for motif, rempl in _ORAL:
+        ligne = re.sub(motif, rempl, ligne, flags=re.I)
+    return ligne
+
+
 def traduire(lignes: list[str]) -> list[str]:
     lignes = [str(x or "")[:300] for x in lignes[:300]]
-    cle = hashlib.sha1(("v2\n" + "\n".join(lignes)).encode()).hexdigest()
+    cle = hashlib.sha1(("v3\n" + "\n".join(lignes)).encode()).hexdigest()
     f = CACHE / f"{cle}.json"
     if f.exists():
         try:
@@ -47,7 +64,7 @@ def traduire(lignes: list[str]) -> list[str]:
     with _verrou:                                  # un modèle chargé une fois, une traduction à la fois
         _charger()
         a_faire = [i for i, x in enumerate(lignes) if x.strip()]
-        res = _tr.translate_batch([_sp.encode(lignes[i], out_type=str) for i in a_faire], max_batch_size=32, beam_size=2) if a_faire else []
+        res = _tr.translate_batch([_sp.encode(_standard(lignes[i]), out_type=str) for i in a_faire], max_batch_size=32, beam_size=2) if a_faire else []
     sortie = list(lignes)
     for i, r in zip(a_faire, res):
         texte = "".join(r.hypotheses[0]).replace("\u2581", " ").strip()
