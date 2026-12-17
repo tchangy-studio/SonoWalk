@@ -3,7 +3,7 @@
 // Modèles : fournis par le serveur SonoWalk (/api/trad/…, embarqués dans son image, empreintes vérifiées),
 // gardés sur l'appareil après le premier usage : la traduction marche ensuite hors ligne.
 // Espagnol, italien, allemand, portugais : traduits vers l'anglais puis vers le français.
-import { BatchTranslator } from '../vendor/bergamot/translator.js';
+import { BatchTranslator, TranslatorBacking } from '../vendor/bergamot/translator.js';
 
 export const LANGUES_TRADUITES = ['en', 'es', 'it', 'de', 'pt'];
 const CACHE = 'sonowalk-trad-v1';
@@ -30,7 +30,7 @@ async function ouvrirCache() {
   try { return typeof caches === 'object' ? await caches.open(CACHE) : null; } catch { return null; }
 }
 
-class Traducteur extends BatchTranslator {
+class Fond extends TranslatorBacking {
   // navigateur / appli : worker créé depuis les fichiers lus par la page (voir preparerWorker) ; Node (tests) : tel quel
   async loadWorker() {
     if (typeof window === 'undefined') return super.loadWorker();
@@ -87,6 +87,8 @@ async function preparerWorker() {
   const blob = (contenu, type) => URL.createObjectURL(new Blob([contenu], { type }));
   const adapte = js
     .replace("self.fetch(new URL('./bergamot-translator-worker.wasm', self.location))", `self.fetch(${JSON.stringify(blob(wasm, 'application/wasm'))})`)
+    .replace('WebAssembly.instantiateStreaming(response, {', 'response.arrayBuffer().then((octets) => WebAssembly.instantiate(octets, {')
+    .replace('}).then(({instance}) => accept(instance))', '})).then(({instance}) => accept(instance))')
     .replace("self.importScripts('bergamot-translator-worker.js')", `self.importScripts(${JSON.stringify(blob(emscripten, 'text/javascript'))})`);
   return blob(adapte, 'text/javascript');
 }
@@ -94,8 +96,8 @@ async function preparerWorker() {
 let moteur = null;
 function lancer() {
   if (!moteur) {
-    const w = new URL('../vendor/bergamot/worker/translator-worker.js', import.meta.url);
-    moteur = new Traducteur({ workerUrl: w.protocol === 'file:' ? w.pathname : w.href, workers: 1, pivotLanguage: 'en', downloadTimeout: 0 });
+    const options = { registryUrl: 'about:blank', workers: 1, pivotLanguage: 'en', downloadTimeout: 0 };   // modèles : seulement ceux du serveur SonoWalk
+    moteur = new BatchTranslator(options, new Fond(options));
   }
   return moteur;
 }
