@@ -1,0 +1,28 @@
+# Installation jetable pour les tests fonctionnels (tests/lancer.sh) : rien de commun avec la pile en service
+services:
+  navidrome:
+    image: deluan/navidrome:latest
+    environment:
+      ND_MUSICFOLDER: /music
+      ND_DEFAULTLANGUAGE: fr
+      ND_LOGLEVEL: warn
+    volumes:
+      - ${TMP}/musique:/music:ro
+      - ${TMP}/navidrome:/data
+  sonowalk-api:
+    build: ${RACINE}/api        # construite ici : garde-compose vérifie les FROM du Dockerfile
+    environment:
+      SONOWALK_NAVIDROME: http://navidrome:4533
+      SONOWALK_API_PORT: "8095"
+    volumes:
+      - ${TMP}/api:/data
+    networks:
+      default:
+        aliases: [hote]          # nom utilisé par nginx.conf pour joindre l'API
+  sonowalk:
+    image: nginx:alpine
+    volumes:
+      - ${RACINE}/app:/usr/share/nginx/html:ro
+      - ${RACINE}/skins:/usr/share/nginx/skins:ro
+      - ${RACINE}/deploy/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on: [navidrome, sonowalk-api]

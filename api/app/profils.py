@@ -212,7 +212,7 @@ def installer(nom: str, pin, couleur: str | None = None) -> tuple[dict, str, str
     cle = "-".join(secrets.token_hex(2).upper() for _ in range(4))
     with _verrou, _cx() as c:
         if c.execute("SELECT 1 FROM profils WHERE type='parent' AND pin_hash IS NOT NULL").fetchone():
-            raise PermissionError("Retro Home est déjà installé.")
+            raise PermissionError("SonoWalk est déjà installé.")
         pid = "p" + secrets.token_hex(4)
         c.execute("INSERT INTO profils (id, nom, couleur, type, minutes, actif, ordre, pin_hash) VALUES (?,?,?,?,?,?,?,?)",
                   (pid, nom, couleur or COULEURS[3], "parent", 0, 1, 0, _ph.hash(pin)))

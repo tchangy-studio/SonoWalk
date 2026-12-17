@@ -1,0 +1,36 @@
+#!/bin/sh
+# Tests fonctionnels de SonoWalk sur une installation neuve et jetable (Navidrome + API + site, 3 titres de test).
+# Usage : tests/lancer.sh   (construit l'API du dossier courant ; nom de projet fixe « sonowalk-tests » : un seul accord garde-compose)
+# Code de sortie 0 = tout passe. Détail dans tests/dernier.txt
+set -u
+cd "$(dirname "$0")/.."
+RACINE=$PWD
+P=sonowalk-tests
+TMP=$(mktemp -d /tmp/sonowalk-test.XXXXXX)
+export TMP RACINE
+fin() { docker compose -p $P -f tests/compose.test.yml down -v --remove-orphans >/dev/null 2>&1; rm -rf "$TMP"; }
+trap fin EXIT INT TERM
+exec 9>/tmp/sonowalk-tests.lock; flock -n 9 || { echo "ÉCHEC : des tests SonoWalk tournent déjà"; exit 2; }
+docker compose -p $P -f tests/compose.test.yml build -q >/dev/null 2>&1 || { echo "ÉCHEC : construction de l'API" | tee tests/dernier.txt; exit 2; }
+API_IMAGE=$P-sonowalk-api
+# 1) le JavaScript du site se lit sans erreur de syntaxe
+docker run --rm -v "$RACINE/app":/a:ro node:22-alpine sh -c 'r=0; for f in /a/js/*.js /a/sw.js; do cp "$f" /tmp/x.mjs; node --check /tmp/x.mjs 2>/tmp/e || { echo "syntaxe : $f"; head -5 /tmp/e; r=1; }; done; exit $r' \
+  > tests/dernier.txt 2>&1 || { cat tests/dernier.txt; echo "ÉCHEC : syntaxe JavaScript"; exit 1; }
+# 2) trois titres de test (5 s, tagués)
+mkdir -p "$TMP/musique/Artiste Test/Album Test" "$TMP/navidrome" "$TMP/api"
+docker run --rm -v "$TMP/musique":/m --entrypoint sh "$API_IMAGE" -c '
+  n=1; for t in Premier Deuxième Troisième; do
+    ffmpeg -loglevel error -f lavfi -i "sine=frequency=$((300 + n * 100)):duration=5" -c:a libmp3lame -b:a 128k \
+      -metadata title="$t" -metadata artist="Artiste Test" -metadata album_artist="Artiste Test" -metadata album="Album Test" -metadata track=$n \
+      "/m/Artiste Test/Album Test/0$n - $t.mp3"; n=$((n + 1)); done' || { echo "ÉCHEC : titres de test" | tee -a tests/dernier.txt; exit 2; }
+chmod -R a+rwX "$TMP"
+# 3) la pile jetable, puis les tests depuis son réseau
+docker compose -p $P -f tests/compose.test.yml up -d > "$TMP/up.txt" 2>&1 || { cat "$TMP/up.txt" >> tests/dernier.txt; echo "ÉCHEC : démarrage de la pile de test (garde-compose ?)" | tee -a tests/dernier.txt; exit 2; }
+mkdir -p /var/cache/sonowalk-tests-pip
+docker run --rm --network ${P}_default -v "$RACINE/tests":/tests:ro -v /var/cache/sonowalk-tests-pip:/root/.cache/pip \
+  python:3.12-slim sh -c "pip install -q --root-user-action=ignore pytest==8.3.4 httpx==0.28.1 2>/dev/null && cd /tmp && python -m pytest -q -p no:cacheprovider /tests/fonctionnels" \
+  >> tests/dernier.txt 2>&1
+R=$?
+[ $R -ne 0 ] && docker compose -p $P -f tests/compose.test.yml logs --tail 15 sonowalk-api >> tests/dernier.txt 2>&1
+tail -25 tests/dernier.txt
+exit $R

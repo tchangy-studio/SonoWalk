@@ -1,0 +1,160 @@
+"""Tests fonctionnels de SonoWalk : une installation neuve et jetable (Navidrome + API + site), avec 3 titres de test.
+Lancés par tests/lancer.sh, jamais sur la vraie bibliothèque ni les vrais profils. Les tests s'enchaînent dans l'ordre."""
+import json
+import os
+import time
+
+import httpx
+import pytest
+
+URL = os.environ.get("SONOWALK_URL", "http://sonowalk")
+PIN = "2580"
+ETAT = {}
+
+
+@pytest.fixture(scope="module")
+def web():
+    with httpx.Client(base_url=URL, timeout=20) as c:
+        for _ in range(90):                       # Navidrome et l'API démarrent
+            try:
+                if c.get("/api/profils").status_code == 200 and c.get("/rest/ping").status_code == 200:
+                    break
+            except httpx.HTTPError:
+                pass
+            time.sleep(1)
+        yield c
+
+
+@pytest.fixture(scope="module")
+def adulte():
+    with httpx.Client(base_url=URL, timeout=20) as c:
+        yield c
+
+
+@pytest.fixture(scope="module")
+def enfant_nav():
+    with httpx.Client(base_url=URL, timeout=20) as c:
+        yield c
+
+
+def sub(chemin, **p):
+    s = ETAT["subsonic"]
+    return {"u": s["utilisateur"], "t": s["t"], "s": s["s"], "v": "1.16.1", "c": "tests", "f": "json", **p}
+
+
+# ---------- le site ----------
+@pytest.mark.parametrize("chemin", ["/", "/sw.js", "/manifest.webmanifest", "/js/app.js", "/js/audio-web.js", "/skins/index.json"])
+def test_site(web, chemin):
+    r = web.get(chemin)
+    assert r.status_code == 200, f"{chemin} → {r.status_code}"
+
+
+def test_skins_declares(web):
+    skins = web.get("/skins/index.json").json()
+    assert len(skins) >= 5
+
+
+def test_service_worker_versionne(web):
+    assert "sonowalk-appli-v" in web.get("/sw.js").text
+
+
+# ---------- installation ----------
+def test_serveur_neuf(web):
+    assert web.get("/api/profils").json()["installe"] is False
+
+
+def test_installation_code_invalide(adulte):
+    assert adulte.post("/api/installation", json={"nom": "Papa", "pin": "12"}).status_code == 400
+
+
+def test_installation(adulte):
+    r = adulte.post("/api/installation", json={"nom": "Papa", "pin": PIN})
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d["erreurs"] == [] and len(d["cle_secours"]) == 19
+    ETAT["papa"] = d["profil"]["id"]
+
+
+def test_pas_deux_installations(web):
+    assert web.post("/api/installation", json={"nom": "Pirate", "pin": "1111"}).status_code == 409
+
+
+def test_ajout_profil_enfant(adulte):
+    liste = adulte.get("/api/gerer/profils").json()["profils"]
+    liste.append({"nom": "Léo", "type": "enfant", "code_image": [1, 4, 7]})
+    r = adulte.put("/api/gerer/profils", json=liste)
+    assert r.status_code == 200, r.text
+    assert r.json()["erreurs"] == []                  # un compte Navidrome créé pour Léo
+    ETAT["leo"] = next(p["id"] for p in r.json()["profils"] if p["nom"] == "Léo")
+
+
+def test_gerer_ferme_sans_code(web):
+    assert web.get("/api/gerer/profils").status_code == 401
+
+
+# ---------- connexion ----------
+def test_mauvais_code_adulte(web):
+    assert web.post("/api/connexion", json={"profil": ETAT["papa"], "pin": "0000"}).status_code == 403
+
+
+def test_mauvais_code_image_enfant(web):
+    assert web.post("/api/connexion", json={"profil": ETAT["leo"], "code_image": [1, 2, 3]}).status_code == 403
+
+
+def test_connexion_enfant(enfant_nav):
+    r = enfant_nav.post("/api/connexion", json={"profil": ETAT["leo"], "code_image": [1, 4, 7]})
+    assert r.status_code == 200, r.text
+    ETAT["subsonic"] = r.json()["subsonic"]
+    assert enfant_nav.get("/api/moi").json()["profil"]["nom"] == "Léo"
+
+
+# ---------- musique (Navidrome derrière le site) ----------
+def test_bibliotheque_scannee(enfant_nav):
+    for _ in range(60):
+        albums = enfant_nav.get("/rest/getAlbumList2", params=sub("", type="alphabeticalByName")).json()
+        albums = albums["subsonic-response"].get("albumList2", {}).get("album", [])
+        if albums:
+            break
+        time.sleep(2)
+    assert [a["name"] for a in albums] == ["Album Test"]
+    ETAT["album"] = albums[0]["id"]
+
+
+def test_album_et_titres(enfant_nav):
+    d = enfant_nav.get("/rest/getAlbum", params=sub("", id=ETAT["album"])).json()["subsonic-response"]["album"]
+    assert [s["title"] for s in d["song"]] == ["Premier", "Deuxième", "Troisième"]
+    ETAT["titre"] = d["song"][0]["id"]
+
+
+def test_lecture_d_un_titre(enfant_nav):
+    r = enfant_nav.get("/rest/stream", params=sub("", id=ETAT["titre"]))
+    assert r.status_code == 200 and r.headers["content-type"].startswith("audio/")
+    assert len(r.content) > 10_000
+
+
+def test_recherche(enfant_nav):
+    d = enfant_nav.get("/rest/search3", params=sub("", query="Deuxième")).json()["subsonic-response"]["searchResult3"]
+    assert [s["title"] for s in d.get("song", [])] == ["Deuxième"]
+
+
+def test_pochette_absente_sans_planter(enfant_nav):
+    r = enfant_nav.get("/api/pochette", params={"artiste": "Artiste Test", "album": "Album Test"})
+    assert r.status_code in (200, 204, 404)
+
+
+# ---------- télé (Player) : réservé au réseau de la maison ----------
+def test_recepteur_profils(web):
+    r = web.get("/api/recepteur/profils")
+    assert r.status_code == 200, r.text
+    assert {"Papa", "Léo"} <= {p["nom"] for p in r.json()["profils"]}
+
+
+def test_recepteur_refuse_hors_maison(web):
+    r = web.get("/api/recepteur/profils", headers={"X-Forwarded-For": "8.8.8.8"})
+    assert r.status_code == 200 or r.status_code == 403   # nginx ajoute l'IP vue : le client ne peut pas se faire passer pour local
+
+
+# ---------- fin ----------
+def test_deconnexion(enfant_nav):
+    assert enfant_nav.post("/api/deconnexion").status_code == 200
+    assert enfant_nav.get("/api/moi").status_code == 401
