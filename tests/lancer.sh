@@ -16,6 +16,8 @@ API_IMAGE=$P-sonowalk-api
 # 1) le JavaScript du site se lit sans erreur de syntaxe
 docker run --rm -v "$RACINE/app":/a:ro node:22-alpine sh -c 'r=0; for f in /a/js/*.js /a/sw.js; do cp "$f" /tmp/x.mjs; node --check /tmp/x.mjs 2>/tmp/e || { echo "syntaxe : $f"; head -5 /tmp/e; r=1; }; done; exit $r' \
   > tests/dernier.txt 2>&1 || { cat tests/dernier.txt; echo "ÉCHEC : syntaxe JavaScript"; exit 1; }
+docker run --rm --network none -v "$RACINE/app":/app:ro -v "$RACINE/tests/js":/t:ro node:22-alpine node /t/langue.test.mjs \
+  >> tests/dernier.txt 2>&1 || { cat tests/dernier.txt; echo "ÉCHEC : détection de la langue des paroles"; exit 1; }
 # 2) trois titres de test (5 s, tagués)
 mkdir -p "$TMP/musique/Artiste Test/Album Test" "$TMP/navidrome" "$TMP/api"
 docker run --rm -v "$TMP/musique":/m --entrypoint sh "$API_IMAGE" -c '

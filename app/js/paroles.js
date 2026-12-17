@@ -87,13 +87,38 @@ async function chercher(titre, api) {
   return res;
 }
 
+// Langue des paroles, sans rien télécharger : on compte les petits mots les plus courants de chaque langue.
+const MOTS_LANGUE = {
+  en: 'the you and i to a it me my is in that your we on of be don\'t i\'m it\'s all no what so love just know can for this with like oh yeah baby',
+  fr: 'je tu le la les et de des un une est pas que qui en moi toi mon ma ne on dans pour sur c\'est j\'ai elle il nous vous mais plus au du',
+  es: 'el la que de y me no te en mi tu lo es un una por con se yo para como pero qué más amor quiero eres porque mis todo',
+  it: 'il la che di e non mi ti un una è per con io tu sei ma come più amore cosa sono questo anche nel della',
+  de: 'ich du die der das und nicht ist ein eine mich dich mir dir wir es zu in mit auf so sie was wie auch noch nur',
+  pt: 'o a que de e não me eu você um uma é do da em meu minha te com para mais por se tudo quero amor sou',
+};
+const ENSEMBLES = Object.fromEntries(Object.entries(MOTS_LANGUE).map(([k, v]) => [k, new Set(v.split(' '))]));
+export const NOMS_LANGUE = { en: 'anglais', fr: 'français', es: 'espagnol', it: 'italien', de: 'allemand', pt: 'portugais' };
+
+export function detecterLangue(lignes) {
+  const mots = lignes.map((l) => l.texte || '').join(' ').toLowerCase().replace(/[’]/g, "'").match(/[\p{L}']+/gu) || [];
+  if (mots.length < 8) return '?';
+  const scores = Object.entries(ENSEMBLES).map(([k, s]) => [k, mots.reduce((n, m) => n + (s.has(m) ? 1 : 0), 0)]).sort((a, b) => b[1] - a[1]);
+  const [[premier, a], [, b]] = scores;
+  return a >= 4 && a >= b * 1.3 ? premier : '?';
+}
+
 export function initParoles({ audio, etat, panneau, liste, info, boutonTrad }) {
   let courant = null, donnees = null, actuelle = -1, motActuel = -1, chargement = 0, traduire = false;
 
   function afficher(d) {
     donnees = d; actuelle = -1; motActuel = -1;
     liste.textContent = '';
-    boutonTrad.hidden = !d.lignes.length;
+    // FR : caché si la chanson est déjà en français, grisé pour une langue que le traducteur ne connaît pas
+    d.langue = d.langue || detecterLangue(d.lignes);
+    const traduisible = d.langue === 'en' || d.langue === '?';
+    boutonTrad.hidden = !d.lignes.length || d.langue === 'fr';
+    boutonTrad.disabled = !traduisible;
+    boutonTrad.title = traduisible ? 'Traduire en français' : `Paroles en ${NOMS_LANGUE[d.langue]} : traduction pas encore disponible`;
     if (!d.lignes.length) {
       info.textContent = d.instrumental ? 'Morceau instrumental' : 'Pas de paroles trouvées pour ce titre';
       return;
@@ -119,7 +144,7 @@ export function initParoles({ audio, etat, panneau, liste, info, boutonTrad }) {
       }
       liste.appendChild(li);
     });
-    if (traduire) ajouterTraduction();
+    if (traduire && traduisible) ajouterTraduction();
     requestAnimationFrame(() => suivre(true));
   }
 

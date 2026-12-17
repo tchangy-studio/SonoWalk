@@ -122,3 +122,5 @@
 .lecteur .paroles .paroles-lignes li.actuelle .mot.chante { opacity: 1; }
 .lecteur .paroles .paroles-lignes li.actuelle .mot.en-cours { opacity: 1; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 .lecteur .paroles .paroles-lignes li .fr { display: block; font-size: .78em; font-style: italic; opacity: .8; margin-top: 1px; }
+
+.lecteur .paroles .paroles-fr:disabled { opacity: .4; cursor: not-allowed; }
