@@ -2,7 +2,7 @@
 // 1) d'abord celles de Navidrome (getLyricsBySongId : fichier .lrc à côté du morceau, ou paroles dans les tags),
 // 2) sinon celles que le serveur SonoWalk trouve sur LRCLIB (base libre et gratuite), gardées en cache sur le serveur.
 // Synchronisées : la ligne en cours est centrée, le mot chanté s'allume ; toucher une ligne y amène la musique.
-// Mots : temps exacts si le fichier les donne (LRC « enrichi » : <mm:ss.xx>mot), sinon estimés dans la ligne.
+// Mots : allumés un par un seulement si le fichier donne leur temps exact (LRC « enrichi » : <mm:ss.xx>mot).
 // Traduction en français à la demande (bouton FR) : faite par le serveur, en local (traduction.py).
 
 const cache = new Map();          // id du titre -> { lignes: [{t, texte, mots?}], synchro, source }
@@ -40,21 +40,14 @@ export function lireLrc(texte) {
   return { lignes: lignes.filter((l) => !(synchro && l.t === null)), synchro };
 }
 
-// Mots de chaque ligne avec un temps : exacts s'ils sont connus, sinon répartis selon la longueur des mots
-// entre le début de la ligne et la suivante (en ne comptant pas les longs blancs instrumentaux).
+// Mots : seulement quand le fichier donne le temps de chaque mot (LRC enrichi). Pas d'estimation (choix de Jérémy,
+// 17/12 : « on ne fait pas d'approximation, on reste pro ») : sans temps par mot, c'est la ligne entière qui s'allume.
+// Un mot sans temps dans une ligne enrichie prend celui du mot précédent (jamais un temps inventé).
 export function tempsDesMots(lignes) {
-  lignes.forEach((l, i) => {
-    if (l.t === null) return;
-    const mots = l.mots ? l.mots.map((m) => ({ ...m })) : l.texte.split(/\s+/).filter(Boolean).map((texte) => ({ texte, t: null }));
-    const suivante = lignes.slice(i + 1).find((x) => x.t !== null)?.t ?? l.t + 4;
-    const lettres = mots.reduce((s, m) => s + m.texte.length + 1, 0) || 1;
-    const duree = Math.max(0.4, Math.min(suivante - l.t, lettres * 0.085 + 0.6));
-    let cumul = 0;
-    for (const m of mots) {
-      if (m.t === null) m.t = l.t + (cumul / lettres) * duree;
-      cumul += m.texte.length + 1;
-    }
-    l.mots = mots;
+  lignes.forEach((l) => {
+    if (l.t === null || !l.mots?.some((m) => m.exact)) { delete l.mots; return; }
+    let dernier = l.t;
+    l.mots = l.mots.map((m) => { const r = { ...m, t: m.t ?? dernier }; dernier = r.t; return r; });
   });
   return lignes;
 }
