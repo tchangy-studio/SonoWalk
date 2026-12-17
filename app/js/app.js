@@ -1530,6 +1530,8 @@ function restaurerReprise() {
 setInterval(sauverReprise, 5000);
 window.addEventListener('pagehide', sauverReprise);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') sauverReprise(); });
+// 17/12 : écran éteint ou autre appli → lecture sans Web Audio (sinon Chrome Android coupe la musique), retour au premier plan → égaliseur
+document.addEventListener('visibilitychange', () => { if (!NATIF && analyseur) audio.basculer?.(document.visibilityState === 'hidden'); });
 
 function chargerEq(r) { reglageEq = normaliser(r || REGLAGE_DEFAUT); afficherEq(); egaliseur?.appliquer(reglageEq); natif?.egaliseur(reglageEq); }
 
@@ -1912,6 +1914,13 @@ $('#volume').addEventListener('input', (e) => {
 if ('mediaSession' in navigator) {
   navigator.mediaSession.setActionHandler('nexttrack', suivant);
   navigator.mediaSession.setActionHandler('previoustrack', precedent);
+  // boutons lecture / pause de l'écran verrouillé et du casque (17/12)
+  try {
+    navigator.mediaSession.setActionHandler('play', () => { if (!etat.diffusion) audio.play().catch(() => {}); });
+    navigator.mediaSession.setActionHandler('pause', () => { if (!etat.diffusion) audio.pause(); });
+  } catch { /* navigateur sans ces actions */ }
+  audio.addEventListener('play', () => { navigator.mediaSession.playbackState = 'playing'; });
+  audio.addEventListener('pause', () => { navigator.mediaSession.playbackState = 'paused'; });
 }
 
 // ---------- Réseau / hors ligne ----------
