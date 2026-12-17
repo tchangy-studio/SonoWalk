@@ -31,6 +31,16 @@ async function ouvrirCache() {
 }
 
 class Traducteur extends BatchTranslator {
+  // navigateur / appli : worker créé depuis les fichiers lus par la page (voir preparerWorker) ; Node (tests) : tel quel
+  async loadWorker() {
+    if (typeof window === 'undefined') return super.loadWorker();
+    urlWorker = urlWorker || preparerWorker().catch((e) => { urlWorker = null; throw e; });
+    const url = await urlWorker;
+    const Vrai = globalThis.Worker;
+    globalThis.Worker = function Worker() { return new Vrai(url); };
+    try { return super.loadWorker(); } finally { globalThis.Worker = Vrai; }
+  }
+
   // la liste des modèles : du serveur, sinon la copie gardée (hors ligne)
   async loadModelRegistery() {
     const url = new URL('/api/trad/registre', BASE || location.href).href;
@@ -59,6 +69,26 @@ class Traducteur extends BatchTranslator {
     c?.put(complet, new Response(buf.slice(0))).catch(() => {});
     return buf;
   }
+}
+
+// Le moteur tourne dans un worker. Dans l'appli Android, la page est servie par l'appli elle-même et les requêtes
+// faites depuis un worker ne passent pas par elle : la page lit donc les 3 fichiers du moteur et les donne au worker
+// (adresses blob:). Même chose dans un navigateur, pour qu'il n'y ait qu'une seule façon de faire.
+let urlWorker = null;
+async function preparerWorker() {
+  const base = new URL('../vendor/bergamot/worker/', import.meta.url);
+  const lire = async (nom, comme) => {
+    const r = await fetch(new URL(nom, base));
+    if (!r.ok) throw new Error(`moteur de traduction : ${nom} (${r.status})`);
+    return r[comme]();
+  };
+  const [js, emscripten, wasm] = await Promise.all([lire('translator-worker.js', 'text'), lire('bergamot-translator-worker.js', 'text'),
+    lire('bergamot-translator-worker.wasm', 'arrayBuffer')]);
+  const blob = (contenu, type) => URL.createObjectURL(new Blob([contenu], { type }));
+  const adapte = js
+    .replace("self.fetch(new URL('./bergamot-translator-worker.wasm', self.location))", `self.fetch(${JSON.stringify(blob(wasm, 'application/wasm'))})`)
+    .replace("self.importScripts('bergamot-translator-worker.js')", `self.importScripts(${JSON.stringify(blob(emscripten, 'text/javascript'))})`);
+  return blob(adapte, 'text/javascript');
 }
 
 let moteur = null;
