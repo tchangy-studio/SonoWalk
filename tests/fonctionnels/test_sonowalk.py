@@ -266,6 +266,14 @@ def test_importer_une_playlist(enfant_nav):
     assert enfant_nav.post("/api/playlists/importer", json={}).status_code == 400
 
 
+def test_jam_familial(enfant_nav, web):
+    """Jam (18/12) : sans diffusion en cours, rien à rejoindre ; un Jam inconnu est refusé ; il faut un profil."""
+    assert enfant_nav.get("/api/jam").json() == {"jams": []}
+    r = enfant_nav.post("/api/jam/ajouter", json={"proprio": "inconnu", "titres": [ETAT["titre"]]})
+    assert r.status_code == 404
+    assert web.get("/api/jam").status_code == 401
+
+
 def test_bilan_de_l_annee(enfant_nav):
     """Bilan (18/12) : une écoute validée passe par SonoWalk (/rest/scrobble), arrive à Navidrome et compte dans le bilan."""
     vide = enfant_nav.get("/api/moi/bilan").json()

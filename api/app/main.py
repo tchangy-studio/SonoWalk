@@ -1335,6 +1335,46 @@ async def relais_scrobble(request: Request):
     return Response(content=contenu, status_code=statut, media_type=type_)
 
 
+# ---------------------------------------------------------------- Jam familial (18/12)
+# Pendant qu'un profil diffuse (Freebox Player, Chromecast…), les autres profils de la maison ajoutent leurs titres
+# à sa file depuis leur téléphone. Le son ne bouge pas ; le téléphone qui diffuse reprend la file (file_v).
+@app.get("/api/jam")
+def jam_liste(p: dict = Depends(joueur)):
+    noms = {x["id"]: x["nom"] for x in pf.liste()}
+    jams = []
+    for pid, s in list(df._sessions.items()):
+        if pid == p["id"] or not s.actif or not s.file:
+            continue
+        t = s.file[s.index] if 0 <= s.index < len(s.file) else {}
+        jams.append({"proprio": pid, "nom": noms.get(pid, ""), "cible": (s.cible or {}).get("nom") or "",
+                     "titre": t.get("title") or "", "artiste": t.get("artist") or "", "etat": s.dernier.get("etat"),
+                     "reste": max(0, len(s.file) - s.index - 1)})
+    return {"jams": jams}
+
+
+@app.post("/api/jam/ajouter")
+def jam_ajouter(corps: dict = Body(...), p: dict = Depends(joueur)):
+    """Titres de la bibliothèque seulement : chaque identifiant est revérifié dans Navidrome (aucune adresse ni radio
+    ne peut être glissée dans la file d'un autre)."""
+    s = df._sessions.get(str(corps.get("proprio") or ""))
+    if not s or not s.actif or s.profil_id == p["id"]:
+        raise HTTPException(404, "Ce Jam est terminé.")
+    ids = [str(i) for i in (corps.get("titres") or []) if isinstance(i, (str, int))][:50]
+    titres = []
+    for i in ids:
+        try:
+            x = _sub(p["id"], "getSong", id=i).get("song") or {}
+        except Exception:  # noqa: BLE001
+            continue
+        if x.get("id"):
+            titres.append({"id": x["id"], "title": x.get("title"), "artist": x.get("artist"), "album": x.get("album"),
+                           "coverArt": x.get("coverArt"), "duration": x.get("duration"), "par": p["nom"]})
+    if not titres:
+        raise HTTPException(400, "Aucun titre à ajouter.")
+    s.ajouter(titres, ensuite=bool(corps.get("ensuite")))
+    return {"ajoutes": len(titres), "total": len(s.file)}
+
+
 @app.get("/api/moi/bilan")
 def mon_bilan(annee: int | None = None, p: dict = Depends(joueur)):
     disponibles = ec.annees(p["id"])

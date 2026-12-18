@@ -570,3 +570,7 @@ body.mode-telephone #onglets [data-ecran="upgrade"], body.mode-telephone #garder
 .bilan-grille figcaption b { display: block; font-size: .85em; margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bilan-grille figcaption small { text-transform: none; letter-spacing: 0; }
 .bilan-faits { margin: .6em 0 0; padding-left: 1.1em; display: flex; flex-direction: column; gap: 6px; }
+
+/* Jam familial (18/12) : même bandeau que la reprise, un peu plus haut pour ne pas le recouvrir */
+.bandeau-jam { bottom: calc(140px + env(safe-area-inset-bottom)); background: linear-gradient(135deg, #8e2de2, #d76d77); color: #fff; }
+.bandeau-jam button[data-action="jam-non"] { background: transparent; color: inherit; padding: 7px 8px; opacity: .8; }

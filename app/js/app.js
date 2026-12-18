@@ -529,6 +529,7 @@ async function ouvrirProfil({ profil: p, subsonic }) {
   chargerAlbums();
   preparerMixes();
   repriseAuDemarrage();
+  chercherJams();
   if (subsonic && !etat.horsLigne && !diffusion) diffusion = initDiffusion({ etat, audio, toast, apresChangement: majDiffusion });
   $('#mini-lecteur').hidden = etat.index < 0;
 }
@@ -1497,6 +1498,7 @@ function menuTitre(t, liste = null, rang = 0) {
   const boutons = [['Lire maintenant', 'bouton', () => (liste ? lireFile(liste, rang) : lireFile([t], 0))],
     ['Lire ensuite', 'bouton secondaire', () => lireEnsuite(t)],
     ['Ajouter à la fin de la file', 'bouton secondaire', () => ajouterFile(t)],
+    ...(!etat.diffusion && t.id && !t.radio ? jams.map((j) => [`🎉 Ajouter au Jam de ${j.nom} (${j.cible})`, 'bouton secondaire', () => ajouterAuJam(j, [t])]) : []),
     ['Annuler', 'bouton secondaire', null]];
   const zone = document.createElement('div');
   zone.className = 'menu-titre';
@@ -1508,6 +1510,27 @@ function menuTitre(t, liste = null, rang = 0) {
     b.onclick = () => { d.close(); action?.(); };
     zone.append(b);
   }
+}
+// ---------- Jam familial (18/12) : ajouter ses titres à la diffusion d'un autre profil ----------
+let jams = [];
+async function chercherJams() {
+  if (!etat.profil || etat.profil.local || etat.horsLigne || document.hidden) return;
+  const r = await api('/api/jam').catch(() => null);
+  jams = r?.ok ? r.data.jams : [];
+  const b = $('#bandeau-jam');
+  if (!b) return;
+  const j = !etat.diffusion && jams[0];
+  if (j && b.dataset.vu !== j.proprio) {
+    b.querySelector('span').textContent = `🎉 Jam de ${j.nom} sur ${j.cible}${j.titre ? ` : ${j.titre}` : ''} — touche un titre pour l’ajouter`;
+    b.hidden = false;
+  } else if (!j) b.hidden = true;
+}
+setInterval(chercherJams, 30000);
+document.addEventListener('visibilitychange', chercherJams);
+async function ajouterAuJam(j, titres) {
+  const r = await api('/api/jam/ajouter', { methode: 'POST', json: { proprio: j.proprio, titres: titres.map((t) => t.id) } });
+  if (!r.ok) { toast(r.data.detail || 'Ajout impossible.'); chercherJams(); return; }
+  toast(titres.length > 1 ? `${titres.length} titres ajoutés au Jam de ${j.nom}` : `« ${titres[0].title} » ajouté au Jam de ${j.nom}`);
 }
 function lireEnsuite(t) {
   if (!etat.file.length || etat.index < 0) { ajouterFile(t); return; }
@@ -1532,7 +1555,7 @@ function afficherFile() {
       + '</button>';
     poserPochette(li.querySelector('img'), t.coverArt, 80, t.album || t.title, t.artist, { titre: t.title, image: t.image });
     const a = li.querySelector('.file-titre'), b = li.querySelector('button > span:last-of-type');
-    a.firstElementChild.textContent = `${i + 1}. ${t.artist} – ${t.title}`;
+    a.firstElementChild.textContent = `${i + 1}. ${t.artist} – ${t.title}${t.par ? ` (de ${t.par})` : ''}`;
     surveillerDefile.observe(a);          // titre trop long : il défile (07/12)
     b.textContent = duree(t.duration);
     glisserPourRetirer(li, () => retirerDeLaFile(i));      // glisser le titre vers la gauche le retire (07/12)
@@ -2193,6 +2216,7 @@ document.addEventListener('click', (ev) => {
     revenir: () => diffusion?.revenir(),
     'reprendre-ici': reprendreIci,
     'reprise-non': () => { $('#bandeau-reprise').hidden = true; repriseProposee = null; },
+    'jam-non': () => { const b = $('#bandeau-jam'); b.hidden = true; b.dataset.vu = jams[0]?.proprio || ''; },
     plus: () => {
       const d = document.createElement('dialog'); d.className = 'fenetre';
       d.innerHTML = '<div class="fenetre-corps"><h2>File d’attente</h2><div class="rangee" style="justify-content:flex-start">'
