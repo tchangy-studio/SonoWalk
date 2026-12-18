@@ -64,6 +64,8 @@ def initialiser() -> None:
         CREATE TABLE IF NOT EXISTS sessions (jeton TEXT PRIMARY KEY, profil_id TEXT NOT NULL, gerer INTEGER NOT NULL DEFAULT 0, expire INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS echecs (cle TEXT PRIMARY KEY, nombre INTEGER NOT NULL, bloque_jusqua INTEGER NOT NULL DEFAULT 0);
         CREATE TABLE IF NOT EXISTS reglages (cle TEXT PRIMARY KEY, valeur TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS reprises (profil_id TEXT PRIMARY KEY, appareil TEXT NOT NULL, nom TEXT NOT NULL,
+            etat TEXT NOT NULL, file TEXT NOT NULL, le REAL NOT NULL);
         """)
         colonnes = {r["name"] for r in c.execute("PRAGMA table_info(profils)").fetchall()}
         if "egaliseur" not in colonnes:   # ajouté le 24/11 : réglage de l'égaliseur par profil
@@ -439,3 +441,54 @@ def preferences(pid: str, theme: str | None = None, skin: str | None = None, ega
         if skin and len(skin) <= 60 and all(ch.isalnum() or ch in "-_" for ch in skin):
             c.execute("UPDATE profils SET skin=? WHERE id=?", (skin, pid))
         return _publique(_profil(c, pid))
+
+
+# ---------------------------------------------------------------- reprendre sur un autre appareil (18/12)
+# Chaque appareil envoie où il en est (file, titre, position) ; un autre appareil du même profil peut reprendre là.
+# La file n'est renvoyée que si elle a changé (clé) ; un appareil qui joue encore alors qu'un autre a repris depuis
+# reçoit « repris ailleurs » et se met en pause.
+_REPETITIONS = {"non", "tout", "un"}
+
+
+def reprise(pid: str) -> dict:
+    with _cx() as c:
+        r = c.execute("SELECT * FROM reprises WHERE profil_id=?", (pid,)).fetchone()
+    if not r:
+        return {}
+    return {"appareil": r["appareil"], "nom": r["nom"], "le": r["le"], **json.loads(r["etat"]), "file": json.loads(r["file"])}
+
+
+def garder_reprise(pid: str, d: dict) -> dict:
+    appareil, nom = str(d.get("appareil") or "")[:64], str(d.get("nom") or "un appareil")[:60]
+    if not appareil:
+        raise ValueError("Appareil inconnu.")
+    try:
+        index, position, depuis = int(d.get("index", 0)), float(d.get("position", 0)), float(d.get("depuis") or 0)
+    except (TypeError, ValueError):
+        raise ValueError("Position invalide.")
+    etat = {"index": max(0, index), "position": max(0.0, position), "enLecture": bool(d.get("enLecture")),
+            "repetition": d.get("repetition") if d.get("repetition") in _REPETITIONS else "non",
+            "aleatoire": bool(d.get("aleatoire")), "cle": str(d.get("cle") or "")[:64]}
+    file = d.get("file")
+    if file is not None:
+        if not isinstance(file, list) or not file:
+            raise ValueError("File invalide.")
+        file_json = json.dumps(file[:300], ensure_ascii=False)
+        if len(file_json) > 800_000:
+            raise ValueError("File trop grande.")
+    maintenant = time.time()
+    with _verrou, _cx() as c:
+        avant = c.execute("SELECT appareil, nom, etat, le FROM reprises WHERE profil_id=?", (pid,)).fetchone()
+        if avant and avant["appareil"] != appareil:
+            a = json.loads(avant["etat"])
+            if depuis and avant["le"] > depuis and a.get("enLecture"):    # un autre appareil a repris depuis notre dernier envoi
+                return {"reprisAilleurs": avant["nom"]}
+        if file is None:
+            if not avant or avant["appareil"] != appareil or json.loads(avant["etat"]).get("cle") != etat["cle"]:
+                return {"besoinFile": True}
+            c.execute("UPDATE reprises SET nom=?, etat=?, le=? WHERE profil_id=?", (nom, json.dumps(etat), maintenant, pid))
+        else:
+            c.execute("INSERT INTO reprises (profil_id, appareil, nom, etat, file, le) VALUES (?,?,?,?,?,?) "
+                      "ON CONFLICT(profil_id) DO UPDATE SET appareil=excluded.appareil, nom=excluded.nom, etat=excluded.etat, "
+                      "file=excluded.file, le=excluded.le", (pid, appareil, nom, json.dumps(etat), file_json, maintenant))
+    return {"ok": True, "le": maintenant}

@@ -522,7 +522,7 @@ async function ouvrirProfil({ profil: p, subsonic }) {
   afficher('biblio', { pousser: false });      // l'écran des profils n'est pas un « retour » possible
   chargerAlbums();
   preparerMixes();
-  restaurerReprise();
+  repriseAuDemarrage();
   if (subsonic && !etat.horsLigne && !diffusion) diffusion = initDiffusion({ etat, audio, toast, apresChangement: majDiffusion });
   $('#mini-lecteur').hidden = etat.index < 0;
 }
@@ -1517,12 +1517,13 @@ function majEq() {
 const cleReprise = () => etat.profil && `sonowalk.reprise.${etat.profil.id}`;
 function sauverReprise() {
   if (!cleReprise() || etat.index < 0 || !etat.file.length) return;
+  partagerReprise(document.visibilityState === 'hidden');
   try {
     localStorage.setItem(cleReprise(), JSON.stringify({ file: etat.file, index: etat.index, position: audio.currentTime || 0,
       enLecture: !audio.paused, repetition: etat.repetition || 'non', aleatoire: !!etat.aleatoire, le: Date.now() }));
   } catch { /* stockage plein ou navigation privée */ }
 }
-function restaurerReprise() {
+function restaurerReprise({ lecture = true } = {}) {
   let r = null;
   try { r = JSON.parse(localStorage.getItem(cleReprise()) || 'null'); } catch { /* rien */ }
   if (NATIF && reprendreFileNative()) return;      // l'appli joue déjà : on la suit au lieu de relancer
@@ -1534,8 +1535,97 @@ function restaurerReprise() {
   const rep = $('#bouton-repet');
   if (rep) { rep.dataset.mode = etat.repetition; rep.setAttribute('aria-pressed', String(etat.repetition !== 'non')); }
   audio.modes?.(etat.aleatoire, etat.repetition);
-  lireIndex(Math.min(r.index, r.file.length - 1), { lecture: !!r.enLecture, position: r.position || 0 });
+  lireIndex(Math.min(r.index, r.file.length - 1), { lecture: lecture && !!r.enLecture, position: r.position || 0 });
 }
+// ---------- Reprendre sur cet appareil (18/12) ----------
+// Chaque appareil dit au serveur où il en est (titre, position, file). En ouvrant SonoWalk ailleurs avec le même profil,
+// un bandeau propose « Reprendre ici » ; l'appareil d'avant, s'il jouait encore, se met en pause tout seul.
+const APPAREIL = (() => {
+  try {
+    let a = localStorage.getItem('sonowalk.appareil');
+    if (!a) { a = crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`; localStorage.setItem('sonowalk.appareil', a); }
+    return a;
+  } catch { return `sans-stockage-${Math.random().toString(36).slice(2)}`; }
+})();
+function nomAppareil() {
+  if (NATIF) return "l'appli Android";
+  const ua = navigator.userAgent;
+  const os = /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iPhone' : /CrOS/.test(ua) ? 'Chromebook' : /Windows/.test(ua) ? 'Windows'
+    : /Mac OS X/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : 'un autre appareil';
+  const nav = /Edg\//.test(ua) ? 'Edge' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : '';
+  return nav ? `${nav} sur ${os}` : os;
+}
+function cleFile(file) {
+  let h = 5381;
+  for (const c of file.map((t) => t.id).join('|')) h = ((h << 5) + h + c.charCodeAt(0)) | 0;
+  return `${file.length}-${(h >>> 0).toString(36)}`;
+}
+const partage = { cle: '', envoye: 0, index: -1, enLecture: null, le: 0, enCours: false };
+async function partagerReprise(force = false) {
+  if (!etat.profil || etat.profil.local || etat.horsLigne || etat.diffusion || etat.index < 0 || !etat.file.length || partage.enCours) return;
+  const enLecture = !audio.paused;
+  if (!force && partage.index === etat.index && partage.enLecture === enLecture && (!enLecture || Date.now() - partage.envoye < 15000)) return;
+  const debut = Math.max(0, etat.index - 50), file = etat.file.slice(debut, debut + 300), cle = cleFile(file);
+  const corps = { appareil: APPAREIL, nom: nomAppareil(), index: etat.index - debut, position: audio.currentTime || 0, enLecture,
+    repetition: etat.repetition || 'non', aleatoire: !!etat.aleatoire, cle, depuis: partage.le };
+  partage.envoye = Date.now(); partage.index = etat.index; partage.enLecture = enLecture;
+  partage.enCours = true;
+  try {
+    if (cle !== partage.cle) corps.file = file;
+    let r = await api('/api/moi/reprise', { methode: 'PUT', json: corps });
+    if (r.ok && r.data.besoinFile) { corps.file = file; r = await api('/api/moi/reprise', { methode: 'PUT', json: corps }); }
+    if (!r.ok) return;
+    if (r.data.reprisAilleurs) {                     // un autre appareil a repris la lecture : on lui laisse la place
+      partage.le = 0; partage.cle = '';
+      if (!audio.paused) { pauseVoulue(); audio.pause(); toast(`La musique continue sur ${r.data.reprisAilleurs}`); }
+      return;
+    }
+    if (r.data.le) { partage.le = r.data.le; partage.cle = cle; }
+  } finally { partage.enCours = false; }
+}
+let repriseProposee = null;
+async function lectureAilleurs() {
+  if (!etat.profil || etat.profil.local || etat.horsLigne) return null;
+  const r = await api('/api/moi/reprise');
+  const d = r.ok ? r.data : null;
+  if (!d?.file?.length || d.appareil === APPAREIL || Date.now() / 1000 - d.le > 12 * 3600) return null;
+  return d.file[d.index] ? d : null;
+}
+function proposerReprise(d) {
+  const t = d.file[d.index];
+  repriseProposee = d;
+  const b = $('#bandeau-reprise');
+  b.querySelector('span').textContent = `${d.enLecture ? 'En cours' : 'En pause'} sur ${d.nom} : ${t.title || ''}${t.artist ? ` — ${t.artist}` : ''}`;
+  b.hidden = false;
+}
+async function repriseAuDemarrage() {
+  let local = null;
+  try { local = JSON.parse(localStorage.getItem(cleReprise()) || 'null'); } catch { /* rien */ }
+  const d = await lectureAilleurs().catch(() => null);
+  const plusRecent = d && (!local?.le || d.le * 1000 > local.le);
+  restaurerReprise({ lecture: !plusRecent });        // ce qu'on écoutait ici, sans relancer le son si c'est ailleurs que ça joue
+  if (plusRecent) proposerReprise(d);
+}
+function reprendreIci() {
+  const d = repriseProposee;
+  $('#bandeau-reprise').hidden = true;
+  repriseProposee = null;
+  if (!d) return;
+  etat.file = d.file;
+  etat.aleatoire = !!d.aleatoire; etat.repetition = d.repetition || 'non';
+  $('[data-action=aleatoire]')?.setAttribute('aria-pressed', String(etat.aleatoire));
+  const rep = $('#bouton-repet');
+  if (rep) { rep.dataset.mode = etat.repetition; rep.setAttribute('aria-pressed', String(etat.repetition !== 'non')); }
+  audio.modes?.(etat.aleatoire, etat.repetition);
+  partage.cle = ''; partage.le = 0;
+  lireIndex(d.index, { lecture: true, position: d.position || 0 }).then(() => partagerReprise(true));
+  afficher('lecteur');
+}
+document.addEventListener('visibilitychange', async () => {      // retour sur l'appli : la musique a peut-être continué ailleurs
+  if (document.visibilityState !== 'visible' || !audio.paused) return;
+  const d = await lectureAilleurs().catch(() => null);
+  if (d && d.le > partage.le) proposerReprise(d);
+});
 setInterval(sauverReprise, 5000);
 window.addEventListener('pagehide', sauverReprise);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') sauverReprise(); });
@@ -1922,6 +2012,8 @@ document.addEventListener('click', (ev) => {
       catch (err) { toast(err.message); }
     },
     revenir: () => diffusion?.revenir(),
+    'reprendre-ici': reprendreIci,
+    'reprise-non': () => { $('#bandeau-reprise').hidden = true; repriseProposee = null; },
     plus: () => {
       const d = document.createElement('dialog'); d.className = 'fenetre';
       d.innerHTML = '<div class="fenetre-corps"><h2>File d’attente</h2><div class="rangee" style="justify-content:flex-start">'

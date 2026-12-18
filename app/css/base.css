@@ -517,3 +517,12 @@ body.mode-telephone #onglets [data-ecran="upgrade"], body.mode-telephone #garder
 
 /* 13/12 : la barre d onglets et le mini-lecteur restent au-dessus du contenu (la file d attente du lecteur passait par-dessus les onglets) */
 .onglets, .mini-lecteur { z-index: 7; }
+
+/* Reprendre sur cet appareil (18/12) : bandeau en bas, au-dessus de la barre de navigation */
+.bandeau-reprise { position: fixed; left: 50%; bottom: calc(84px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 9;
+  display: flex; align-items: center; gap: 10px; width: min(560px, calc(100% - 24px)); padding: 10px 12px; border-radius: 14px;
+  background: var(--texte); color: var(--fond); box-shadow: 0 6px 24px #0006; font-size: 13px; }
+.bandeau-reprise[hidden] { display: none; }
+.bandeau-reprise span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bandeau-reprise button { flex: none; border: 0; border-radius: 10px; padding: 7px 12px; background: var(--accent, #3c8); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+.bandeau-reprise button[data-action="reprise-non"] { background: transparent; color: inherit; padding: 7px 8px; opacity: .7; }

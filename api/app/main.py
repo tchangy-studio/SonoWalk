@@ -205,6 +205,20 @@ def deconnexion(request: Request, response: Response):
     return {"ok": True}
 
 
+@app.get("/api/moi/reprise")
+def reprise_lire(p: dict = Depends(joueur)):
+    """Où en est la lecture de ce profil, sur son dernier appareil (pour « reprendre ici »)."""
+    return JSONResponse(pf.reprise(p["id"]), headers={"Cache-Control": "no-store"})
+
+
+@app.put("/api/moi/reprise")
+def reprise_garder(corps: dict = Body(...), p: dict = Depends(joueur)):
+    try:
+        return pf.garder_reprise(p["id"], corps)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
 @app.put("/api/moi/preferences")
 def preferences(corps: dict = Body(...), p: dict = Depends(joueur)):
     profil = pf.preferences(p["id"], corps.get("theme"), corps.get("skin"), corps.get("egaliseur"))

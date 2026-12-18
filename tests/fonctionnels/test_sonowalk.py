@@ -184,6 +184,29 @@ def test_recepteur_refuse_hors_maison(web):
 
 
 # ---------- fin ----------
+def test_reprendre_sur_un_autre_appareil(enfant_nav, web):
+    """Un appareil dit où il en est ; un autre le voit et reprend ; le premier apprend qu'on a repris ailleurs."""
+    assert web.get("/api/moi/reprise").status_code == 401
+    file = [{"id": "a1", "title": "Premier"}, {"id": "a2", "title": "Deuxième"}]
+    a = {"appareil": "telephone", "nom": "Chrome sur Android", "index": 1, "position": 42.5, "enLecture": True, "cle": "k1"}
+    # sans la file, le serveur la redemande ; avec, c'est gardé
+    assert enfant_nav.put("/api/moi/reprise", json=a).json() == {"besoinFile": True}
+    r = enfant_nav.put("/api/moi/reprise", json={**a, "file": file}).json()
+    assert r["ok"] and r["le"] > 0
+    le_a = r["le"]
+    assert enfant_nav.put("/api/moi/reprise", json={**a, "position": 60, "depuis": le_a}).json()["ok"]   # même file : position seule
+    d = enfant_nav.get("/api/moi/reprise").json()
+    assert d["appareil"] == "telephone" and d["nom"] == "Chrome sur Android" and d["index"] == 1 and d["position"] == 60
+    assert [x["id"] for x in d["file"]] == ["a1", "a2"]
+    # l'ordinateur reprend ; le téléphone, qui jouait encore, l'apprend à son envoi suivant
+    b = {"appareil": "ordinateur", "nom": "Firefox sur Windows", "index": 1, "position": 61, "enLecture": True, "cle": "k1", "file": file}
+    assert enfant_nav.put("/api/moi/reprise", json=b).json()["ok"]
+    assert enfant_nav.put("/api/moi/reprise", json={**a, "depuis": le_a}).json() == {"reprisAilleurs": "Firefox sur Windows"}
+    assert enfant_nav.get("/api/moi/reprise").json()["appareil"] == "ordinateur"
+    assert enfant_nav.put("/api/moi/reprise", json={**a, "index": "x", "file": file}).status_code == 400
+
+
 def test_deconnexion(enfant_nav):
     assert enfant_nav.post("/api/deconnexion").status_code == 200
     assert enfant_nav.get("/api/moi").status_code == 401
+
