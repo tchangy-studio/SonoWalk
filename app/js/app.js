@@ -856,7 +856,7 @@ async function chargerPlaylists() {
   liste.sort((x, y) => String(y.changed || y.created || '').localeCompare(String(x.changed || x.created || '')));
   const importer = document.createElement('button');
   importer.className = 'album importer-playlist';
-  importer.innerHTML = '<span class="plus-import" aria-hidden="true">＋</span><b>Importer une playlist</b><small>Fichier, Deezer, Spotify…</small>';
+  importer.innerHTML = '<span class="plus-import" aria-hidden="true">＋</span><b>Importer une playlist</b><small>Fichier, Deezer, YouTube…</small>';
   importer.onclick = () => importerPlaylist();
   grille.replaceChildren(...(etat.horsLigne ? [] : [importer]), ...liste.map((p) => {
     const b = document.createElement('button');
@@ -877,8 +877,8 @@ async function importerPlaylist() {
   const zone = document.createElement('div');
   zone.className = 'import-playlist';
   zone.innerHTML = `
-    <p class="discret">Exporte ta playlist en fichier (Exportify pour Spotify, TuneMyMusic pour YouTube Music ou Apple Music…)
-      ou colle le lien d'une playlist publique Deezer<span class="si-spotify" hidden> ou Spotify</span>.</p>
+    <p class="discret">Exporte ta playlist en fichier (Exportify pour Spotify, TuneMyMusic pour Apple Music…)
+      ou colle le lien d'une playlist publique Deezer, YouTube Music<span class="si-spotify" hidden> ou Spotify</span>.</p>
     <label class="bouton secondaire choisir-fichier">Choisir un fichier
       <input type="file" accept=".m3u,.m3u8,.xspf,.csv,.tsv,.txt,audio/x-mpegurl,text/csv,text/plain" hidden></label>
     <span class="nom-fichier discret"></span>

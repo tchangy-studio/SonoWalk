@@ -65,7 +65,13 @@ verifie(ip.trouver(t("Daft Punk", "One More Time", 120), chercher) is None, "dur
 verifie((ip.trouver(t("stromae", "alors on dance"), chercher) or {}).get("id") == "e", "petite faute de frappe acceptée")
 
 # --- liens
-for lien, attendu in (("https://www.youtube.com/playlist?list=x", "YouTube"), ("https://music.apple.com/fr/playlist/x", "Apple"),
+verifie(ip._propre_yt("QueenVEVO", "Queen - Don't Stop Me Now (Official Video)") == ("Queen", "Don't Stop Me Now"), "vidéo YouTube")
+verifie(ip._propre_yt("Piccologollum", "pink floyd - another brick in the wall", video=True) == ("pink floyd", "another brick in the wall"), "vidéo d'une autre chaîne")
+verifie(ip._propre_yt("Queen", "Don't Stop Me Now - Remastered 2011", video=True) == ("Queen", "Don't Stop Me Now - Remastered 2011"), "remaster pas pris pour un artiste")
+verifie(ip._propre_yt("Stromae - Topic", "Alors on danse") == ("Stromae", "Alors on danse"), "chaîne Topic")
+verifie(ip._propre_yt("Ma chaîne", "Hey Jude (Live) [Clip officiel]") == ("Ma chaîne", "Hey Jude (Live)"), "live gardé, clip retiré")
+for lien, attendu in (("https://music.youtube.com/playlist?list=LM", "privés"), ("https://www.youtube.com/watch?v=abc", "non reconnu"),
+                      ("https://music.apple.com/fr/playlist/x", "Apple"),
                       ("https://exemple.fr", "non reconnu")):
     try:
         ip.lire_lien(lien)

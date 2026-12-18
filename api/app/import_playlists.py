@@ -3,6 +3,8 @@
 Sources :
 - fichiers : M3U / M3U8, XSPF, CSV (Exportify, TuneMyMusic, Soundiiz…), TXT « Artiste - Titre » ;
 - lien Deezer d'une playlist publique (API publique, sans clé) ;
+- lien YouTube Music / YouTube d'une playlist publique (ytmusicapi, MIT : lit seulement titres et artistes, sans clé ;
+  ce n'est pas une API officielle, elle peut casser un jour) ;
 - lien Spotify, seulement si une clé développeur est fournie (SONOWALK_SPOTIFY_ID / SONOWALK_SPOTIFY_SECRET).
 
 Chaque titre est cherché dans la bibliothèque du profil (search3) ; il n'est retenu que si le titre ET l'artiste
@@ -276,6 +278,52 @@ def spotify(lien: str) -> tuple[str, list[dict]]:
     return d.get("name") or "Playlist Spotify", titres
 
 
+_BRUIT_YT = re.compile(r"[\(\[][^\)\]]*\b(official|officiel|officielle|video|vid[eé]o|clip|lyrics?|paroles|audio|visuali[sz]er|hd|hq|4k|"
+                       r"mv|m/v)\b[^\)\]]*[\)\]]", re.I)
+
+
+def _propre_yt(artiste: str, titre: str, video: bool = False) -> tuple[str, str]:
+    """Titre d'une vidéo YouTube : « Artiste - Titre (Official Video) », chaîne « Artiste - Topic » ou « ArtisteVEVO ».
+    video : simple vidéo (pas un titre du catalogue) ; « X - Y » y veut presque toujours dire « artiste - titre »,
+    même quand la chaîne est celle de quelqu'un d'autre."""
+    artiste = re.sub(r"\s*-\s*topic$", "", artiste or "", flags=re.I)
+    artiste = re.sub(r"\s*vevo$", "", artiste, flags=re.I).strip()
+    titre = " ".join(_BRUIT_YT.sub(" ", titre or "").split())
+    a, t = _artiste_titre(titre)
+    if a and t and (not artiste or (video and not _PARASITES.search(t)) or normaliser(a) == normaliser(artiste)
+                    or normaliser(artiste) in normaliser(a)
+                    or normaliser(a).replace(" ", "") == normaliser(artiste).replace(" ", "")):
+        artiste, titre = a, t
+    return artiste, titre
+
+
+def youtube(lien: str) -> tuple[str, list[dict]]:
+    m = re.search(r"[?&]list=([A-Za-z0-9_-]+)", lien) or re.search(r"/browse/VL([A-Za-z0-9_-]+)", lien)
+    if not m:
+        raise ErreurImport("Lien YouTube non reconnu : il faut le lien d'une playlist (… ?list=…).")
+    pid = m.group(1)
+    if pid in ("LM", "LL", "WL"):
+        raise ErreurImport("Tes titres aimés et « À regarder plus tard » sont privés : crée une playlist publique "
+                           "(ou non répertoriée) avec ces titres, puis colle son lien.")
+    try:
+        from ytmusicapi import YTMusic
+    except ImportError:
+        raise ErreurImport("La lecture des liens YouTube n'est pas installée sur ce serveur : exporte la playlist en fichier.")
+    try:
+        p = YTMusic(language="fr", location="FR").get_playlist(pid, limit=MAX_TITRES)
+    except Exception:
+        raise ErreurImport("YouTube ne donne pas cette playlist : est-elle publique ou non répertoriée ? "
+                           "Sinon, exporte-la en fichier (TuneMyMusic).")
+    titres = []
+    for t in p.get("tracks") or []:
+        artiste, titre = _propre_yt(((t.get("artists") or [{}])[0] or {}).get("name") or "", t.get("title") or "",
+                                    video=not t.get("album"))
+        x = _ligne(artiste, titre, (t.get("album") or {}).get("name") if t.get("album") else "", t.get("duration_seconds"))
+        if x:
+            titres.append(x)
+    return p.get("title") or "Playlist YouTube", titres
+
+
 def lire_lien(lien: str) -> tuple[str, list[dict]]:
     lien = lien.strip()
     if "deezer" in lien or "dzr.page.link" in lien:
@@ -283,10 +331,10 @@ def lire_lien(lien: str) -> tuple[str, list[dict]]:
     if "spotify" in lien:
         return spotify(lien)
     if "youtube" in lien or "youtu.be" in lien:
-        raise ErreurImport("YouTube Music ne se lit pas directement : exporte la playlist en fichier (TuneMyMusic → Fichier) et importe-le.")
+        return youtube(lien)
     if "music.apple.com" in lien:
         raise ErreurImport("Apple Music ne se lit pas directement : exporte la playlist en fichier (TuneMyMusic → Fichier) et importe-le.")
-    raise ErreurImport("Lien non reconnu : Deezer ou Spotify, ou bien importe un fichier.")
+    raise ErreurImport("Lien non reconnu : Deezer, YouTube Music ou Spotify, ou bien importe un fichier.")
 
 
 # ------------------------------------------------------------------ rapprochement avec la bibliothèque

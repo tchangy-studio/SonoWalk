@@ -1287,7 +1287,7 @@ def tele_recherche(s: str, q: str):
 # ---------------------------------------------------------------- import de playlists (18/12)
 @app.get("/api/playlists/import/sources")
 def import_sources(p: dict = Depends(joueur)):
-    return {"fichiers": ["m3u", "m3u8", "xspf", "csv", "txt"], "deezer": True, "spotify": ip.spotify_configure()}
+    return {"fichiers": ["m3u", "m3u8", "xspf", "csv", "txt"], "deezer": True, "youtube": True, "spotify": ip.spotify_configure()}
 
 
 @app.post("/api/playlists/importer")

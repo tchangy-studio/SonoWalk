@@ -1,7 +1,7 @@
 FROM python:3.12-slim
 # ffmpeg : égaliseur appliqué par le serveur pendant la diffusion (app/egalise.py)
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*
-RUN pip install --no-cache-dir fastapi==0.168.1 uvicorn==0.57.0 argon2-cffi==23.1.0 pychromecast==14.1.1 "numpy>=2,<3" mutagen==1.47.0 cryptography==51.0.1 pyopenssl==26.5.1 webauthn==2.5.2
+RUN pip install --no-cache-dir fastapi==0.168.1 uvicorn==0.57.0 argon2-cffi==23.1.0 pychromecast==14.1.1 "numpy>=2,<3" mutagen==1.47.0 cryptography==51.0.1 pyopenssl==26.5.1 webauthn==2.5.2 ytmusicapi==1.12.4
 # traduction des paroles : faite sur le téléphone (app/js/traduction.js) ; le serveur fournit les modèles,
 # ceux de Firefox Translations (Mozilla, MPL-2.0), embarqués ici avec leurs empreintes vérifiées (~26 Mo par langue)
 COPY app/modeles_trad.json /srv/modeles_trad.json
