@@ -65,6 +65,7 @@ android {
     namespace = "studio.tchangy.sonowalk"
     compileSdk = 36
     defaultConfig {
+        manifestPlaceholders["nomAppli"] = "SonoWalk"
         applicationId = "studio.tchangy.sonowalk"
         minSdk = 26
         targetSdk = 36
@@ -86,6 +87,14 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "regles.pro")
             if (cle.exists()) signingConfig = signingConfigs.getByName("maison")
+        }
+        // version d'essai (18/12) : s'installe à côté de celle du Play Store, pour tester avant d'envoyer
+        create("essai") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".essai"
+            versionNameSuffix = "-essai"
+            manifestPlaceholders["nomAppli"] = "SonoWalk essai"
+            matchingFallbacks += listOf("release")
         }
     }
     sourceSets["main"].assets.srcDir(pageWeb)

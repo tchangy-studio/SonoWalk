@@ -58,7 +58,7 @@ class FournisseurPochettes : ContentProvider() {
     override fun update(uri: Uri, v: ContentValues?, s: String?, a: Array<out String>?): Int = 0
 
     companion object {
-        const val AUTORITE = "studio.tchangy.sonowalk.pochettes"
+        const val AUTORITE = BuildConfig.APPLICATION_ID + ".pochettes"   // la version d'essai a la sienne
         private val ID_SUR = Regex("[A-Za-z0-9_.-]{1,80}")
 
         fun uri(id: String): Uri? =
