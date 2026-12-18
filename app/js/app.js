@@ -8,7 +8,7 @@ import { peindreAvatar } from './avatar.js';
 import { regrouper, premierArtiste, cleArtiste, estGenerique, plat } from './regroupe.js';
 import { HorsLigne, QUALITES, garderSession, sessionsGardees, profilsGardes, profilsEnCache } from './hors-ligne.js';
 import { Egaliseur, BANDES, NOMS_BANDES, PREREGLAGES, REGLAGE_DEFAUT, normaliser } from './egaliseur.js';
-import { AudioWeb, doitFondre } from './audio-web.js';
+import { AudioWeb, doitFondre, appliquerVitesse } from './audio-web.js';
 import { Karaoke } from './karaoke.js';
 import { initParoles } from './paroles.js';
 import { NATIF, natif, AudioNatif, ApiTelephone, profilTelephone, garderProfilTelephone, demanderServeur, afficherBienvenue,
@@ -1889,6 +1889,25 @@ function basculerKaraoke(v) {
   if (etat.diffusion) diffusion?.karaoke?.(karaokeVoulu);
   toast(karaokeVoulu ? 'Karaoké : voix retirée — à toi de chanter 🎤' : 'Karaoké terminé : la voix revient');
 }
+// ---------- Slowed / Nightcore (18/12, « ça rajoute du gadget ») ----------
+// Vitesse et hauteur changent ensemble. Pas enregistré : on revient en normal au prochain lancement.
+const EFFETS_VITESSE = { normal: 1, slowed: 0.85, nightcore: 1.25 };
+let effetVitesse = 'normal';
+function choisirVitesse(nom) {
+  if (!(nom in EFFETS_VITESSE)) nom = 'normal';
+  if (etat.diffusion && nom !== 'normal') { toast('Slowed / Nightcore : pas pendant une diffusion (pour l’instant)'); nom = 'normal'; }
+  effetVitesse = nom;
+  const r = EFFETS_VITESSE[nom];
+  if (NATIF) natif.vitesse(r);
+  else if ('vitesse' in Object.getPrototypeOf(audio)) audio.vitesse = r;
+  else appliquerVitesse([audio.element || audio], r);
+  document.querySelectorAll('[data-vitesse]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.vitesse === nom)));
+}
+document.querySelectorAll('[data-vitesse]').forEach((b) => b.addEventListener('click', () => {
+  const nom = b.dataset.vitesse === effetVitesse ? 'normal' : b.dataset.vitesse;
+  choisirVitesse(nom);
+  toast({ normal: 'Vitesse normale', slowed: 'Slowed : plus lent, plus grave 🐌', nightcore: 'Nightcore : plus vite, plus aigu ⚡' }[nom]);
+}));
 // ---------- Fondu enchaîné (18/12) : réglage par profil, 0 = sans ----------
 const cleFondu = () => `sonowalk.fondu.${etat.profil?.id ?? ''}`;
 function reglageFondu() { try { return Math.max(0, Math.min(12, Number(localStorage.getItem(cleFondu())) || 0)); } catch { return 0; } }

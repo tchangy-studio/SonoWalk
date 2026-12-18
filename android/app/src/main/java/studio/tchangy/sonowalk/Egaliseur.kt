@@ -27,6 +27,8 @@ class Egaliseur : BaseAudioProcessor() {
         @Volatile var spectre: String = ""
         /** Karaoké (18/12) : voix retirée (différence gauche − droite au-dessus de 120 Hz, centre gardé dans les basses). */
         @Volatile var karaoke = false
+        /** Slowed / Nightcore (18/12) : vitesse et hauteur ensemble, appliquées par ServiceLecture aux deux lecteurs. */
+        @Volatile var vitesse = 1f
 
         fun regler(actif: Boolean, preampli: Float, gains: FloatArray) {
             val borne = { v: Float -> v.coerceIn(-12f, 12f) }

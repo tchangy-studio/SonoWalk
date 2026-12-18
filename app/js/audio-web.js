@@ -17,6 +17,15 @@ export function doitFondre(actuel, suivant, { aleatoire = false } = {}) {
   if (!aleatoire && memeAlbum && Number(suivant.track) === Number(actuel.track) + 1) return false;
   return true;
 }
+export function appliquerVitesse(elements, r) {
+  const v = Number(r) > 0 ? Number(r) : 1;
+  for (const el of elements) {
+    if (!el) continue;
+    el.preservesPitch = false; el.mozPreservesPitch = false; el.webkitPreservesPitch = false;
+    el.defaultPlaybackRate = v;
+    el.playbackRate = v;
+  }
+}
 const EVENEMENTS = ['play', 'pause', 'playing', 'waiting', 'timeupdate', 'ended', 'loadedmetadata', 'durationchange',
   'error', 'canplay', 'seeking', 'seeked', 'volumechange'];
 
@@ -42,6 +51,9 @@ export class AudioWeb extends EventTarget {
     }
   }
   get element() { return this.principal; }      // pour Web Audio (sans brancher)
+  /** Effet « slowed » / « nightcore » (18/12) : vitesse et hauteur changent ensemble, sur les trois éléments
+   *  (defaultPlaybackRate : la vitesse survit au changement de titre). */
+  set vitesse(r) { appliquerVitesse([this.principal, this.autre, this.secours], r); }
   /** Branche les deux éléments principaux sur Web Audio, chacun avec son volume de fondu. */
   brancher(ctx, entree) {
     for (const el of [this.principal, this.autre]) {

@@ -143,3 +143,8 @@
 .lecteur .paroles .paroles-karaoke { position: absolute; right: 54px; top: 50%; transform: translateY(-50%); height: 26px; padding: 0 8px; background: var(--b-fond); color: var(--b-texte);
   border: var(--b-bord); border-radius: var(--b-rayon); font: 12px var(--lcd-police); letter-spacing: 0; }
 .lecteur .paroles .paroles-karaoke[aria-pressed="true"] { background: var(--file-actif-fond); color: var(--file-actif-texte); }
+
+/* Slowed / Nightcore (18/12) */
+.lecteur .eq-vitesse { display: flex; align-items: center; gap: 8px; margin-top: 10px; color: var(--l-titre); font: 11px var(--lcd-police); letter-spacing: .08em; }
+.lecteur .eq-vitesse > span { flex: 1; }
+.lecteur .eq-vitesse .eq-bouton[aria-pressed="true"] { outline: 2px solid currentColor; outline-offset: 1px; }

@@ -68,7 +68,8 @@ export const natif = NATIF ? {
   barres: (couleur, clair) => P.barres(couleur, !!clair),
   egaliseur: (r) => P.egaliseur(JSON.stringify(r || {})),
   fondu: (s) => P.fondu?.(Number(s) || 0),
-  karaoke: (v) => P.karaoke?.(!!v),                  // voix retirée par l'appli (Egaliseur.kt)            // fondu enchaîné, fait par l'appli (deux lecteurs)
+  karaoke: (v) => P.karaoke?.(!!v),
+  vitesse: (r) => P.vitesse?.(Number(r) || 1),       // slowed / nightcore, fait par l'appli (ExoPlayer)                  // voix retirée par l'appli (Egaliseur.kt)            // fondu enchaîné, fait par l'appli (deux lecteurs)
   appareil: () => P.appareil?.() || '',               // identifiant du téléphone pour « reprendre sur cet appareil »
   spectre: () => { const s = P.spectre(); return s ? s.split(',').map(Number) : null; },
   telephone: (m, args = {}) => appel('telephone', { m, ...args }),
