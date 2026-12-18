@@ -670,6 +670,20 @@ def _urls(pid: str, format_mp3: bool):
 
 
 # ---------------------------------------------------------------- pochettes manquantes (Deezer / iTunes, en cache)
+@app.get("/api/paroles/decalage")
+def paroles_decalage(artiste: str = "", titre: str = "", p: dict = Depends(joueur)):
+    return JSONResponse({"decalage": pa.decalage(artiste, titre)}, headers={"Cache-Control": "no-store"})
+
+
+@app.put("/api/paroles/decalage")
+def paroles_decalage_regler(corps: dict = Body(...), p: dict = Depends(joueur)):
+    """Paroles en avance ou en retard sur ce titre : réglé une fois dans le lecteur, gardé pour tout le monde."""
+    try:
+        return {"decalage": pa.regler_decalage(str(corps.get("artiste") or ""), str(corps.get("titre") or ""), corps.get("decalage") or 0)}
+    except (TypeError, ValueError) as e:
+        raise HTTPException(400, str(e))
+
+
 @app.get("/api/paroles")
 def paroles(artiste: str = "", titre: str = "", album: str = "", duree: str = "", p: dict = Depends(joueur)):
     """Paroles LRCLIB (en cache sur le serveur) quand Navidrome n'en a pas : voir paroles.py."""

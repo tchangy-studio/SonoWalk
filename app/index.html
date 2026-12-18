@@ -111,7 +111,11 @@
     <div class="file paroles" id="paroles" hidden>
       <div class="lecteur-titre petit paroles-tete"><span>PAROLES</span><button class="paroles-fr" id="paroles-fr" aria-pressed="false" aria-label="Traduire en français" hidden>FR</button></div>
       <ol class="paroles-lignes" id="paroles-lignes"></ol>
-      <p class="paroles-info" id="paroles-info"></p>
+      <div class="paroles-pied">
+        <span class="paroles-decalage" id="paroles-decalage" hidden title="Paroles en avance ou en retard ? Réglé une fois pour ce titre">
+          <button data-pas="-0.5" aria-label="Paroles plus tôt">−</button><output>calé</output><button data-pas="0.5" aria-label="Paroles plus tard">+</button></span>
+        <p class="paroles-info" id="paroles-info"></p>
+      </div>
     </div>
     <div class="file">
       <div class="lecteur-titre petit"><span>FILE D'ATTENTE</span></div>

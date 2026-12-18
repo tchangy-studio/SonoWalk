@@ -6,6 +6,7 @@ import json
 import re
 import os
 import time
+import threading
 import unicodedata
 import urllib.parse
 import urllib.request
@@ -89,3 +90,44 @@ def chercher(artiste: str, titre: str, album: str = "", duree: str = "") -> dict
     tmp.write_text(json.dumps(res, ensure_ascii=False), encoding="utf-8")
     tmp.replace(f)
     return res
+
+
+# ---------------------------------------------------------------- décalage (18/12)
+# Les paroles synchronisées de LRCLIB sont faites par des bénévoles : certaines sont en avance ou en retard de quelques
+# secondes sur notre version du titre. Un décalage réglé dans le lecteur (boutons − / +) est gardé ici, par titre,
+# pour tout le monde. Positif : les paroles arrivent plus tard.
+_DECALAGES = DOSSIER / "decalages.json"
+_verrou_decalages = threading.Lock()
+
+
+def _cle_titre(artiste: str, titre: str) -> str:
+    return hashlib.sha1(f"{_norm(artiste)}|{_norm(titre)}".encode()).hexdigest()
+
+
+def _lire_decalages() -> dict:
+    try:
+        return json.loads(_DECALAGES.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def decalage(artiste: str, titre: str) -> float:
+    return float(_lire_decalages().get(_cle_titre(artiste, titre), 0))
+
+
+def regler_decalage(artiste: str, titre: str, valeur: float) -> float:
+    if not (artiste or "").strip() or not (titre or "").strip():
+        raise ValueError("Titre inconnu.")
+    v = round(max(-30.0, min(30.0, float(valeur))), 1)
+    with _verrou_decalages:
+        d = _lire_decalages()
+        cle = _cle_titre(artiste, titre)
+        if v:
+            d[cle] = v
+        else:
+            d.pop(cle, None)
+        DOSSIER.mkdir(parents=True, exist_ok=True)
+        tmp = _DECALAGES.with_suffix(".tmp")
+        tmp.write_text(json.dumps(d), encoding="utf-8")
+        tmp.replace(_DECALAGES)
+    return v

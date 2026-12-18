@@ -130,3 +130,11 @@
 .lecteur .eq-fondu input { flex: 1; min-width: 0; accent-color: currentColor; }
 .lecteur .eq-fondu output { min-width: 4.5ch; text-align: right; }
 .lecteur .eq-fondu input:disabled { opacity: .4; }
+
+/* Décalage des paroles (18/12) : − / + en bas à gauche du panneau */
+.lecteur .paroles .paroles-pied { display: flex; align-items: center; gap: 10px; margin-top: 4px; }
+.lecteur .paroles .paroles-pied .paroles-info { flex: 1; margin: 0 2px; }
+.lecteur .paroles .paroles-decalage { display: inline-flex; align-items: center; gap: 4px; color: var(--l-titre); font: 11px var(--lcd-police); letter-spacing: 0; }
+.lecteur .paroles .paroles-decalage[hidden] { display: none; }
+.lecteur .paroles .paroles-decalage button { width: 26px; height: 22px; padding: 0; background: var(--b-fond); color: var(--b-texte); border: var(--b-bord); border-radius: var(--b-rayon); font: 13px var(--lcd-police); }
+.lecteur .paroles .paroles-decalage output { min-width: 5ch; text-align: center; }

@@ -206,6 +206,18 @@ def test_reprendre_sur_un_autre_appareil(enfant_nav, web):
     assert enfant_nav.put("/api/moi/reprise", json={**a, "index": "x", "file": file}).status_code == 400
 
 
+def test_decalage_des_paroles(enfant_nav, web):
+    """Paroles en avance : le décalage réglé pour un titre est gardé (borné), et remis à zéro à la demande."""
+    assert web.get("/api/paroles/decalage", params={"artiste": "Inna", "titre": "Club Rocker"}).status_code == 401
+    q = {"artiste": "Inna", "titre": "Club Rocker (Radio Version)"}
+    assert enfant_nav.get("/api/paroles/decalage", params=q).json() == {"decalage": 0}
+    assert enfant_nav.put("/api/paroles/decalage", json={**q, "decalage": 2.5}).json() == {"decalage": 2.5}
+    assert enfant_nav.get("/api/paroles/decalage", params={"artiste": "INNA", "titre": "club rocker (radio version)"}).json() == {"decalage": 2.5}
+    assert enfant_nav.put("/api/paroles/decalage", json={**q, "decalage": 99}).json() == {"decalage": 30}
+    assert enfant_nav.put("/api/paroles/decalage", json={**q, "decalage": 0}).json() == {"decalage": 0}
+    assert enfant_nav.put("/api/paroles/decalage", json={"artiste": "", "titre": "x", "decalage": 1}).status_code == 400
+
+
 def test_deconnexion(enfant_nav):
     assert enfant_nav.post("/api/deconnexion").status_code == 200
     assert enfant_nav.get("/api/moi").status_code == 401

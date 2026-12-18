@@ -83,6 +83,14 @@ async function chercher(titre, api) {
   }
   res = res || { synchro: false, lignes: [] };
   if (res.synchro) tempsDesMots(res.lignes);
+  if (res.synchro) {                                   // décalage réglé pour ce titre (paroles en avance / en retard)
+    try {
+      const q = new URLSearchParams({ artiste: titre.artist || '', titre: titre.title || '' });
+      const r = await fetch(`/api/paroles/decalage?${q}`, { credentials: 'same-origin', cache: 'no-cache' });
+      if (r.ok) res.decalage = Number((await r.json()).decalage) || 0;
+    } catch { /* hors ligne : sans décalage */ }
+    res.artiste = titre.artist || ''; res.titre = titre.title || '';
+  }
   if (res.synchro) cache.set(titre.id, res);   // sans minutage : on redemandera au serveur (il peut trouver mieux)
   return res;
 }
@@ -141,12 +149,48 @@ export function initParoles({ audio, etat, panneau, liste, info, boutonTrad }) {
       li.appendChild(vo);
       if (d.synchro && l.t !== null) {
         li.tabIndex = 0;
-        li.addEventListener('click', () => { if (!etat.diffusion) { audio.currentTime = Math.max(0, l.t); if (audio.paused) audio.play().catch(() => {}); } });
+        li.addEventListener('click', () => { if (!etat.diffusion) { audio.currentTime = Math.max(0, l.t + (d.decalage || 0)); if (audio.paused) audio.play().catch(() => {}); } });
       }
       liste.appendChild(li);
     });
     if (traduire && traduisible) ajouterTraduction();
+    else if (traduisible) prechaufferTraduction(d);
+    afficherDecalage();
     requestAnimationFrame(() => suivre(true));
+  }
+
+  // Réglage du décalage (− / +) : seulement pour des paroles synchronisées, gardé sur le serveur pour ce titre
+  const boiteDecalage = document.getElementById('paroles-decalage');
+  let minuterieDecalage = 0;
+  function afficherDecalage() {
+    if (!boiteDecalage) return;
+    boiteDecalage.hidden = !donnees?.synchro;
+    const v = donnees?.decalage || 0;
+    boiteDecalage.querySelector('output').textContent = v ? `${v > 0 ? '+' : '−'}${Math.abs(v).toFixed(1).replace('.', ',')} s` : 'calé';
+  }
+  boiteDecalage?.addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-pas]');
+    const d = donnees;
+    if (!b || !d?.synchro) return;
+    d.decalage = Math.round(((d.decalage || 0) + Number(b.dataset.pas)) * 10) / 10;
+    afficherDecalage();
+    suivre(true);
+    clearTimeout(minuterieDecalage);
+    minuterieDecalage = setTimeout(() => {
+      fetch('/api/paroles/decalage', { method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ artiste: d.artiste, titre: d.titre, decalage: d.decalage }) }).catch(() => {});
+    }, 1000);
+  });
+
+  // Le traducteur se prépare en fond dès que les paroles s'affichent (wifi seulement) : FR répond tout de suite ensuite
+  let prechauffe = false;
+  function prechaufferTraduction(d) {
+    const c = navigator.connection;
+    if (prechauffe || (c && (c.saveData || c.type === 'cellular'))) return;
+    const ligne = d.lignes.find((l) => l.texte && l.texte !== '♪')?.texte;
+    if (!ligne) return;
+    prechauffe = true;
+    setTimeout(() => { import('./traduction.js').then((m) => m.traduire([ligne], d.langue)).catch(() => { prechauffe = false; }); }, 1500);
   }
 
   async function ajouterTraduction() {
@@ -193,7 +237,7 @@ export function initParoles({ audio, etat, panneau, liste, info, boutonTrad }) {
 
   function suivre(forcer = false) {
     if (!donnees?.synchro || panneau.hidden) return;
-    const pos = audio.currentTime + 0.2;
+    const pos = audio.currentTime + 0.2 - (donnees.decalage || 0);
     const L = donnees.lignes;
     let i = -1;
     for (let k = 0; k < L.length; k++) { if (L[k].t !== null && L[k].t <= pos) i = k; else if (L[k].t > pos) break; }
