@@ -233,6 +233,23 @@ def test_choisir_pochette_reserve_aux_adultes(enfant_nav, web):
     assert isinstance(enfant_nav.get("/api/pochettes/sans-image").json()["choisies"], dict)
 
 
+def test_empreinte_demande_le_code(web):
+    """Audit du 18/12 : un profil adulte ouvert ne suffit pas pour inscrire ou retirer une empreinte, il faut son code."""
+    with httpx.Client(base_url=URL, timeout=20) as c:
+        assert c.post("/api/connexion", json={"profil": ETAT["papa"], "pin": PIN}).status_code == 200
+        assert c.post("/api/passkeys/options-enregistrement", json={}).status_code == 403
+        assert c.post("/api/passkeys/options-enregistrement", json={"code": "0000" if PIN != "0000" else "1111"}).status_code == 403
+        r = c.post("/api/passkeys/options-enregistrement", json={"code": PIN})
+        assert r.status_code == 200 and "challenge" in r.json()
+        assert c.request("DELETE", "/api/passkeys/inconnue", json={}).status_code == 403
+
+
+def test_liste_des_rips_reservee_a_la_maison(web):
+    """La liste des derniers CD rippés : depuis le réseau de la maison seulement (la pile de test est en réseau local)."""
+    assert web.get("/api/rips/etat").status_code == 200
+    assert web.get("/api/rips/etat", headers={"X-Forwarded-For": "8.8.8.8"}).status_code == 403
+
+
 def test_deconnexion(enfant_nav):
     assert enfant_nav.post("/api/deconnexion").status_code == 200
     assert enfant_nav.get("/api/moi").status_code == 401

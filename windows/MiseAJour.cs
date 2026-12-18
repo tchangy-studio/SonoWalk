@@ -11,9 +11,26 @@ namespace SonoWalkRip;
 /// existe : téléchargement, contrôle de l'empreinte, puis, dès que l'appli n'a plus rien en cours (rip, copie),
 /// remplacement de l'exe et redémarrage. L'exe en cours peut être renommé sous Windows : il devient « …exe.ancien »,
 /// effacé au démarrage suivant. La copie locale n'a pas la marque « téléchargé d'Internet » : pas de SmartScreen.
+/// 18/12 (audit) : chaque version est signée par Tchangy Studio (ECDSA P-256, clé gardée hors du dépôt) ; l'appli refuse
+/// un exe dont la signature ne correspond pas à la clé publique ci-dessous, même servi en http ou par un serveur piégé.
 /// </summary>
 public sealed class MiseAJour
 {
+    const string ClePublique = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEuqqjVH9KYw/UlaeCLUnDj+qjvunWmiHHaiDWHInnnWgWASWf1yqWn/5GW7sbIEZaBKbNNHqAhvhTMUE2gUv8LQ==";
+
+    static bool SigneParTchangyStudio(string fichier, string signature)
+    {
+        if (string.IsNullOrWhiteSpace(signature)) return false;
+        try
+        {
+            using var ec = ECDsa.Create();
+            ec.ImportSubjectPublicKeyInfo(Convert.FromBase64String(ClePublique), out _);
+            return ec.VerifyData(File.ReadAllBytes(fichier), Convert.FromBase64String(signature), HashAlgorithmName.SHA256,
+                DSASignatureFormat.Rfc3279DerSequence);
+        }
+        catch { return false; }
+    }
+
     readonly HttpClient http;
     readonly string nom;
     System.Threading.Timer minuteur;
@@ -98,6 +115,7 @@ public sealed class MiseAJour
             using var doc = JsonDocument.Parse(await http.GetStringAsync(adresse));
             var v = Version.Parse(doc.RootElement.GetProperty("version").GetString());
             var empreinte = doc.RootElement.GetProperty("sha256").GetString();
+            var signature = doc.RootElement.TryGetProperty("signature", out var sg) ? sg.GetString() : "";
             if (v <= Actuelle) return $"À jour ({Actuelle.ToString(3)}).";
             var dossier = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), nom, "maj");
             Directory.CreateDirectory(dossier);
@@ -110,6 +128,11 @@ public sealed class MiseAJour
                     await s.CopyToAsync(f);
                 if (Sha256(tmp) != empreinte) { File.Delete(tmp); return "Téléchargement abîmé, nouvel essai plus tard."; }
                 File.Move(tmp, neuf, true);
+            }
+            if (!SigneParTchangyStudio(neuf, signature))
+            {
+                File.Delete(neuf);
+                return "Mise à jour refusée : elle n'est pas signée par Tchangy Studio.";
             }
             while (Travail != null && Travail()) await Task.Delay(TimeSpan.FromSeconds(30));
             Appliquer(neuf, v);

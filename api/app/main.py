@@ -544,12 +544,22 @@ def passkeys_liste(p: dict = Depends(_adulte)):
 
 
 @app.post("/api/passkeys/options-enregistrement")
-def passkeys_options_enregistrement(p: dict = Depends(_adulte)):
+def passkeys_options_enregistrement(corps: dict = Body(default={}), p: dict = Depends(_adulte)):
+    # audit du 18/12 : sans le code, un profil adulte resté ouvert (tablette, téléphone prêté) suffisait pour inscrire
+    # l'empreinte d'un autre appareil, qui ouvrait ensuite « Gérer » pour toujours
+    try:
+        pf.verifier_pin(p["id"], corps.get("code"))
+    except pf.ErreurCode as e:
+        return _erreur(e)
     return pk.options_enregistrement(p)
 
 
 @app.post("/api/passkeys/enregistrer")
 def passkeys_enregistrer(corps: dict = Body(...), p: dict = Depends(_adulte)):
+    try:
+        pf.verifier_pin(p["id"], corps.get("code"))
+    except pf.ErreurCode as e:
+        return _erreur(e)
     try:
         return pk.enregistrer(p, corps.get("reponse") or {}, str(corps.get("appareil") or ""))
     except pk.ErreurCle as e:
@@ -557,7 +567,11 @@ def passkeys_enregistrer(corps: dict = Body(...), p: dict = Depends(_adulte)):
 
 
 @app.delete("/api/passkeys/{cid}")
-def passkeys_supprimer(cid: str, p: dict = Depends(_adulte)):
+def passkeys_supprimer(cid: str, corps: dict = Body(default={}), p: dict = Depends(_adulte)):
+    try:
+        pf.verifier_pin(p["id"], corps.get("code"))
+    except pf.ErreurCode as e:
+        return _erreur(e)
     return {"retirees": pk.supprimer(p["id"], cid)}
 
 
@@ -590,8 +604,11 @@ def passkeys_connexion(response: Response, corps: dict = Body(...)):
 
 # ---------------------------------------------------------------- rips (appli Windows SonoWalk Rip)
 @app.get("/api/rips/etat")
-def rips_etat():
-    """Résultat des derniers rangements de rips, par nom de dossier (voir rips.noter_etat)."""
+def rips_etat(request: Request):
+    """Résultat des derniers rangements de rips, par nom de dossier (voir rips.noter_etat). Lu par SonoWalk Rip, qui n'a
+    pas de session : réservé au réseau de la maison (audit du 18/12 : la liste des CD rippés était lisible de partout)."""
+    if not _client_local(request):
+        raise HTTPException(403, "Réservé au réseau de la maison.")
     f = pathlib.Path(os.environ.get("SONOWALK_DATA", "/data")) / "rips_etat.json"
     try:
         return json.loads(f.read_text())

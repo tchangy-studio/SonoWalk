@@ -73,8 +73,9 @@ ajoutés une fois, ils sont là sur tous les appareils.
 SonoWalk est fait pour le réseau de la maison.
 - **Rien n'est envoyé à Tchangy Studio** : pas de compte, pas de statistiques, pas de traceur.
 - **Ce que le serveur demande à Internet** : les pochettes et photos d'artistes manquantes (Deezer, iTunes, MusicBrainz,
-  Cover Art Archive, avec le nom de l'artiste et de l'album), la liste des radios (Radio Browser) et, pour la version web,
-  les polices de caractères (Google Fonts).
+  Cover Art Archive, avec le nom de l'artiste et de l'album), la liste des radios (Radio Browser), les paroles des chansons (lrclib.net, avec
+  l'artiste et le titre) et, pour la version web, les polices de caractères (Google Fonts). La traduction des paroles
+  se fait sur l'appareil : rien n'est envoyé pour elle.
 - **Réservé au réseau de la maison**, même si le serveur est publié sur Internet : la première installation et l'appli
   de la télé (`/api/recepteur/`). La session de la télé n'ouvre que ces routes-là.
 - **Publier le serveur sur Internet** (pour l'écouter dehors) : seulement en **https**, derrière un reverse proxy

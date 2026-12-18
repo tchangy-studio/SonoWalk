@@ -81,7 +81,7 @@ async function inscrire(p, code, toast) {
     if (r?.erreur) toast(r.erreur);
     return false;
   }
-  const o = await api('/api/passkeys/options-enregistrement', { methode: 'POST', json: {} });
+  const o = await api('/api/passkeys/options-enregistrement', { methode: 'POST', json: { code } });
   if (!o.ok) { toast(o.data.detail || 'Empreinte indisponible.'); return false; }
   const pk = o.data;
   pk.challenge = deB64u(pk.challenge);
@@ -96,7 +96,7 @@ async function inscrire(p, code, toast) {
     response: { clientDataJSON: b64u(cred.response.clientDataJSON), attestationObject: b64u(cred.response.attestationObject),
       transports: cred.response.getTransports ? cred.response.getTransports() : [] } };
   const appareil = /Android/i.test(navigator.userAgent) ? 'Téléphone Android' : /iPhone|iPad/i.test(navigator.userAgent) ? 'iPhone' : 'Navigateur';
-  const v = await api('/api/passkeys/enregistrer', { methode: 'POST', json: { reponse, appareil } });
+  const v = await api('/api/passkeys/enregistrer', { methode: 'POST', json: { reponse, appareil, code } });
   if (v.ok) { p.empreinte = true; accepter(p.id); toast('Empreinte activée sur ce téléphone.'); return true; }
   toast(v.data.detail || 'Empreinte non enregistrée.');
   return false;
@@ -123,14 +123,19 @@ export async function basculerEmpreinte(p, actif, demanderLeCode, toast) {
   if (actif) {
     if (NATIF) await natif.empreinte({ op: 'oublier', pid: p.id });
     else {
+      const code = await demanderLeCode();             // audit du 18/12 : le code de l'adulte, pas seulement son profil ouvert
+      if (!code) return;
       const l = await api('/api/passkeys');
-      for (const c of (l.ok ? l.data.cles : [])) await api('/api/passkeys/' + encodeURIComponent(c.id), { methode: 'DELETE' });
+      for (const c of (l.ok ? l.data.cles : [])) {
+        const s = await api('/api/passkeys/' + encodeURIComponent(c.id), { methode: 'DELETE', json: { code } });
+        if (!s.ok) { toast(s.data.detail || 'Code incorrect.'); return; }
+      }
       p.empreinte = false;
     }
     refuser(p.id);
     toast('Empreinte désactivée sur ce téléphone.');
     return;
   }
-  const code = NATIF ? await demanderLeCode() : 'web';
+  const code = await demanderLeCode();               // le code, toujours (audit du 18/12)
   if (code) await inscrire(p, code, toast);
 }

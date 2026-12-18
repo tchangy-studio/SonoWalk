@@ -21,5 +21,8 @@ ls -la app/telecharger/SonoWalk-Rip.exe
 # manifeste lu par l'appli pour se mettre à jour toute seule
 V=$(sed -n 's#.*<Version>\(.*\)</Version>.*#\1#p' windows/SonoWalkRip.csproj)
 S=$(sha256sum app/telecharger/SonoWalk-Rip.exe | cut -d' ' -f1)
-printf '{"version":"%s","sha256":"%s"}\n' "$V" "$S" > app/telecharger/SonoWalk-Rip.json
+# signature de Tchangy Studio (18/12, audit) : clé privée hors du dépôt, l'appli vérifie avec la clé publique qu'elle embarque
+CLE=${SONOWALK_CLE_SIGNATURE:-/root/.cles/sonowalk-rip-signature.pem}
+SIG=$(openssl dgst -sha256 -sign "$CLE" app/telecharger/SonoWalk-Rip.exe | base64 -w0)
+printf '{"version":"%s","sha256":"%s","signature":"%s"}\n' "$V" "$S" "$SIG" > app/telecharger/SonoWalk-Rip.json
 cat app/telecharger/SonoWalk-Rip.json

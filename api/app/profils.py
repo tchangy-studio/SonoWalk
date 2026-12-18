@@ -250,6 +250,20 @@ def connecter(pid: str, pin=None, code_image=None) -> tuple[dict, str]:
         return _publique(p), _nouvelle_session(c, pid, gerer=False)
 
 
+def verifier_pin(pid: str, pin) -> None:
+    """Code d'un adulte redemandé pour une action sensible (inscrire ou retirer une empreinte, audit du 18/12) : un profil
+    resté ouvert ne suffit pas. Même compteur d'erreurs et même blocage que la connexion."""
+    with _verrou, _cx() as c:
+        p = _profil(c, pid)
+        if not p or p["type"] != "parent":
+            raise ErreurCode("Réservé aux adultes.")
+        cle = "profil:" + pid
+        _controle_blocage(c, cle)
+        if not _verifier_hash(p["pin_hash"], str(pin or "")):
+            raise _echec(c, cle)
+        _reussite(c, cle)
+
+
 def connecter_reconnu(pid: str, gerer: bool = False) -> tuple[dict, str]:
     """Adulte déjà reconnu par son empreinte (passkeys.py) : session de profil, ou de Gérer."""
     with _verrou, _cx() as c:
