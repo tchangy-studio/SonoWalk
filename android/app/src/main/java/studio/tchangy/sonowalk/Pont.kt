@@ -91,6 +91,7 @@ class Pont(private val a: MainActivity) {
     }
 
     @JavascriptInterface fun fondu(secondes: Int) { reglages.fondu = secondes }
+    @JavascriptInterface fun karaoke(actif: Boolean) { Egaliseur.karaoke = actif }
     @JavascriptInterface fun appareil(): String = reglages.appareil
     @JavascriptInterface fun spectre(): String = Egaliseur.spectre
     @JavascriptInterface fun etat(): String = a.etat

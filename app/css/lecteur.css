@@ -113,7 +113,7 @@
 .lecteur .paroles .paroles-lignes li.actuelle { opacity: 1; background: var(--file-actif-fond); color: var(--file-actif-texte); }
 .lecteur .paroles .paroles-lignes li:focus-visible { outline: 2px solid currentColor; }
 .lecteur .paroles .paroles-info { margin: 4px 2px 0; font-size: 11px; opacity: .75; color: var(--l-titre); text-align: right; letter-spacing: 0; }
-.lecteur .paroles .paroles-tete { position: relative; min-height: 32px; margin-bottom: 6px; padding-right: 52px; }
+.lecteur .paroles .paroles-tete { position: relative; min-height: 32px; margin-bottom: 6px; padding-right: 112px; }
 .lecteur .paroles .paroles-fr { position: absolute; right: 0; top: 50%; transform: translateY(-50%); height: 26px; padding: 0 8px; background: var(--b-fond); color: var(--b-texte);
   border: var(--b-bord); border-radius: var(--b-rayon); font: 12px var(--lcd-police); letter-spacing: 0; }
 .lecteur .paroles .paroles-fr[aria-pressed="true"] { background: var(--file-actif-fond); color: var(--file-actif-texte); }
@@ -138,3 +138,8 @@
 .lecteur .paroles .paroles-decalage[hidden] { display: none; }
 .lecteur .paroles .paroles-decalage button { width: 26px; height: 22px; padding: 0; background: var(--b-fond); color: var(--b-texte); border: var(--b-bord); border-radius: var(--b-rayon); font: 13px var(--lcd-police); }
 .lecteur .paroles .paroles-decalage output { min-width: 5ch; text-align: center; }
+
+/* Karaoké (18/12) : bouton à gauche de FR, même habillage */
+.lecteur .paroles .paroles-karaoke { position: absolute; right: 54px; top: 50%; transform: translateY(-50%); height: 26px; padding: 0 8px; background: var(--b-fond); color: var(--b-texte);
+  border: var(--b-bord); border-radius: var(--b-rayon); font: 12px var(--lcd-police); letter-spacing: 0; }
+.lecteur .paroles .paroles-karaoke[aria-pressed="true"] { background: var(--file-actif-fond); color: var(--file-actif-texte); }

@@ -9,6 +9,7 @@ import { regrouper, premierArtiste, cleArtiste, estGenerique, plat } from './reg
 import { HorsLigne, QUALITES, garderSession, sessionsGardees, profilsGardes, profilsEnCache } from './hors-ligne.js';
 import { Egaliseur, BANDES, NOMS_BANDES, PREREGLAGES, REGLAGE_DEFAUT, normaliser } from './egaliseur.js';
 import { AudioWeb, doitFondre } from './audio-web.js';
+import { Karaoke } from './karaoke.js';
 import { initParoles } from './paroles.js';
 import { NATIF, natif, AudioNatif, ApiTelephone, profilTelephone, garderProfilTelephone, demanderServeur, afficherBienvenue,
   completerProfils, completerMenu, afficherBoutique, carteFileGardee } from './natif.js';
@@ -1118,6 +1119,7 @@ async function lancerMix(type) {
 const audio = NATIF ? new AudioNatif() : new AudioWeb($('#audio'));
 const parolesUi = initParoles({ audio, etat, panneau: $('#paroles'), liste: $('#paroles-lignes'), info: $('#paroles-info'), boutonTrad: $('#paroles-fr') });
 let analyseur;
+let karaoke = null, karaokeVoulu = false;      // mode karaoké (voix retirée)
 // une radio est jouée comme une file d'un seul « titre », sans fin : le lecteur, le mini-lecteur et l'égaliseur servent tels quels
 function lireRadio(s) {
   if (etat.diffusion) { toast('Arrête d’abord la diffusion : les radios vers un appareil arrivent bientôt'); return; }
@@ -1647,8 +1649,11 @@ function demarrerSpectre() {
     analyseur.smoothingTimeConstant = 0.6;
     egaliseur = new Egaliseur(ctx);
     egaliseur.appliquer(reglageEq);
-    if (audio.brancher) audio.brancher(ctx, egaliseur.entree);          // deux éléments : fondu enchaîné possible
-    else ctx.createMediaElementSource(audio.element || audio).connect(egaliseur.entree);
+    karaoke = new Karaoke(ctx);                                           // voix retirée à la demande, avant l'égaliseur
+    karaoke.sortie.connect(egaliseur.entree);
+    karaoke.actif = karaokeVoulu;
+    if (audio.brancher) audio.brancher(ctx, karaoke.entree);          // deux éléments : fondu enchaîné possible
+    else ctx.createMediaElementSource(audio.element || audio).connect(karaoke.entree);
     egaliseur.sortie.connect(analyseur).connect(ctx.destination);
     audio.addEventListener('play', () => ctx.resume());
   } catch { analyseur = null; }
@@ -1737,6 +1742,16 @@ audio.addEventListener('timeupdate', () => {
   if (!NATIF && t >= 8 && !audio.paused) precharger();                  // le titre est lancé pour de bon : on prépare le suivant
   if (!NATIF) verifierFondu();
 });
+// ---------- Karaoké (18/12) : la voix retirée sur l'appareil qui joue (page, appli Android, ou diffusion) ----------
+function basculerKaraoke(v) {
+  karaokeVoulu = !!v;
+  etat.karaoke = karaokeVoulu;
+  $('#paroles-karaoke')?.setAttribute('aria-pressed', String(karaokeVoulu));
+  if (NATIF) natif.karaoke(karaokeVoulu);
+  else if (karaoke) karaoke.actif = karaokeVoulu;
+  if (etat.diffusion) diffusion?.karaoke?.(karaokeVoulu);
+  toast(karaokeVoulu ? 'Karaoké : voix retirée — à toi de chanter 🎤' : 'Karaoké terminé : la voix revient');
+}
 // ---------- Fondu enchaîné (18/12) : réglage par profil, 0 = sans ----------
 const cleFondu = () => `sonowalk.fondu.${etat.profil?.id ?? ''}`;
 function reglageFondu() { try { return Math.max(0, Math.min(12, Number(localStorage.getItem(cleFondu())) || 0)); } catch { return 0; } }
@@ -1998,6 +2013,7 @@ document.addEventListener('click', (ev) => {
     },
     egaliseur: () => { const z = $('#egaliseur'); z.hidden = !z.hidden; el.setAttribute('aria-pressed', String(!z.hidden)); },
     paroles: () => { el.setAttribute('aria-pressed', String(parolesUi.basculer())); },
+    karaoke: () => basculerKaraoke(!karaokeVoulu),
     'sauver-playlist': sauverPlaylist,
     partager: () => { document.querySelector('dialog.fenetre')?.close(); partager(); },
     diffuser: () => (etat.profil?.local ? toast('Diffuser demande un serveur SonoWalk.') : etat.horsLigne ? toast('Diffuser demande le réseau de la maison.') : diffusion?.ouvrir()),

@@ -29,6 +29,9 @@ docker run --rm -v "$TMP/musique":/m --entrypoint sh "$API_IMAGE" -c '
       "/m/Artiste Test/Album Test/0$n - $t.mp3"; n=$((n + 1)); done
   printf "[00:00.50]Première ligne\n[00:02.00]Deuxième ligne\n[00:03.50]Troisième ligne\n" > "/m/Artiste Test/Album Test/01 - Premier.lrc"' || { echo "ÉCHEC : titres de test" | tee -a tests/dernier.txt; exit 2; }
 chmod -R a+rwX "$TMP"
+# karaoké de la diffusion : la chaîne ffmpeg du serveur, dans l'image de l'API, sans réseau
+docker run --rm --network none -v "$RACINE/tests/api":/t:ro --entrypoint python ${P}-sonowalk-api /t/test_karaoke_ffmpeg.py \
+  >> tests/dernier.txt 2>&1 || { cat tests/dernier.txt; echo "ÉCHEC : karaoké de la diffusion (ffmpeg)"; exit 1; }
 # 3) la pile jetable, puis les tests depuis son réseau
 docker compose -p $P -f tests/compose.test.yml up -d > "$TMP/up.txt" 2>&1 || { cat "$TMP/up.txt" >> tests/dernier.txt; echo "ÉCHEC : démarrage de la pile de test (garde-compose ?)" | tee -a tests/dernier.txt; exit 2; }
 mkdir -p /var/cache/sonowalk-tests-pip

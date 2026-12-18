@@ -25,6 +25,8 @@ class Egaliseur : BaseAudioProcessor() {
         @Volatile private var version = 0
         /** « b,m,a,v1…v20 » (0 à 1), comme l'afficheur de la page. */
         @Volatile var spectre: String = ""
+        /** Karaoké (18/12) : voix retirée (différence gauche − droite au-dessus de 120 Hz, centre gardé dans les basses). */
+        @Volatile var karaoke = false
 
         fun regler(actif: Boolean, preampli: Float, gains: FloatArray) {
             val borne = { v: Float -> v.coerceIn(-12f, 12f) }
@@ -40,6 +42,9 @@ class Egaliseur : BaseAudioProcessor() {
     private var neutre = true
     private var canaux = 2
     private var taux = 44100
+    private val kHaut = DoubleArray(5); private val kBas = DoubleArray(5)          // filtres du karaoké
+    private val mHaut = DoubleArray(4); private val mBas = DoubleArray(4); private val mBas2 = DoubleArray(4)
+    private val trame = DoubleArray(8)
 
     // spectre
     private val N = 2048
@@ -65,8 +70,22 @@ class Egaliseur : BaseAudioProcessor() {
 
     override fun onReset() { memoire = Array(0) { DoubleArray(4) }; spectre = "" }
 
+    private fun filtreKaraoke(k: DoubleArray, haut: Boolean) {
+        val w0 = 2 * PI * 120.0 / taux; val cw = cos(w0); val al = sin(w0) / (2 * sqrt(0.5))
+        val b0 = if (haut) (1 + cw) / 2 else (1 - cw) / 2
+        val b1 = if (haut) -(1 + cw) else 1 - cw
+        val a0 = 1 + al
+        k[0] = b0 / a0; k[1] = b1 / a0; k[2] = b0 / a0; k[3] = -2 * cw / a0; k[4] = (1 - al) / a0
+    }
+    private fun biquad(k: DoubleArray, m: DoubleArray, x: Double): Double {
+        val y = k[0] * x + k[1] * m[0] + k[2] * m[1] - k[3] * m[2] - k[4] * m[3]
+        m[1] = m[0]; m[0] = x; m[3] = m[2]; m[2] = y
+        return y
+    }
+
     private fun recalculer() {
         vu = version
+        filtreKaraoke(kHaut, true); filtreKaraoke(kBas, false)
         val r = reglage
         gainEntree = if (r.actif) 10.0.pow(r.preampli / 20.0) else 1.0
         neutre = !r.actif || (r.preampli == 0f && r.gains.all { it == 0f })
@@ -107,10 +126,16 @@ class Egaliseur : BaseAudioProcessor() {
         val sortie = replaceOutputBuffer(n)
         val octets = if (flottant) 4 else 2
         val trames = n / (octets * canaux)
+        val kara = karaoke && canaux == 2
         for (t in 0 until trames) {
             var mono = 0f
+            for (c in 0 until canaux) trame[c.coerceAtMost(7)] = if (flottant) entree.getFloat().toDouble() else entree.getShort() / 32768.0
+            if (kara) {
+                val v = biquad(kHaut, mHaut, (trame[0] - trame[1]) * 0.5) * 1.4 + biquad(kBas, mBas2, biquad(kBas, mBas, (trame[0] + trame[1]) * 0.35))
+                trame[0] = v; trame[1] = v
+            }
             for (c in 0 until canaux) {
-                var x = if (flottant) entree.getFloat().toDouble() else entree.getShort() / 32768.0
+                var x = trame[c.coerceAtMost(7)]
                 if (!neutre) {
                     x *= gainEntree
                     for (b in 0 until 10) {

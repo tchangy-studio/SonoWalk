@@ -47,7 +47,15 @@ def _valeurs(eq) -> tuple[float, list[float]]:
     return borne(eq.get("preampli")), gains + [0.0] * (10 - len(gains))
 
 
-def chaine(eq) -> str:
+# Karaoké (18/12), même calcul que la page (karaoke.js) et l'appli (Egaliseur.kt) : différence gauche − droite au-dessus de
+# 120 Hz (la voix, au centre, disparaît), centre gardé seulement dans les basses (basse, grosse caisse)
+KARAOKE = ("aformat=channel_layouts=stereo,asplit=2[kc][kb];"
+           "[kc]pan=stereo|c0=0.7*c0-0.7*c1|c1=0.7*c0-0.7*c1,highpass=f=120[kcote];"
+           "[kb]pan=stereo|c0=0.35*c0+0.35*c1|c1=0.35*c0+0.35*c1,lowpass=f=120,lowpass=f=120[kbas];"
+           "[kcote][kbas]amix=inputs=2:normalize=0")
+
+
+def chaine(eq, karaoke: bool = False) -> str:
     """Filtres ffmpeg équivalents à ceux du navigateur : étagère basse à 60 Hz, 8 cloches (Q 1,4), étagère haute à 16 kHz.
     Les dix bandes sont toujours là, même à 0 dB, et nommées (@pre, @b0…@b9) pour pouvoir être réglées en cours de route."""
     pre, gains = _valeurs(eq)
@@ -60,17 +68,17 @@ def chaine(eq) -> str:
         else:
             f.append(f"equalizer@b{i}=f={hz}:t=q:w=1.4:g={g:.1f}")
     f.append("alimiter=limit=0.95")          # des bandes poussées ne doivent pas faire saturer
-    return ",".join(f)
+    return (KARAOKE + "," if karaoke else "") + ",".join(f)
 
 
-def preparer(source: str, eq: dict, debut: float = 0, video: bool = False) -> str:
+def preparer(source: str, eq: dict, debut: float = 0, video: bool = False, karaoke: bool = False) -> str:
     jeton = secrets.token_urlsafe(18)
     with _verrou:
         vieux = time.time() - 6 * 3600
         for k in [k for k, v in _flux.items() if v["le"] < vieux]:
             del _flux[k]
         _flux[jeton] = {"source": source, "eq": eq, "debut": max(0.0, float(debut or 0)), "le": time.time(), "proc": None,
-                        "video": bool(video)}
+                        "video": bool(video), "karaoke": bool(karaoke)}
     return jeton
 
 
@@ -103,9 +111,9 @@ def ouvrir(jeton: str):
         # « -fflags +shortest -max_interleave_delta 100M » coupe au ras du son (20,5 s).
         cmd += ["-f", "lavfi", "-i", "color=c=black:s=64x36:r=2", "-map", "1:v", "-map", "0:a:0", "-shortest", "-fflags", "+shortest", "-max_interleave_delta", "100M",
                 "-c:v", "libx264", "-preset", "ultrafast", "-tune", "stillimage", "-g", "4", "-pix_fmt", "yuv420p",
-                "-af", chaine(f["eq"]), "-c:a", "libmp3lame", "-b:a", "320k", "-f", "mpegts", "pipe:1"]
+                "-af", chaine(f["eq"], f.get("karaoke")), "-c:a", "libmp3lame", "-b:a", "320k", "-f", "mpegts", "pipe:1"]
     else:
-        cmd += ["-vn", "-map", "0:a:0", "-af", chaine(f["eq"]), "-c:a", "libmp3lame", "-b:a", "320k", "-f", "mp3", "pipe:1"]
+        cmd += ["-vn", "-map", "0:a:0", "-af", chaine(f["eq"], f.get("karaoke")), "-c:a", "libmp3lame", "-b:a", "320k", "-f", "mp3", "pipe:1"]
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     f["proc"] = proc
     return proc
