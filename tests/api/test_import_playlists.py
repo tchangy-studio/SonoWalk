@@ -78,6 +78,27 @@ for lien, attendu in (("https://music.youtube.com/playlist?list=LM", "privés"),
         verifie(False, lien)
     except ip.ErreurImport as e:
         verifie(attendu in str(e), str(e))
+# liens piégés (audit du 18/12) : refusés sans le moindre appel réseau (le test tourne sans réseau)
+appels = []
+ip._suivre_vrai, ip._suivre = ip._suivre, lambda *a: appels.append(a) or ""
+for piege in ("http://127.0.0.1:8080/x?link.deezer.com", "https://127.0.0.1/x?spotify.link", "http://link.deezer.com/s/abc",
+              "https://link.deezer.com.evil.fr/s/abc", "https://user@link.deezer.com/s/abc", "https://link.deezer.com:8443/s/abc",
+              "https://10.0.0.1/playlist/1?deezer.com/playlist/1", "https://open.spotify.com.evil.fr/playlist/abc",
+              "file:///etc/passwd#deezer", "https://evil.fr/?list=PL123&youtube"):
+    try:
+        ip.lire_lien(piege)
+        verifie(False, f"lien piégé accepté : {piege}")
+    except ip.ErreurImport:
+        verifie(True, piege)
+verifie(appels == [], f"aucun lien suivi : {appels}")
+ip._suivre = ip._suivre_vrai
+verifie(ip._hote("https://Link.Deezer.com/s/x") == "link.deezer.com" and ip._hote("http://link.deezer.com/s/x") == "", "hôte")
+h = ip._Redirections(ip.COURTS_DEEZER | ip.SITES_DEEZER)
+try:
+    h.redirect_request(None, None, 302, "", {}, "http://10.0.0.1/admin")
+    verifie(False, "redirection vers la maison acceptée")
+except ip.ErreurImport:
+    verifie(True, "redirection refusée")
 if not ip.spotify_configure():
     try:
         ip.lire_lien("https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M")

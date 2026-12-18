@@ -201,20 +201,61 @@ def _json(url: str, entetes: dict | None = None, donnees: bytes | None = None) -
         return json.loads(r.read())
 
 
-def _suivre(url: str) -> str:
-    req = urllib.request.Request(url, headers=_UA, method="HEAD")
+# Liens collés par n'importe quel profil : le serveur ne doit appeler que ces sites-là (audit du 18/12 : un lien
+# « http://127.0.0.1/…?link.deezer.com » faisait appeler une adresse de la maison par le serveur).
+COURTS_DEEZER = {"link.deezer.com", "deezer.page.link", "dzr.page.link"}
+COURTS_SPOTIFY = {"spotify.link", "spotify.app.link"}
+SITES_DEEZER = {"deezer.com", "www.deezer.com"}
+SITES_SPOTIFY = {"open.spotify.com"}
+SITES_YOUTUBE = {"music.youtube.com", "www.youtube.com", "youtube.com", "m.youtube.com", "youtu.be"}
+
+
+def _hote(lien: str) -> str:
+    """Nom du site d'un lien https, en minuscules ; '' si ce n'est pas un lien https propre (identifiants, port…)."""
     try:
-        with urllib.request.urlopen(req, timeout=15) as r:
-            return r.geturl()
-    except Exception:
-        with urllib.request.urlopen(urllib.request.Request(url, headers=_UA), timeout=15) as r:
-            return r.geturl()
+        u = urllib.parse.urlsplit(lien.strip())
+    except ValueError:
+        return ""
+    if u.scheme != "https" or not u.hostname or u.username or u.password or u.port not in (None, 443):
+        return ""
+    return u.hostname.lower().rstrip(".")
+
+
+class _Redirections(urllib.request.HTTPRedirectHandler):
+    def __init__(self, permis: set[str]):
+        super().__init__()
+        self.permis = permis
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if _hote(newurl) not in self.permis:
+            raise ErreurImport("Ce lien court mène ailleurs que sur Deezer ou Spotify : colle le lien complet de la playlist.")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def _suivre(url: str, permis: set[str]) -> str:
+    """Suit un lien court, seulement s'il est sur un site connu et ne redirige que vers des sites connus."""
+    if _hote(url) not in permis:
+        raise ErreurImport("Lien non reconnu.")
+    ouvreur = urllib.request.build_opener(_Redirections(permis))
+    for methode in ("HEAD", "GET"):
+        try:
+            with ouvreur.open(urllib.request.Request(url, headers=_UA, method=methode), timeout=15) as r:
+                final = r.geturl()
+                if _hote(final) not in permis:
+                    raise ErreurImport("Lien non reconnu.")
+                return final
+        except ErreurImport:
+            raise
+        except Exception:  # noqa: BLE001 — certains liens courts refusent HEAD
+            continue
+    raise ErreurImport("Ce lien court ne répond pas : colle le lien complet de la playlist.")
 
 
 def deezer(lien: str) -> tuple[str, list[dict]]:
-    m = re.search(r"deezer\.com/(?:[a-z]{2}/)?playlist/(\d+)", lien)
-    if not m and re.search(r"(link\.deezer\.com|deezer\.page\.link|dzr\.page\.link)", lien):
-        m = re.search(r"deezer\.com/(?:[a-z]{2}/)?playlist/(\d+)", _suivre(lien))
+    if _hote(lien) in COURTS_DEEZER:
+        lien = _suivre(lien, COURTS_DEEZER | SITES_DEEZER)
+    m = re.match(r"https://(?:www\.)?deezer\.com/(?:[a-z]{2}/)?playlist/(\d+)", lien.strip(), re.I) \
+        if _hote(lien) in SITES_DEEZER else None
     if not m:
         raise ErreurImport("Lien Deezer non reconnu : il faut le lien d'une playlist (Partager → Copier le lien).")
     pid = m.group(1)
@@ -250,9 +291,10 @@ def _spotify_jeton() -> str:
 
 
 def spotify(lien: str) -> tuple[str, list[dict]]:
-    m = re.search(r"open\.spotify\.com/(?:intl-[a-z]{2}/)?playlist/([A-Za-z0-9]+)", lien)
-    if not m and "spotify.link" in lien:
-        m = re.search(r"open\.spotify\.com/(?:intl-[a-z]{2}/)?playlist/([A-Za-z0-9]+)", _suivre(lien))
+    if _hote(lien) in COURTS_SPOTIFY:
+        lien = _suivre(lien, COURTS_SPOTIFY | SITES_SPOTIFY)
+    m = re.match(r"https://open\.spotify\.com/(?:intl-[a-z]{2}/)?playlist/([A-Za-z0-9]+)", lien.strip(), re.I) \
+        if _hote(lien) in SITES_SPOTIFY else None
     if not m:
         raise ErreurImport("Lien Spotify non reconnu : il faut le lien d'une playlist.")
     if not spotify_configure():
@@ -326,13 +368,14 @@ def youtube(lien: str) -> tuple[str, list[dict]]:
 
 def lire_lien(lien: str) -> tuple[str, list[dict]]:
     lien = lien.strip()
-    if "deezer" in lien or "dzr.page.link" in lien:
+    hote = _hote(lien)
+    if hote in SITES_DEEZER | COURTS_DEEZER:
         return deezer(lien)
-    if "spotify" in lien:
+    if hote in SITES_SPOTIFY | COURTS_SPOTIFY:
         return spotify(lien)
-    if "youtube" in lien or "youtu.be" in lien:
+    if hote in SITES_YOUTUBE:
         return youtube(lien)
-    if "music.apple.com" in lien:
+    if hote == "music.apple.com":
         raise ErreurImport("Apple Music ne se lit pas directement : exporte la playlist en fichier (TuneMyMusic → Fichier) et importe-le.")
     raise ErreurImport("Lien non reconnu : Deezer, YouTube Music ou Spotify, ou bien importe un fichier.")
 
