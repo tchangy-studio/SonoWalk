@@ -95,10 +95,22 @@ def _chromecasts(delai: float = 4) -> list[dict]:
              "hote": s.host, "port": s.port} for s in services]
 
 
+_vus: dict = {}   # Chromecast déjà vus : id -> (fiche, quand)
+
+
 def autour(forcer: bool = False) -> list[dict]:
     with _verrou:
         if forcer or time.time() - _cache["le"] > 60:
-            _cache["autour"] = sorted(_chromecasts() + _ssdp_renderers(), key=lambda a: a["nom"].casefold())
+            # 18/12 : un Chromecast en veille ne répond pas toujours à la recherche (4 s) ; ceux vus dans les 15 dernières
+            # minutes restent proposés (la connexion se fait ensuite directement à leur adresse)
+            trouves = _chromecasts(6) + _ssdp_renderers()
+            maintenant = time.time()
+            for a in trouves:
+                if a["type"] == "cast":
+                    _vus[a["id"]] = (a, maintenant)
+            ids = {a["id"] for a in trouves}
+            trouves += [a for i, (a, le) in list(_vus.items()) if i not in ids and maintenant - le < 900]
+            _cache["autour"] = sorted(trouves, key=lambda a: a["nom"].casefold())
             _cache["le"] = time.time()
         return [{k: v for k, v in a.items() if k in ("type", "id", "nom", "detail")} for a in _cache["autour"]]
 
@@ -205,18 +217,32 @@ class PiloteCast(Pilote):
     def __init__(self, info):
         import uuid
         import pychromecast
-        casts, self.nav = pychromecast.get_listed_chromecasts(uuids=[uuid.UUID(info["id"])], discovery_timeout=5)
-        if not casts:
-            raise ErreurDiffusion("Chromecast injoignable.")
-        self.cc = casts[0]
-        self.cc.wait(timeout=10)
+        # 18/12 : connexion directe à l'adresse vue dans la liste des appareils (la nouvelle recherche réseau de 5 s ratait
+        # souvent un Chromecast en veille : « Chromecast injoignable », il fallait réessayer) ; la recherche reste en secours
+        self.nav = None
+        self.cc = None
+        if info.get("hote"):
+            try:
+                self.cc = pychromecast.get_chromecast_from_host(
+                    (info["hote"], int(info.get("port") or 8009), uuid.UUID(info["id"]), info.get("detail"), info.get("nom")),
+                    tries=3, retry_wait=1, timeout=10)
+                self.cc.wait(timeout=15)
+            except Exception as e:
+                log.info("Chromecast %s : connexion directe impossible (%s), recherche sur le réseau", info.get("nom"), e)
+                self.cc = None
+        if self.cc is None:
+            casts, self.nav = pychromecast.get_listed_chromecasts(uuids=[uuid.UUID(info["id"])], discovery_timeout=10)
+            if not casts:
+                raise ErreurDiffusion("Chromecast injoignable : vérifie qu'il est allumé et sur le même réseau.")
+            self.cc = casts[0]
+            self.cc.wait(timeout=15)
         self.mc = self.cc.media_controller
 
     def charger(self, url, t, pochette):
         self.mc.play_media(url, "audio/mpeg", title=t.get("title"), thumb=pochette or None,
                            metadata={"metadataType": 3, "title": t.get("title"), "artist": t.get("artist"),
                                      "albumName": t.get("album"), "images": [{"url": pochette}] if pochette else []})
-        self.mc.block_until_active(timeout=10)
+        self.mc.block_until_active(timeout=20)     # un Chromecast en veille met parfois plus de 10 s à lancer le lecteur
 
     def lecture(self): self.mc.play()
     def pause(self): self.mc.pause()
@@ -234,8 +260,9 @@ class PiloteCast(Pilote):
     def fermer(self):
         try:
             self.cc.disconnect(timeout=3)
-            import pychromecast
-            pychromecast.discovery.stop_discovery(self.nav)
+            if self.nav is not None:
+                import pychromecast
+                pychromecast.discovery.stop_discovery(self.nav)
         except Exception:
             pass
 
