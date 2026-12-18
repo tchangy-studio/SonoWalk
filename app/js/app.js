@@ -521,6 +521,7 @@ async function ouvrirProfil({ profil: p, subsonic }) {
   peindreAvatar(av, p);
   etat.historique = [];
   afficher('biblio', { pousser: false });      // l'écran des profils n'est pas un « retour » possible
+  if (subsonic && !etat.horsLigne) await Promise.race([chargerSansImage(), new Promise((ok) => setTimeout(ok, 1500))]);
   chargerAlbums();
   preparerMixes();
   repriseAuDemarrage();
@@ -548,7 +549,20 @@ function pochetteVide(nom = '') {
 }
 // Pochette : celle de Navidrome ; sinon celle trouvée par le serveur (Deezer / iTunes, en cache) ; sinon le disque de couleur
 // plus.titre (un morceau) ou plus.id (un album) : le serveur s'en sert quand le nom de l'album ne donne rien ; plus.image : image déjà connue (logo d'une radio)
+// Albums dont Navidrome n'a que son image par défaut (18/12) : la liste vient du serveur, gardée sur l'appareil
+let albumsSansImage = new Set((() => { try { return JSON.parse(localStorage.getItem('sonowalk.sansImage') || '[]'); } catch { return []; } })());
+function sansImage(coverArt) {
+  const m = /^(?:al|dc)-([^_:]+)/.exec(String(coverArt || ''));
+  return !!m && albumsSansImage.has(m[1]);
+}
+async function chargerSansImage() {
+  const r = await api('/api/pochettes/sans-image').catch(() => null);
+  if (!r?.ok || !Array.isArray(r.data.albums)) return;
+  albumsSansImage = new Set(r.data.albums);
+  try { localStorage.setItem('sonowalk.sansImage', JSON.stringify(r.data.albums)); } catch { /* stockage plein */ }
+}
 function poserPochette(img, coverArt, taille, nom, artiste = '', plus = {}) {
+  if (sansImage(coverArt)) coverArt = null;          // image par défaut de Navidrome : on prend celle trouvée par le serveur
   // « [Unknown Album] » est un fourre-tout : Navidrome lui donne l'image d'un de ses dossiers, fausse pour les autres titres.
   // On ne garde alors que l'image contenue dans le fichier lui-même (identifiant « mf-… »).
   const sansNom = /^\[?unknown album\]?$/i.test(String(nom || '').trim());
@@ -1181,7 +1195,7 @@ function garderFileEnCours(titres, index) {
 async function fileNative() {
   const gardes = await hl.idsGardes().catch(() => new Set());
   return etat.file.map((t) => {
-    const c = t.coverArt ? String(t.coverArt) : '';
+    const c = t.coverArt && !sansImage(t.coverArt) ? String(t.coverArt) : '';
     return { id: String(t.id), uri: t.radio ? t.url : gardes.has(t.id) ? `natif:hl/${t.id}` : etat.api.flux(t.id, t.suffix),
       titre: t.title || '', artiste: t.artist || '', album: t.album || '', duree: t.duration || 0, radio: !!t.radio,
       piste: Number(t.track) || 0, albumId: t.albumId ? String(t.albumId) : '',

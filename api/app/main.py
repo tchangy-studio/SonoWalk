@@ -661,12 +661,85 @@ def _urls(pid: str, format_mp3: bool):
         if t.get("radio"):
             return f"{df.URL_LAN}/api/recepteur/radio-logo/{t.get('station') or ''}"
         sans_nom = str(t.get("album") or "").strip().lower().strip("[]") == "unknown album"
-        if t.get("coverArt") and not (sans_nom and not str(t["coverArt"]).startswith("mf-")):
+        if t.get("coverArt") and not (sans_nom and not str(t["coverArt"]).startswith("mf-")) and _album_de(t["coverArt"]) not in _sans_image():
             return (base % "getCoverArt") + f"&id={t['coverArt']}&size=600"
         # pas d'image chez Navidrome (ou celle, fausse, du fourre-tout « [Unknown Album] ») : celle trouvée par le serveur
         q = {"artiste": t.get("artist") or "", "album": "" if sans_nom else (t.get("album") or ""), "titre": t.get("title") or ""}
         return f"{df.URL_LAN}/api/recepteur/pochette?{urllib.parse.urlencode(q)}"
     return flux, pochette
+
+
+# ---------------------------------------------------------------- albums sans pochette (18/12)
+# Navidrome 0.64 donne un identifiant de pochette à tous les albums, même sans image (il sert alors son disque par défaut) :
+# la page ne passait donc jamais à la pochette trouvée par le serveur. On repère une fois par jour les albums dont l'image
+# est celle par défaut ; la page, l'appli et la diffusion prennent pour eux la pochette du serveur. Aucun fichier touché.
+_SANS_IMAGE = pathlib.Path(os.environ.get("SONOWALK_DATA", "/data")) / "albums-sans-pochette.json"
+_verrou_sans_image = threading.Lock()
+
+
+def _album_de(cover_art) -> str:
+    m = re.match(r"^(?:al|dc)-([^_:]+)", str(cover_art or ""))
+    return m.group(1) if m else ""
+
+
+def _scanner_sans_image() -> None:
+    if not _verrou_sans_image.acquire(blocking=False):
+        return
+    try:
+        import hashlib
+        import time as _t
+        sub = None
+        for p in pf.liste():
+            try:
+                sub = _subsonic(p["id"])
+                break
+            except Exception:  # noqa: BLE001
+                continue
+        if not sub:
+            return
+        base = f"{nd.ND}/rest/%s?u={urllib.parse.quote(sub['utilisateur'])}&t={sub['t']}&s={sub['s']}&v=1.16.1&c=sonowalk-pochettes"
+
+        def image(ca):
+            with urllib.request.urlopen((base % "getCoverArt") + "&" + urllib.parse.urlencode({"id": ca, "size": 60}), timeout=30) as r:
+                return hashlib.sha1(r.read()).hexdigest()
+        defaut = image("al-sans-image-sonowalk")
+        ids, debut = [], 0
+        while True:
+            with urllib.request.urlopen((base % "getAlbumList2") + f"&f=json&type=alphabeticalByName&size=500&offset={debut}", timeout=60) as r:
+                albums = json.load(r)["subsonic-response"].get("albumList2", {}).get("album", [])
+            for a in albums:
+                try:
+                    if a.get("coverArt") and image(a["coverArt"]) == defaut:
+                        ids.append(a["id"])
+                except Exception:  # noqa: BLE001
+                    pass
+            debut += 500
+            if len(albums) < 500:
+                break
+        tmp = _SANS_IMAGE.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"le": _t.time(), "albums": ids}))
+        tmp.replace(_SANS_IMAGE)
+        log.info("albums sans pochette chez Navidrome : %d", len(ids))
+    except Exception:  # noqa: BLE001
+        log.exception("recherche des albums sans pochette")
+    finally:
+        _verrou_sans_image.release()
+
+
+def _sans_image() -> set:
+    import time as _t
+    try:
+        d = json.loads(_SANS_IMAGE.read_text())
+    except (OSError, ValueError):
+        d = {}
+    if _t.time() - d.get("le", 0) > 86400:
+        threading.Thread(target=_scanner_sans_image, daemon=True).start()
+    return set(d.get("albums") or [])
+
+
+@app.get("/api/pochettes/sans-image")
+def pochettes_sans_image(p: dict = Depends(joueur)):
+    return JSONResponse({"albums": sorted(_sans_image())}, headers={"Cache-Control": "private, max-age=3600"})
 
 
 # ---------------------------------------------------------------- pochettes manquantes (Deezer / iTunes, en cache)

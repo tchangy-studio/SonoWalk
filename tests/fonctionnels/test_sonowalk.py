@@ -218,6 +218,13 @@ def test_decalage_des_paroles(enfant_nav, web):
     assert enfant_nav.put("/api/paroles/decalage", json={"artiste": "", "titre": "x", "decalage": 1}).status_code == 400
 
 
+def test_albums_sans_pochette(enfant_nav, web):
+    """Liste des albums dont Navidrome n'a que son image par défaut (la page prend alors la pochette du serveur)."""
+    assert web.get("/api/pochettes/sans-image").status_code == 401
+    r = enfant_nav.get("/api/pochettes/sans-image")
+    assert r.status_code == 200 and isinstance(r.json()["albums"], list)
+
+
 def test_deconnexion(enfant_nav):
     assert enfant_nav.post("/api/deconnexion").status_code == 200
     assert enfant_nav.get("/api/moi").status_code == 401
