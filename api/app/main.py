@@ -709,7 +709,7 @@ def _scanner_sans_image() -> None:
                 albums = json.load(r)["subsonic-response"].get("albumList2", {}).get("album", [])
             for a in albums:
                 try:
-                    if a.get("coverArt") and image(a["coverArt"]) == defaut:
+                    if not a.get("coverArt") or image(a["coverArt"]) == defaut:   # sans identifiant : ses titres ont un dc-… vide
                         ids.append(a["id"])
                 except Exception:  # noqa: BLE001
                     pass
