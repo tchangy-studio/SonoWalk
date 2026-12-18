@@ -124,3 +124,9 @@
 .lecteur .paroles .paroles-lignes li .fr { display: block; font-size: .78em; font-style: italic; opacity: .8; margin-top: 1px; }
 
 .lecteur .paroles .paroles-fr:disabled { opacity: .4; cursor: not-allowed; }
+
+/* Fondu enchaîné (18/12) : sous l'égaliseur, habillé par le skin comme lui */
+.lecteur .eq-fondu { display: flex; align-items: center; gap: 10px; margin-top: 10px; color: var(--l-titre); font: 11px var(--lcd-police); letter-spacing: .08em; }
+.lecteur .eq-fondu input { flex: 1; min-width: 0; accent-color: currentColor; }
+.lecteur .eq-fondu output { min-width: 4.5ch; text-align: right; }
+.lecteur .eq-fondu input:disabled { opacity: .4; }

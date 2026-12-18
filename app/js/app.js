@@ -8,7 +8,7 @@ import { peindreAvatar } from './avatar.js';
 import { regrouper, premierArtiste, cleArtiste, estGenerique, plat } from './regroupe.js';
 import { HorsLigne, QUALITES, garderSession, sessionsGardees, profilsGardes, profilsEnCache } from './hors-ligne.js';
 import { Egaliseur, BANDES, NOMS_BANDES, PREREGLAGES, REGLAGE_DEFAUT, normaliser } from './egaliseur.js';
-import { AudioWeb } from './audio-web.js';
+import { AudioWeb, doitFondre } from './audio-web.js';
 import { initParoles } from './paroles.js';
 import { NATIF, natif, AudioNatif, ApiTelephone, profilTelephone, garderProfilTelephone, demanderServeur, afficherBienvenue,
   completerProfils, completerMenu, afficherBoutique, carteFileGardee } from './natif.js';
@@ -1189,7 +1189,7 @@ async function fileNative() {
       js: JSON.stringify(t) };
   });
 }
-async function lireIndex(i, { lecture = true, position = 0, deNatif = false } = {}) {
+async function lireIndex(i, { lecture = true, position = 0, deNatif = false, fondu = 0 } = {}) {
   if (i < 0 || i >= etat.file.length) return;
   etat.index = i;
   const t = etat.file[i];
@@ -1211,9 +1211,12 @@ async function lireIndex(i, { lecture = true, position = 0, deNatif = false } = 
     }
   } else {
     const davance = prendrePrecharge(t.id);                      // déjà chargé pendant le titre précédent : départ immédiat
-    audio.src = t.radio ? (t.direct ? `direct:${t.url}` : t.url) : (local || davance || etat.api.flux(t.id, t.suffix));
-    if (position) audio.addEventListener('loadedmetadata', () => { audio.currentTime = position; }, { once: true });
-    if (lecture) audio.play().catch(() => toast('Touche ▶ pour reprendre la musique'));
+    const url = t.radio ? (t.direct ? `direct:${t.url}` : t.url) : (local || davance || etat.api.flux(t.id, t.suffix));
+    if (!(fondu && audio.fondre?.(url, fondu))) {
+      audio.src = url;
+      if (position) audio.addEventListener('loadedmetadata', () => { audio.currentTime = position; }, { once: true });
+      if (lecture) audio.play().catch(() => toast('Touche ▶ pour reprendre la musique'));
+    }
   }
   demarrerSpectre();
   $('#titre-defile').textContent = t.radio ? `${t.title} – en direct ***` : `${i + 1}. ${t.artist} – ${t.title} (${duree(t.duration)}) ***`;
@@ -1539,7 +1542,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 // 17/12 : écran éteint ou autre appli → lecture sans Web Audio (sinon Chrome Android coupe la musique), retour au premier plan → égaliseur
 document.addEventListener('visibilitychange', () => { if (!NATIF && analyseur) audio.basculer?.(document.visibilityState === 'hidden'); });
 
-function chargerEq(r) { reglageEq = normaliser(r || REGLAGE_DEFAUT); afficherEq(); egaliseur?.appliquer(reglageEq); natif?.egaliseur(reglageEq); }
+function chargerEq(r) { reglageEq = normaliser(r || REGLAGE_DEFAUT); afficherEq(); egaliseur?.appliquer(reglageEq); natif?.egaliseur(reglageEq); afficherFondu(); }
 
 // Spectre : Web Audio si le serveur autorise CORS, sinon animation simulée
 function demarrerSpectre() {
@@ -1547,13 +1550,13 @@ function demarrerSpectre() {
   if (NATIF) { analyseur = null; lancerBoucleSon(); return; }
   try {
     const ctx = new AudioContext();
-    const source = ctx.createMediaElementSource(audio.element || audio);
     analyseur = ctx.createAnalyser();
     analyseur.fftSize = 2048;             // ~21 Hz par case : de quoi séparer vraiment basses, médiums et aigus
     analyseur.smoothingTimeConstant = 0.6;
     egaliseur = new Egaliseur(ctx);
     egaliseur.appliquer(reglageEq);
-    source.connect(egaliseur.entree);
+    if (audio.brancher) audio.brancher(ctx, egaliseur.entree);          // deux éléments : fondu enchaîné possible
+    else ctx.createMediaElementSource(audio.element || audio).connect(egaliseur.entree);
     egaliseur.sortie.connect(analyseur).connect(ctx.destination);
     audio.addEventListener('play', () => ctx.resume());
   } catch { analyseur = null; }
@@ -1640,7 +1643,35 @@ audio.addEventListener('timeupdate', () => {
   $('#temps').textContent = `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
   if (audio.duration) $('#progression').value = Math.round((audio.currentTime / audio.duration) * 1000);
   if (!NATIF && t >= 8 && !audio.paused) precharger();                  // le titre est lancé pour de bon : on prépare le suivant
+  if (!NATIF) verifierFondu();
 });
+// ---------- Fondu enchaîné (18/12) : réglage par profil, 0 = sans ----------
+const cleFondu = () => `sonowalk.fondu.${etat.profil?.id ?? ''}`;
+function reglageFondu() { try { return Math.max(0, Math.min(12, Number(localStorage.getItem(cleFondu())) || 0)); } catch { return 0; } }
+function afficherFondu() {
+  const champ = $('#fondu'), sortie = $('#fondu-val');
+  if (!champ) return;
+  if (NATIF) { champ.disabled = true; sortie.textContent = 'bientôt'; champ.closest('label').title = "Fondu enchaîné : bientôt dans l'appli Android"; return; }
+  champ.value = String(reglageFondu());
+  sortie.textContent = reglageFondu() ? `${reglageFondu()} s` : 'non';
+}
+$('#fondu')?.addEventListener('input', (e) => {
+  try { localStorage.setItem(cleFondu(), String(e.target.value)); } catch { /* stockage refusé */ }
+  afficherFondu();
+});
+let fonduDepuis = null;
+function verifierFondu() {
+  const duree = reglageFondu();
+  const t = etat.file[etat.index];
+  if (!duree || !t || fonduDepuis === t || etat.diffusion || etat.repetition === 'un' || audio.paused) return;
+  const d = audio.duration;
+  if (!isFinite(d) || d < duree * 3 || d - audio.currentTime > duree) return;
+  const i = indexSuivant();
+  if (!doitFondre(t, etat.file[i], { aleatoire: etat.aleatoire }) || !audio.peutFondre?.()) return;
+  fonduDepuis = t;
+  if (etat.horsLigne) hl.mettreEnAttente({ type: 'ecoute', id: t.id }); else etat.api?.scrobbler(t.id);   // son « ended » ne viendra pas
+  lireIndex(i, { fondu: duree });
+}
 audio.addEventListener('play', () => {
   $('#lecteur').classList.add('en-lecture');
   $('#bouton-lecture').innerHTML = ICONE_PAUSE;
