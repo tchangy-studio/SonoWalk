@@ -854,7 +854,11 @@ async function chargerPlaylists() {
   try { liste = await etat.api.playlists(); } catch (e) { if (await verifierReseau()) $('#etat-biblio').textContent = `Erreur : ${e.message}`; return; }
   if (gen !== pageAlbums.generation) return;
   liste.sort((x, y) => String(y.changed || y.created || '').localeCompare(String(x.changed || x.created || '')));
-  grille.replaceChildren(...liste.map((p) => {
+  const importer = document.createElement('button');
+  importer.className = 'album importer-playlist';
+  importer.innerHTML = '<span class="plus-import" aria-hidden="true">＋</span><b>Importer une playlist</b><small>Fichier, Deezer, Spotify…</small>';
+  importer.onclick = () => importerPlaylist();
+  grille.replaceChildren(...(etat.horsLigne ? [] : [importer]), ...liste.map((p) => {
     const b = document.createElement('button');
     b.className = 'album';
     b.innerHTML = '<img alt="" loading="lazy"><b></b><small></small>';
@@ -866,6 +870,81 @@ async function chargerPlaylists() {
   }));
   $('#etat-biblio').textContent = liste.length ? `${liste.length} playlist${liste.length > 1 ? 's' : ''}`
     : 'Aucune playlist : dans le lecteur, « + PLAYLIST » enregistre la file d’attente.';
+}
+// Import d'une playlist venue d'ailleurs (18/12) : fichier (M3U, CSV, XSPF, TXT) ou lien Deezer / Spotify.
+// Le serveur ne garde que les titres retrouvés pour de bon dans la bibliothèque et liste les autres (rien n'est téléchargé).
+async function importerPlaylist() {
+  const zone = document.createElement('div');
+  zone.className = 'import-playlist';
+  zone.innerHTML = `
+    <p class="discret">Exporte ta playlist en fichier (Exportify pour Spotify, TuneMyMusic pour YouTube Music ou Apple Music…)
+      ou colle le lien d'une playlist publique Deezer<span class="si-spotify" hidden> ou Spotify</span>.</p>
+    <label class="bouton secondaire choisir-fichier">Choisir un fichier
+      <input type="file" accept=".m3u,.m3u8,.xspf,.csv,.tsv,.txt,audio/x-mpegurl,text/csv,text/plain" hidden></label>
+    <span class="nom-fichier discret"></span>
+    <input type="url" class="lien" placeholder="ou colle un lien de playlist" autocomplete="off">
+    <input type="text" class="nom" placeholder="Nom (facultatif)" maxlength="120" autocomplete="off">
+    <div class="rangee-boutons"><button type="button" class="bouton lancer">Importer</button>
+      <button type="button" class="bouton secondaire fermer">Fermer</button></div>
+    <div class="resultat"></div>`;
+  const d = fenetre('Importer une playlist', zone);
+  const q = (s) => zone.querySelector(s);
+  q('.fermer').onclick = () => d.close();
+  api('/api/playlists/import/sources').then((r) => { if (r.ok && r.data.spotify) q('.si-spotify').hidden = false; });
+  let fichier = null;
+  q('input[type=file]').onchange = async (ev) => {
+    const f = ev.target.files[0];
+    if (!f) return;
+    if (f.size > 2_000_000) { toast('Fichier trop gros (2 Mo au plus).'); return; }
+    fichier = { nom: f.name, texte: await f.text() };
+    q('.nom-fichier').textContent = f.name;
+    q('.lien').value = '';
+  };
+  q('.lancer').onclick = async () => {
+    const lien = q('.lien').value.trim();
+    if (!lien && !fichier) { toast('Choisis un fichier ou colle un lien.'); return; }
+    const corps = { nom: q('.nom').value.trim(), ...(lien ? { lien } : { texte: fichier.texte, fichier: fichier.nom }) };
+    const b = q('.lancer');
+    b.disabled = true; b.textContent = 'Recherche des titres…';
+    const res = q('.resultat');
+    res.replaceChildren();
+    const r = await api('/api/playlists/importer', { methode: 'POST', json: corps });
+    b.disabled = false; b.textContent = 'Importer';
+    if (!r.ok) { res.textContent = r.data.detail || 'Import impossible.'; return; }
+    const x = r.data;
+    const titre = document.createElement('p');
+    titre.innerHTML = '<b></b>';
+    titre.querySelector('b').textContent = x.playlist
+      ? `« ${x.nom} » : ${x.trouves} titre${x.trouves > 1 ? 's' : ''} sur ${x.total} retrouvé${x.trouves > 1 ? 's' : ''} dans ta bibliothèque.`
+      : `Aucun des ${x.total} titres n'est dans ta bibliothèque : pas de playlist créée.`;
+    res.append(titre);
+    if (x.absents.length) {
+      const p = document.createElement('p');
+      p.className = 'discret';
+      p.textContent = `Absents (${x.absents.length}) — à racheter ou ripper :`;
+      const ul = document.createElement('ul');
+      ul.className = 'absents-import';
+      for (const a of x.absents.slice(0, 300)) {
+        const li = document.createElement('li');
+        li.textContent = a.artiste ? `${a.artiste} — ${a.titre}` : a.titre;
+        ul.append(li);
+      }
+      const copier = document.createElement('button');
+      copier.type = 'button'; copier.className = 'bouton secondaire'; copier.textContent = 'Copier la liste des absents';
+      copier.onclick = async () => {
+        try { await navigator.clipboard.writeText(x.absents.map((a) => (a.artiste ? `${a.artiste} - ${a.titre}` : a.titre)).join('\n')); toast('Liste copiée'); }
+        catch { toast('Copie impossible'); }
+      };
+      res.append(p, ul, copier);
+    }
+    if (x.playlist) {
+      const ouvrir = document.createElement('button');
+      ouvrir.type = 'button'; ouvrir.className = 'bouton'; ouvrir.textContent = 'Ouvrir la playlist';
+      ouvrir.onclick = () => { d.close(); ouvrirPlaylist({ id: x.playlist, name: x.nom }); };
+      res.append(ouvrir);
+      if (etat.tri === 'playlists') chargerPlaylists();
+    }
+  };
 }
 async function ouvrirPlaylist(p) {
   let d;

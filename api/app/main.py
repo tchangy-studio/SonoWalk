@@ -28,6 +28,7 @@ from . import radios as ra
 from . import bibliotheque as bi
 from . import egalise as eg
 from . import spectre as sp
+from . import import_playlists as ip
 
 log = logging.getLogger("sonowalk")
 # nos messages d'information (reprises de diffusion, égaliseur, radios) vont dans le journal du conteneur
@@ -1131,7 +1132,7 @@ def _tele(s: str) -> dict:
 
 def _sub(pid: str, methode: str, **params) -> dict:
     sub = _subsonic(pid)
-    q = urllib.parse.urlencode({"u": sub["utilisateur"], "t": sub["t"], "s": sub["s"], "v": "1.16.1", "c": "sonowalk-tele", "f": "json", **params})
+    q = urllib.parse.urlencode({"u": sub["utilisateur"], "t": sub["t"], "s": sub["s"], "v": "1.16.1", "c": "sonowalk-tele", "f": "json", **params}, doseq=True)
     with urllib.request.urlopen(f"{nd.ND}/rest/{methode}?{q}", timeout=20) as r:
         d = json.loads(r.read())["subsonic-response"]
     if d.get("status") != "ok":
@@ -1281,6 +1282,61 @@ def tele_recherche(s: str, q: str):
             "albums": [_album_tele(p["id"], a) for a in r.get("album") or []],
             "titres": [_titre_tele(t) | {"image": _image(p["id"], t.get("coverArt"), 120)} for t in r.get("song") or []],
             "radios": [{"id": x["id"], "nom": x["nom"], "genre": ra.infos(x)} for x in radios_]}
+
+
+# ---------------------------------------------------------------- import de playlists (18/12)
+@app.get("/api/playlists/import/sources")
+def import_sources(p: dict = Depends(joueur)):
+    return {"fichiers": ["m3u", "m3u8", "xspf", "csv", "txt"], "deezer": True, "spotify": ip.spotify_configure()}
+
+
+@app.post("/api/playlists/importer")
+def import_playlist(corps: dict = Body(...), p: dict = Depends(joueur)):
+    """{texte, fichier} ou {lien}, + {nom} facultatif. Crée la playlist du profil avec les titres retrouvés pour de bon
+    dans la bibliothèque ; les autres sont rendus dans « absents » (rien n'est téléchargé)."""
+    from concurrent.futures import ThreadPoolExecutor
+    try:
+        if str(corps.get("lien") or "").strip():
+            nom_source, titres = ip.lire_lien(str(corps["lien"]))
+        elif str(corps.get("texte") or "").strip():
+            nom_source = re.sub(r"\.[a-z0-9]{2,5}$", "", str(corps.get("fichier") or "").strip(), flags=re.I) or "Playlist importée"
+            titres = ip.lire_fichier(str(corps["texte"]), str(corps.get("fichier") or ""))
+        else:
+            raise ip.ErreurImport("Donne un fichier ou un lien.")
+    except ip.ErreurImport as e:
+        raise HTTPException(400, str(e))
+    except Exception as e:
+        log.warning("import de playlist : %s", e)
+        raise HTTPException(502, "Le service de la playlist ne répond pas, réessaie plus tard.")
+    titres = titres[:ip.MAX_TITRES]
+    if not titres:
+        raise HTTPException(400, "Aucun titre trouvé dans ce fichier.")
+    nom = (str(corps.get("nom") or "").strip() or nom_source)[:120]
+
+    def chercher(q):
+        r = _sub(p["id"], "search3", query=q[:80], songCount=15, albumCount=0, artistCount=0).get("searchResult3") or {}
+        return r.get("song") or []
+
+    def un(t):
+        try:
+            return ip.trouver(t, chercher)
+        except Exception:
+            return None
+    with ThreadPoolExecutor(6) as ex:
+        trouves = list(ex.map(un, titres))
+    ids = [c["id"] for c in trouves if c]
+    absents = [t for t, c in zip(titres, trouves) if not c]
+    pl = None
+    if ids:
+        d = _sub(p["id"], "createPlaylist", name=nom, songId=ids[:100])
+        pl = (d.get("playlist") or {}).get("id")
+        if not pl:                                    # vieux serveurs : createPlaylist ne rend rien
+            l = _sub(p["id"], "getPlaylists").get("playlists", {}).get("playlist") or []
+            pl = next((x["id"] for x in sorted(l, key=lambda x: str(x.get("created") or ""), reverse=True) if x.get("name") == nom), None)
+        for i in range(100, len(ids), 100):
+            _sub(p["id"], "updatePlaylist", playlistId=pl, songIdToAdd=ids[i:i + 100])
+    return {"nom": nom, "playlist": pl, "total": len(titres), "trouves": len(ids),
+            "absents": [{"artiste": t["artiste"], "titre": t["titre"], "album": t["album"]} for t in absents]}
 
 
 @app.get("/api/recepteur/radios")

@@ -533,3 +533,12 @@ body.mode-telephone #onglets [data-ecran="upgrade"], body.mode-telephone #garder
 .choix-pochette img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; background: var(--accent-fond); }
 .choix-pochette small { font-size: 10px; line-height: 1.25; opacity: .75; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .choix-pochette:focus-visible img, .choix-pochette:hover img { outline: 3px solid var(--accent, #3c8); }
+
+/* Import de playlists (18/12) */
+.album.importer-playlist { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+.album.importer-playlist .plus-import { display: grid; place-items: center; width: 100%; aspect-ratio: 1; font-size: 3em;
+  border: 2px dashed currentColor; border-radius: 10px; opacity: .55; }
+.import-playlist { display: flex; flex-direction: column; gap: .6em; min-width: min(26em, 80vw); }
+.import-playlist input[type=url], .import-playlist input[type=text] { padding: .55em .7em; border-radius: 8px; border: 1px solid #8884; font: inherit; }
+.import-playlist .choisir-fichier { text-align: center; cursor: pointer; }
+.import-playlist .absents-import { max-height: 14em; overflow: auto; margin: .3em 0; padding-left: 1.2em; font-size: .9em; }

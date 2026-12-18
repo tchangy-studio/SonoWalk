@@ -250,6 +250,22 @@ def test_liste_des_rips_reservee_a_la_maison(web):
     assert web.get("/api/rips/etat", headers={"X-Forwarded-For": "8.8.8.8"}).status_code == 403
 
 
+def test_importer_une_playlist(enfant_nav):
+    """Import (18/12) : les titres retrouvés pour de bon, dans l'ordre du fichier ; les autres listés comme absents."""
+    m3u = ("#EXTM3U\n#EXTINF:5,Artiste Test - Deuxieme\nx.mp3\n"
+           "C:\\Musique\\Artiste Test\\Album Test\\01 - Premier.flac\n"
+           "#EXTINF:5,Autre Artiste - Deuxième\ny.mp3\n#EXTINF:200,Inconnu - Absent\nz.mp3\n")
+    r = enfant_nav.post("/api/playlists/importer", json={"texte": m3u, "fichier": "Ma liste.m3u"})
+    assert r.status_code == 200, r.text
+    x = r.json()
+    assert (x["nom"], x["total"], x["trouves"]) == ("Ma liste", 4, 2), x
+    assert [(a["artiste"], a["titre"]) for a in x["absents"]] == [("Autre Artiste", "Deuxième"), ("Inconnu", "Absent")]
+    d = enfant_nav.get("/rest/getPlaylist", params=sub("", id=x["playlist"])).json()["subsonic-response"]["playlist"]
+    assert [s["title"] for s in d["entry"]] == ["Deuxième", "Premier"]
+    assert enfant_nav.post("/api/playlists/importer", json={"lien": "https://music.apple.com/fr/playlist/x"}).status_code == 400
+    assert enfant_nav.post("/api/playlists/importer", json={}).status_code == 400
+
+
 def test_deconnexion(enfant_nav):
     assert enfant_nav.post("/api/deconnexion").status_code == 200
     assert enfant_nav.get("/api/moi").status_code == 401
