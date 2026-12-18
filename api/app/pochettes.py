@@ -284,3 +284,97 @@ def artiste(nom: str) -> Path | None:
         return None
     echec.write_text(nom)
     return None
+
+
+# ---------------------------------------------------------------- choisir la pochette (18/12)
+# Plusieurs propositions (Deezer, iTunes, MusicBrainz), sans seuil : c'est un adulte qui choisit la bonne. Le choix
+# remplace l'image gardée en cache pour cet album (servie par /api/pochette), pour tout le monde. Rien n'est écrit
+# dans la bibliothèque.
+_propositions: dict[str, str] = {}          # identifiant -> adresse de l'image (pour le serveur relais)
+CHOISIES = DOSSIER / "choisies.json"
+
+
+def _cle_album(artiste: str, album: str) -> str:
+    artiste = _artiste((artiste or "").strip())
+    return hashlib.sha1(f"{_plat(artiste)}|{_norm(album)}".encode()).hexdigest()
+
+
+def propositions(artiste: str, album: str) -> list[dict]:
+    artiste, album = (artiste or "").strip(), (album or "").strip()
+    trouve: list[dict] = []
+    def ajouter(url, source, nom, qui, note):
+        if url and all(p["url"] != url for p in trouve):
+            trouve.append({"url": url, "source": source, "nom": nom, "artiste": qui, "note": note})
+    try:
+        for q in ([f'artist:"{_artiste(artiste)}" album:"{_norm(album)}"'] if artiste else []) + [f"{_artiste(artiste)} {_norm(album)}".strip()]:
+            for d in (_json(f"https://api.deezer.com/search/album?q={_q(q)}&limit=8", qui="deezer").get("data") or [])[:8]:
+                ajouter(d.get("cover_xl") or d.get("cover_big"), "Deezer", d.get("title", ""), (d.get("artist") or {}).get("name", ""),
+                        _proche(d.get("title", ""), album))
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        for d in (_json(f"https://itunes.apple.com/search?term={_q(f'{artiste} {_norm(album)}'.strip())}&entity=album&limit=8&country=FR",
+                        qui="itunes", pause=3.2).get("results") or [])[:8]:
+            u = d.get("artworkUrl100")
+            ajouter(u.replace("100x100bb", "600x600bb") if u else None, "iTunes", d.get("collectionName", ""), d.get("artistName", ""),
+                    _proche(d.get("collectionName", ""), album))
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        q = f'releasegroup:"{_norm(album)}"' + (f' AND artist:"{_artiste(artiste)}"' if artiste else "")
+        for g in (_json(f"https://musicbrainz.org/ws/2/release-group?query={_q(q)}&limit=4&fmt=json", qui="mb", pause=1.1).get("release-groups") or [])[:4]:
+            nom = " ".join(c.get("name", "") for c in g.get("artist-credit") or [] if isinstance(c, dict))
+            ajouter(f"https://coverartarchive.org/release-group/{g['id']}/front-500", "MusicBrainz", g.get("title", ""), nom,
+                    _proche(g.get("title", ""), album))
+    except Exception:  # noqa: BLE001
+        pass
+    trouve.sort(key=lambda p: -p["note"])
+    res = []
+    for p in trouve[:15]:
+        ident = hashlib.sha1(p["url"].encode()).hexdigest()[:20]
+        _propositions[ident] = p["url"]
+        res.append({"id": ident, "source": p["source"], "nom": p["nom"], "artiste": p["artiste"]})
+    return res
+
+
+def image_proposee(ident: str) -> bytes | None:
+    """Image d'une proposition, passée par le serveur (le téléphone ne contacte ni Deezer ni Apple), gardée 30 jours."""
+    url = _propositions.get(ident)
+    f = DOSSIER / "propositions" / f"{ident}.jpg"
+    if f.exists():
+        return f.read_bytes()
+    if not url:
+        return None
+    try:
+        donnees = _get(url, timeout=12, qui="image", pause=0)
+    except Exception:  # noqa: BLE001
+        return None
+    if len(donnees) < 1000:
+        return None
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_bytes(donnees)
+    return donnees
+
+
+def choisies() -> dict:
+    try:
+        return json.loads(CHOISIES.read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def choisir(album_id: str, artiste: str, album: str, ident: str) -> float:
+    donnees = image_proposee(ident)
+    if not donnees:
+        raise ValueError("Cette image n'est plus disponible : relance la recherche.")
+    image = DOSSIER / f"{_cle_album(artiste, album)}.jpg"
+    tmp = image.with_suffix(".tmp")
+    tmp.write_bytes(donnees)
+    tmp.replace(image)
+    (DOSSIER / f"{_cle_album(artiste, album)}.rien").unlink(missing_ok=True)
+    with _verrou:
+        c = choisies()
+        le = time.time()
+        c[str(album_id)[:80]] = le
+        CHOISIES.write_text(json.dumps(c))
+    return le

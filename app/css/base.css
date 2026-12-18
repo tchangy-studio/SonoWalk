@@ -526,3 +526,10 @@ body.mode-telephone #onglets [data-ecran="upgrade"], body.mode-telephone #garder
 .bandeau-reprise span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bandeau-reprise button { flex: none; border: 0; border-radius: 10px; padding: 7px 12px; background: var(--accent, #3c8); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
 .bandeau-reprise button[data-action="reprise-non"] { background: transparent; color: inherit; padding: 7px 8px; opacity: .7; }
+
+/* Choisir la pochette d'un album (18/12) */
+.choix-pochettes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; max-height: 60vh; overflow: auto; margin-bottom: 12px; }
+.choix-pochette { display: flex; flex-direction: column; gap: 4px; padding: 0; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; }
+.choix-pochette img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; background: var(--accent-fond); }
+.choix-pochette small { font-size: 10px; line-height: 1.25; opacity: .75; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.choix-pochette:focus-visible img, .choix-pochette:hover img { outline: 3px solid var(--accent, #3c8); }

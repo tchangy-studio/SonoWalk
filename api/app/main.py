@@ -661,7 +661,7 @@ def _urls(pid: str, format_mp3: bool):
         if t.get("radio"):
             return f"{df.URL_LAN}/api/recepteur/radio-logo/{t.get('station') or ''}"
         sans_nom = str(t.get("album") or "").strip().lower().strip("[]") == "unknown album"
-        if t.get("coverArt") and not (sans_nom and not str(t["coverArt"]).startswith("mf-")) and _album_de(t["coverArt"]) not in _sans_image():
+        if t.get("coverArt") and not (sans_nom and not str(t["coverArt"]).startswith("mf-")) and _album_de(t["coverArt"]) not in _sans_image() and _album_de(t["coverArt"]) not in po.choisies():
             return (base % "getCoverArt") + f"&id={t['coverArt']}&size=600"
         # pas d'image chez Navidrome (ou celle, fausse, du fourre-tout « [Unknown Album] ») : celle trouvée par le serveur
         q = {"artiste": t.get("artist") or "", "album": "" if sans_nom else (t.get("album") or ""), "titre": t.get("title") or ""}
@@ -739,7 +739,36 @@ def _sans_image() -> set:
 
 @app.get("/api/pochettes/sans-image")
 def pochettes_sans_image(p: dict = Depends(joueur)):
-    return JSONResponse({"albums": sorted(_sans_image())}, headers={"Cache-Control": "private, max-age=3600"})
+    return JSONResponse({"albums": sorted(_sans_image()), "choisies": po.choisies()}, headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/api/pochettes/propositions")
+def pochettes_propositions(artiste: str = "", album: str = "", p: dict = Depends(joueur)):
+    """Plusieurs pochettes possibles pour un album : un adulte choisit la bonne."""
+    if p.get("type") != "parent":
+        raise HTTPException(403, "Seul un adulte peut changer une pochette.")
+    if not album.strip():
+        raise HTTPException(400, "Album inconnu.")
+    return {"propositions": po.propositions(artiste, album)}
+
+
+@app.get("/api/pochettes/proposition/{ident}")
+def pochettes_proposition(ident: str, p: dict = Depends(joueur)):
+    d = po.image_proposee(ident)
+    if not d:
+        raise HTTPException(404, "Image introuvable.")
+    return Response(d, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
+
+
+@app.post("/api/pochettes/choisir")
+def pochettes_choisir(corps: dict = Body(...), p: dict = Depends(joueur)):
+    if p.get("type") != "parent":
+        raise HTTPException(403, "Seul un adulte peut changer une pochette.")
+    try:
+        le = po.choisir(str(corps.get("albumId") or ""), str(corps.get("artiste") or ""), str(corps.get("album") or ""), str(corps.get("id") or ""))
+    except ValueError as e:
+        raise HTTPException(409, str(e))
+    return {"le": le}
 
 
 # ---------------------------------------------------------------- pochettes manquantes (Deezer / iTunes, en cache)

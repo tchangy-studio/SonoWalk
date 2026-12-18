@@ -225,6 +225,14 @@ def test_albums_sans_pochette(enfant_nav, web):
     assert r.status_code == 200 and isinstance(r.json()["albums"], list)
 
 
+def test_choisir_pochette_reserve_aux_adultes(enfant_nav, web):
+    """Changer une pochette : réservé aux adultes (un enfant reçoit 403), et liste des choix renvoyée avec les albums sans image."""
+    assert web.get("/api/pochettes/propositions", params={"album": "X"}).status_code == 401
+    assert enfant_nav.get("/api/pochettes/propositions", params={"artiste": "Cassius", "album": "1999"}).status_code == 403
+    assert enfant_nav.post("/api/pochettes/choisir", json={"albumId": "a", "album": "1999", "id": "x"}).status_code == 403
+    assert isinstance(enfant_nav.get("/api/pochettes/sans-image").json()["choisies"], dict)
+
+
 def test_deconnexion(enfant_nav):
     assert enfant_nav.post("/api/deconnexion").status_code == 200
     assert enfant_nav.get("/api/moi").status_code == 401

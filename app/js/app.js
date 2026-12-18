@@ -551,30 +551,67 @@ function pochetteVide(nom = '') {
 // plus.titre (un morceau) ou plus.id (un album) : le serveur s'en sert quand le nom de l'album ne donne rien ; plus.image : image déjà connue (logo d'une radio)
 // Albums dont Navidrome n'a que son image par défaut (18/12) : la liste vient du serveur, gardée sur l'appareil
 let albumsSansImage = new Set((() => { try { return JSON.parse(localStorage.getItem('sonowalk.sansImage') || '[]'); } catch { return []; } })());
+let pochettesChoisies = (() => { try { return JSON.parse(localStorage.getItem('sonowalk.choisies') || '{}'); } catch { return {}; } })();
+const albumDe = (coverArt) => (/^(?:al|dc)-([^_:]+)/.exec(String(coverArt || '')) || [])[1] || '';
 function sansImage(coverArt) {
-  const m = /^(?:al|dc)-([^_:]+)/.exec(String(coverArt || ''));
-  return !!m && albumsSansImage.has(m[1]);
+  const a = albumDe(coverArt);
+  return !!a && (albumsSansImage.has(a) || a in pochettesChoisies);
 }
 async function chargerSansImage() {
   const r = await api('/api/pochettes/sans-image').catch(() => null);
   if (!r?.ok || !Array.isArray(r.data.albums)) return;
   albumsSansImage = new Set(r.data.albums);
-  try { localStorage.setItem('sonowalk.sansImage', JSON.stringify(r.data.albums)); } catch { /* stockage plein */ }
+  pochettesChoisies = r.data.choisies || {};
+  try { localStorage.setItem('sonowalk.sansImage', JSON.stringify(r.data.albums)); localStorage.setItem('sonowalk.choisies', JSON.stringify(pochettesChoisies)); } catch { /* stockage plein */ }
 }
 function poserPochette(img, coverArt, taille, nom, artiste = '', plus = {}) {
-  if (sansImage(coverArt)) coverArt = null;          // image par défaut de Navidrome : on prend celle trouvée par le serveur
+  const idAlbum = albumDe(coverArt) || plus.albumId || '';
+  const choisie = pochettesChoisies[idAlbum];         // pochette choisie par un adulte (18/12) : elle passe avant tout
+  if (sansImage(coverArt) || choisie) coverArt = null;          // image par défaut de Navidrome : on prend celle trouvée par le serveur
   // « [Unknown Album] » est un fourre-tout : Navidrome lui donne l'image d'un de ses dossiers, fausse pour les autres titres.
   // On ne garde alors que l'image contenue dans le fichier lui-même (identifiant « mf-… »).
   const sansNom = /^\[?unknown album\]?$/i.test(String(nom || '').trim());
   if (sansNom && !String(coverArt || '').startsWith('mf-')) coverArt = null;
   const vide = pochetteVide(sansNom && plus.titre ? plus.titre : nom);
   // v : à changer quand le serveur corrige ses recherches de pochettes (sinon le téléphone garde l'ancienne image en cache)
-  const quoi = { artiste: artiste || '', album: nom, ...(plus.titre ? { titre: plus.titre } : {}), ...(plus.id ? { id: plus.id } : {}), v: '4' };
+  const quoi = { artiste: artiste || '', album: nom, ...(plus.titre ? { titre: plus.titre } : {}), ...(plus.id ? { id: plus.id } : {}), v: '4',
+    ...(choisie ? { c: String(Math.round(choisie)) } : {}) };
   const enLigne = !etat.horsLigne && nom && !plus.image ? `/api/pochette?${new URLSearchParams(quoi)}` : null;
   const essais = [plus.image, coverArt ? etat.api.pochette(coverArt, taille) : null, enLigne, vide].filter(Boolean);
   let i = 0;
   img.onerror = () => { i += 1; if (i < essais.length) img.src = essais[i]; else img.onerror = null; };
   img.src = essais[0];
+}
+
+async function choisirPochette(a, idAlbum, img) {
+  const grille = document.createElement('div');
+  grille.className = 'choix-pochettes';
+  grille.innerHTML = '<p class="discret">Recherche des pochettes…</p>';
+  const d = fenetre(`Pochette de « ${a.name} »`, [grille]);
+  const fermer = document.createElement('button');
+  fermer.className = 'bouton secondaire'; fermer.textContent = 'Fermer'; fermer.onclick = () => d.close();
+  d.querySelector('.fenetre-contenu').append(fermer);
+  const r = await api(`/api/pochettes/propositions?${new URLSearchParams({ artiste: a.artist || '', album: a.name || '' })}`);
+  if (!r.ok) { grille.innerHTML = ''; grille.textContent = r.data.detail || 'Recherche impossible.'; return; }
+  if (!r.data.propositions.length) { grille.textContent = 'Aucune pochette trouvée pour cet album.'; return; }
+  grille.replaceChildren(...r.data.propositions.map((p) => {
+    const b = document.createElement('button');
+    b.className = 'choix-pochette';
+    b.innerHTML = '<img alt="" loading="lazy"><small></small>';
+    b.querySelector('img').src = `/api/pochettes/proposition/${p.id}`;
+    b.querySelector('img').onerror = () => b.remove();               // image disparue : on ne la propose pas
+    b.querySelector('small').textContent = `${p.source} · ${p.artiste} — ${p.nom}`;
+    b.onclick = async () => {
+      const c = await api('/api/pochettes/choisir', { methode: 'POST', json: { albumId: idAlbum, artiste: a.artist || '', album: a.name || '', id: p.id } });
+      if (!c.ok) { toast(c.data.detail || 'Choix impossible.'); return; }
+      pochettesChoisies = { ...pochettesChoisies, [idAlbum]: c.data.le };
+      try { localStorage.setItem('sonowalk.choisies', JSON.stringify(pochettesChoisies)); } catch { /* plein */ }
+      poserPochette(img, null, 600, a.name, a.artist, { albumId: idAlbum });
+      d.close();
+      toast('Pochette changée pour tout le monde');
+    };
+    return b;
+  }));
 }
 
 // ---------- Bibliothèque ----------
@@ -585,7 +622,7 @@ function carteAlbum(a) {
   // « Titres sans album » d'un seul artiste : sa photo ; de plusieurs artistes : le disque générique
   const seul = a.sansAlbum && a.artist && !/ titres · \d+ artistes$/.test(a.artist);
   poserPochette(b.querySelector('img'), a.coverArt, 300, a.name, a.artist,
-    seul && !etat.horsLigne ? { image: `/api/artiste/image?v=2&nom=${encodeURIComponent(a.artist)}` } : { id: a.id });
+    seul && !etat.horsLigne ? { image: `/api/artiste/image?v=2&nom=${encodeURIComponent(a.artist)}` } : { id: a.id, albumId: a.id });
   b.querySelector('b').textContent = a.name;
   b.querySelector('small').textContent = a.artist || '';
   b.onclick = () => (a.ids ? ouvrirGroupe(a) : ouvrirAlbum(a.id));
@@ -998,7 +1035,14 @@ async function ouvrirAlbum(id, pret = null) {
   if (!a.coverArt && a.name === 'Titres sans album' && premier) {
     // pas d'album : l'image du premier morceau, retrouvée par le serveur d'après son artiste et son titre
     poserPochette(zone.querySelector('img'), premier.coverArt, 600, '[Unknown Album]', premier.artist, { titre: premier.title });
-  } else poserPochette(zone.querySelector('img'), a.coverArt, 600, a.name, a.artist);
+  } else poserPochette(zone.querySelector('img'), a.coverArt, 600, a.name, a.artist, { albumId: id });
+  // pochette fausse ou absente : un adulte choisit parmi plusieurs propositions (18/12)
+  if (etat.profil?.type === 'parent' && !etat.horsLigne && a.name !== 'Titres sans album' && !a.melange) {
+    const b = document.createElement('button');
+    b.className = 'bouton secondaire'; b.textContent = 'Pochette…';
+    b.onclick = () => choisirPochette(a, id, zone.querySelector('img'));
+    zone.querySelector('.rangee-boutons').append(b);
+  }
   zone.querySelector('h1').textContent = a.name;
   zone.querySelector('p').textContent = [a.artist, a.year].filter(Boolean).join(' · ');
   const titres = a.song || [];
