@@ -1182,6 +1182,7 @@ async function fileNative() {
     const c = t.coverArt ? String(t.coverArt) : '';
     return { id: String(t.id), uri: t.radio ? t.url : gardes.has(t.id) ? `natif:hl/${t.id}` : etat.api.flux(t.id, t.suffix),
       titre: t.title || '', artiste: t.artist || '', album: t.album || '', duree: t.duration || 0, radio: !!t.radio,
+      piste: Number(t.track) || 0, albumId: t.albumId ? String(t.albumId) : '',
       pochette: t.image || (c ? etat.api.pochette(c, 600) : ''), cle: c ? (c.startsWith('tel-a') ? `tel:${c.slice(5)}` : `srv:${c}`) : '',
       // pas d'image dans le fichier : la pochette trouvée par le serveur, comme dans la page (07/12, notification Android)
       secours: !t.radio && !c.startsWith('tel-a') && (t.album || t.title)
@@ -1540,7 +1541,7 @@ function restaurerReprise({ lecture = true } = {}) {
 // ---------- Reprendre sur cet appareil (18/12) ----------
 // Chaque appareil dit au serveur où il en est (titre, position, file). En ouvrant SonoWalk ailleurs avec le même profil,
 // un bandeau propose « Reprendre ici » ; l'appareil d'avant, s'il jouait encore, se met en pause tout seul.
-const APPAREIL = (() => {
+const APPAREIL = (NATIF && natif.appareil()) || (() => {
   try {
     let a = localStorage.getItem('sonowalk.appareil');
     if (!a) { a = crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`; localStorage.setItem('sonowalk.appareil', a); }
@@ -1562,6 +1563,7 @@ function cleFile(file) {
 }
 const partage = { cle: '', envoye: 0, index: -1, enLecture: null, le: 0, enCours: false };
 async function partagerReprise(force = false) {
+  if (NATIF) return;                                // dans l'appli, c'est le service de lecture qui s'en charge (Reprise.kt)
   if (!etat.profil || etat.profil.local || etat.horsLigne || etat.diffusion || etat.index < 0 || !etat.file.length || partage.enCours) return;
   const enLecture = !audio.paused;
   if (!force && partage.index === etat.index && partage.enLecture === enLecture && (!enLecture || Date.now() - partage.envoye < 15000)) return;
@@ -1741,12 +1743,13 @@ function reglageFondu() { try { return Math.max(0, Math.min(12, Number(localStor
 function afficherFondu() {
   const champ = $('#fondu'), sortie = $('#fondu-val');
   if (!champ) return;
-  if (NATIF) { champ.disabled = true; sortie.textContent = 'bientôt'; champ.closest('label').title = "Fondu enchaîné : bientôt dans l'appli Android"; return; }
+  if (NATIF) natif.fondu(reglageFondu());        // dans l'appli, c'est elle qui fait le fondu
   champ.value = String(reglageFondu());
   sortie.textContent = reglageFondu() ? `${reglageFondu()} s` : 'non';
 }
 $('#fondu')?.addEventListener('input', (e) => {
   try { localStorage.setItem(cleFondu(), String(e.target.value)); } catch { /* stockage refusé */ }
+  if (NATIF) natif.fondu(Number(e.target.value));
   afficherFondu();
 });
 let fonduDepuis = null;

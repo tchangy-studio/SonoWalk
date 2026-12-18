@@ -42,6 +42,11 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.guava.future
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import android.os.SystemClock
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
  * Le cœur de l'appli : lit la musique en arrière-plan (file entière, même écran éteint), passe le son dans
@@ -70,6 +75,17 @@ class ServiceLecture : MediaLibraryService() {
     private var avance: Job? = null
     private var gardees = setOf<String>()
     private var enPauseDepuis = 0L
+    // fondu enchaîné (18/12) : un deuxième lecteur, sans focus audio, rejoue la fin du titre qui s'éteint pendant que
+    // le lecteur principal passe au suivant et monte ; préparé quelques secondes avant, à la bonne position
+    private lateinit var queue: ExoPlayer
+    private var fonduPrepare: String? = null
+    private var fonduSaute: String? = null
+    private var enFondu = false
+    private var fonduDebut = 0L
+    private var fonduDuree = 0L
+    private var fonduVolume = 1f
+    private var notreSaut = false
+    private lateinit var reprise: Reprise
 
     override fun onCreate() {
         super.onCreate()
@@ -105,8 +121,22 @@ class ServiceLecture : MediaLibraryService() {
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
+        queue = ExoPlayer.Builder(this, usine)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(sources))
+            .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), false)
+            .build()
+        reprise = Reprise(relais, biblio.reglages)
+        portee.launch {
+            while (isActive) {
+                runCatching { surveillerFondu() }
+                runCatching { reprise.peutEtre(lecteur, portee) { ou -> lecteur.pause(); android.widget.Toast.makeText(applicationContext, "La musique continue sur $ou", android.widget.Toast.LENGTH_LONG).show() } }
+                delay(if (enFondu || fonduPrepare != null) 40 else 250)
+            }
+        }
         lecteur.addListener(object : Player.Listener {
             override fun onMediaItemTransition(item: MediaItem?, raison: Int) {
+                if (enFondu && !notreSaut) finirFondu()      // titre changé à la main pendant un fondu
+                notreSaut = false
                 val avant = precedent
                 // écoutes notées par le serveur pour ce qui se joue depuis Android Auto (la page note les siennes)
                 if (raison == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO && avant != null && avant.startsWith("srv:t:") && biblio.reglages.serveurConfigure)
@@ -118,7 +148,7 @@ class ServiceLecture : MediaLibraryService() {
             // reprise après une longue pause (15/12) : on repart d'une connexion neuve au lieu d'attendre l'ancienne
             override fun onPlayWhenReadyChanged(joue: Boolean, raison: Int) {
                 val maintenant = android.os.SystemClock.elapsedRealtime()
-                if (!joue) { enPauseDepuis = maintenant; return }
+                if (!joue) { enPauseDepuis = maintenant; annulerFondu(); return }
                 val longue = enPauseDepuis > 0 && maintenant - enPauseDepuis > 20_000
                 enPauseDepuis = 0
                 val radio = lecteur.currentMediaItem?.mediaMetadata?.mediaType == androidx.media3.common.MediaMetadata.MEDIA_TYPE_RADIO_STATION
@@ -170,6 +200,80 @@ class ServiceLecture : MediaLibraryService() {
         }
     }
 
+    // ---------------------------------------------------------------- fondu enchaîné
+    /** Pas de fondu entre deux titres qui se suivent sur un même album (albums enchaînés, concerts), ni pour une radio. */
+    private fun doitFondre(a: MediaItem, b: MediaItem): Boolean {
+        val ma = a.mediaMetadata; val mb = b.mediaMetadata
+        if (a.mediaId == b.mediaId || ma.mediaType == MediaMetadata.MEDIA_TYPE_RADIO_STATION || mb.mediaType == MediaMetadata.MEDIA_TYPE_RADIO_STATION) return false
+        val memeAlbum = ma.albumTitle != null && ma.albumTitle.toString() == mb.albumTitle?.toString() &&
+            (ma.extras?.getString("albumId") ?: "") == (mb.extras?.getString("albumId") ?: "")
+        val ta = ma.trackNumber; val tb = mb.trackNumber
+        return !(!lecteur.shuffleModeEnabled && memeAlbum && ta != null && tb != null && tb == ta + 1)
+    }
+
+    private fun surveillerFondu() {
+        if (enFondu) { avancerFondu(); return }
+        val s = biblio.reglages.fondu
+        val cur = lecteur.currentMediaItem
+        if (s <= 0 || cur == null || !lecteur.isPlaying || lecteur.repeatMode == Player.REPEAT_MODE_ONE || !lecteur.hasNextMediaItem()) { annulerFondu(); return }
+        val d = lecteur.duration
+        if (d == C.TIME_UNSET || d < s * 3000L || fonduSaute == cur.mediaId) return
+        val suivant = lecteur.getMediaItemAt(lecteur.nextMediaItemIndex)
+        if (!doitFondre(cur, suivant)) return
+        val debut = d - s * 1000L
+        val pos = lecteur.currentPosition
+        if (pos < debut - 5000) { annulerFondu(); return }
+        if (fonduPrepare != cur.mediaId) {
+            queue.setMediaItem(cur, debut); queue.volume = 0f; queue.playWhenReady = false; queue.prepare()
+            fonduPrepare = cur.mediaId
+        }
+        if (pos < debut) return
+        if (pos - debut > 400 || queue.playbackState != Player.STATE_READY) {
+            if (pos - debut > 400) { fonduSaute = cur.mediaId; annulerFondu() }   // trop tard (fin pas encore chargée) : enchaînement normal
+            return
+        }
+        // c'est parti : la fin du titre continue sur le deuxième lecteur, le principal passe au suivant et monte
+        fonduVolume = lecteur.volume
+        queue.volume = fonduVolume
+        queue.play()
+        enFondu = true; fonduDebut = SystemClock.elapsedRealtime(); fonduDuree = s * 1000L
+        ecouteFinie(cur)
+        lecteur.volume = 0f
+        notreSaut = true
+        lecteur.seekToNextMediaItem()
+    }
+
+    private fun avancerFondu() {
+        val x = ((SystemClock.elapsedRealtime() - fonduDebut).toFloat() / fonduDuree).coerceIn(0f, 1f)
+        lecteur.volume = fonduVolume * sin(x * PI / 2).toFloat()
+        queue.volume = fonduVolume * cos(x * PI / 2).toFloat()
+        if (x >= 1f) finirFondu()
+    }
+
+    private fun finirFondu() {
+        if (enFondu) lecteur.volume = fonduVolume
+        enFondu = false
+        fonduPrepare = null
+        queue.stop(); queue.clearMediaItems()
+    }
+
+    private fun annulerFondu() {
+        if (enFondu) finirFondu()
+        else if (fonduPrepare != null) { fonduPrepare = null; queue.stop(); queue.clearMediaItems() }
+    }
+
+    /** Le titre qui s'éteint compte comme écouté (sans fondu, c'est la fin normale du titre qui le note). */
+    private fun ecouteFinie(item: MediaItem) {
+        if (!biblio.reglages.serveurConfigure || item.mediaMetadata.mediaType == MediaMetadata.MEDIA_TYPE_RADIO_STATION) return
+        val id = item.mediaId
+        val sid = when {
+            id.startsWith("srv:t:") -> id.removePrefix("srv:t:")
+            id.startsWith("app:") && !id.startsWith("app:tel-") -> id.removePrefix("app:")
+            else -> null
+        } ?: return
+        portee.launch { biblio.serveur.ecoute(sid) }
+    }
+
     override fun onGetSession(controleur: MediaSession.ControllerInfo): MediaLibrarySession = session
 
     override fun onTaskRemoved(rootIntent: Intent?) {
@@ -181,6 +285,7 @@ class ServiceLecture : MediaLibraryService() {
         portee.cancel()
         session.release()
         lecteur.release()
+        queue.release()
         super.onDestroy()
     }
 

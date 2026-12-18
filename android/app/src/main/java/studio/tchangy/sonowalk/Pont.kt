@@ -90,6 +90,8 @@ class Pont(private val a: MainActivity) {
             FloatArray(10) { (g?.optDouble(it, 0.0) ?: 0.0).toFloat() })
     }
 
+    @JavascriptInterface fun fondu(secondes: Int) { reglages.fondu = secondes }
+    @JavascriptInterface fun appareil(): String = reglages.appareil
     @JavascriptInterface fun spectre(): String = Egaliseur.spectre
     @JavascriptInterface fun etat(): String = a.etat
 
@@ -121,6 +123,7 @@ class Pont(private val a: MainActivity) {
         }
         val extras = Bundle().apply {
             putString("cle", cle); putString("js", o.optString("js")); putString("uri", o.optString("uri"))
+            o.optString("albumId").takeIf { it.isNotBlank() }?.let { putString("albumId", it) }   // fondu : même album ?
             putString("pochette", o.optString("cle").ifBlank { null })
             // pochette trouvée par le serveur (/api/pochette, sans jeton) : c'est elle que la page affiche, on la donne aussi
             // à la notification (07/12 : sans elle, les titres sans image dans le fichier n'avaient pas de pochette)
@@ -129,6 +132,7 @@ class Pont(private val a: MainActivity) {
         val radio = o.optBoolean("radio")
         val md = MediaMetadata.Builder().setTitle(o.optString("titre")).setArtist(o.optString("artiste"))
             .setAlbumTitle(o.optString("album").ifBlank { null }).setArtworkUri(pochette)
+            .setTrackNumber(o.optInt("piste").takeIf { it > 0 })
             .setIsPlayable(true).setIsBrowsable(false)
             .setMediaType(if (radio) MediaMetadata.MEDIA_TYPE_RADIO_STATION else MediaMetadata.MEDIA_TYPE_MUSIC)
             .setDurationMs(o.optLong("duree").takeIf { it > 0 }?.times(1000))

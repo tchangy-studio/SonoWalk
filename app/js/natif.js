@@ -67,6 +67,8 @@ export const natif = NATIF ? {
   skin: (id) => P.skin(String(id || '')),
   barres: (couleur, clair) => P.barres(couleur, !!clair),
   egaliseur: (r) => P.egaliseur(JSON.stringify(r || {})),
+  fondu: (s) => P.fondu?.(Number(s) || 0),            // fondu enchaîné, fait par l'appli (deux lecteurs)
+  appareil: () => P.appareil?.() || '',               // identifiant du téléphone pour « reprendre sur cet appareil »
   spectre: () => { const s = P.spectre(); return s ? s.split(',').map(Number) : null; },
   telephone: (m, args = {}) => appel('telephone', { m, ...args }),
   empreinte: (args = {}) => appel('empreinte', args),            // empreinte d'Android (Empreinte.kt)

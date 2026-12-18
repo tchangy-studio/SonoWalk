@@ -17,6 +17,10 @@ class Reglages(context: Context) {
     var sel: String get() = p.getString("sel", "") ?: ""; set(v) = p.edit().putString("sel", v).apply()
     var profilNom: String get() = p.getString("profil_nom", "") ?: ""; set(v) = p.edit().putString("profil_nom", v).apply()
     var skin: String get() = p.getString("skin", "retro-99") ?: "retro-99"; set(v) = p.edit().putString("skin", v).apply()
+    /** Fondu enchaîné entre les titres, en secondes (0 = sans), réglé dans la page pour le profil ouvert. */
+    var fondu: Int get() = p.getInt("fondu", 0); set(v) = p.edit().putInt("fondu", v.coerceIn(0, 12)).apply()
+    /** Identifiant de ce téléphone pour « reprendre sur cet appareil » (tiré au hasard une fois, rien d'autre). */
+    val appareil: String get() = p.getString("appareil", null) ?: java.util.UUID.randomUUID().toString().also { p.edit().putString("appareil", it).apply() }
 
     val serveurConfigure get() = serveurType != null && serveurUrl.isNotBlank() && utilisateur.isNotBlank() && jeton.isNotBlank()
 
