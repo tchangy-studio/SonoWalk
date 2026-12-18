@@ -542,3 +542,31 @@ body.mode-telephone #onglets [data-ecran="upgrade"], body.mode-telephone #garder
 .import-playlist input[type=url], .import-playlist input[type=text] { padding: .55em .7em; border-radius: 8px; border: 1px solid #8884; font: inherit; }
 .import-playlist .choisir-fichier { text-align: center; cursor: pointer; }
 .import-playlist .absents-import { max-height: 14em; overflow: auto; margin: .3em 0; padding-left: 1.2em; font-size: .9em; }
+
+/* Mon bilan de l'année (18/12) */
+.bilan { display: flex; flex-direction: column; gap: 14px; max-width: 34em; }
+.bilan-annees { display: flex; gap: 6px; flex-wrap: wrap; }
+.bilan-carte { border-radius: 18px; padding: 18px 18px 20px; color: #fff; background: linear-gradient(135deg, #3a1c71, #d76d77 60%, #ffaf7b); }
+.bilan-carte small { opacity: .85; text-transform: uppercase; letter-spacing: .08em; font-size: .72em; }
+.bilan-carte h3 { margin: .2em 0 .3em; font-size: 1.5em; line-height: 1.15; }
+.bilan-gros { font-size: 2.6em; font-weight: 800; margin: .1em 0; line-height: 1; }
+.bilan-sous { opacity: .9; margin: .2em 0 0; }
+.bilan-artiste { background: linear-gradient(135deg, #0f2027, #2c5364 55%, #00b4db); }
+.bilan-artiste h3 { font-size: 2.1em; }
+.bilan-titres { background: linear-gradient(135deg, #1d976c, #93f9b9); color: #0b2b1d; }
+.bilan-albums { background: linear-gradient(135deg, #f7971e, #ffd200); color: #3a2400; }
+.bilan-habitudes { background: linear-gradient(135deg, #8e2de2, #4a00e0); }
+.bilan-vide { background: linear-gradient(135deg, #485563, #29323c); }
+.bilan-liste { margin: .6em 0 0; padding-left: 1.3em; }
+.bilan-pistes { list-style: none; margin: .6em 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.bilan-pistes li { display: grid; grid-template-columns: 1.6em 48px 1fr; align-items: center; gap: 10px; }
+.bilan-pistes .rang { font-size: 1.4em; font-weight: 800; text-align: center; }
+.bilan-pistes img { width: 48px; height: 48px; border-radius: 6px; object-fit: cover; }
+.bilan-pistes b, .bilan-pistes small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-transform: none; letter-spacing: 0; font-size: inherit; }
+.bilan-pistes small { font-size: .85em; }
+.bilan-grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; margin-top: .6em; }
+.bilan-grille figure { margin: 0; }
+.bilan-grille img { width: 100%; aspect-ratio: 1; border-radius: 8px; object-fit: cover; box-shadow: 0 4px 12px #0004; }
+.bilan-grille figcaption b { display: block; font-size: .85em; margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bilan-grille figcaption small { text-transform: none; letter-spacing: 0; }
+.bilan-faits { margin: .6em 0 0; padding-left: 1.1em; display: flex; flex-direction: column; gap: 6px; }

@@ -266,6 +266,32 @@ def test_importer_une_playlist(enfant_nav):
     assert enfant_nav.post("/api/playlists/importer", json={}).status_code == 400
 
 
+def test_bilan_de_l_annee(enfant_nav):
+    """Bilan (18/12) : une écoute validée passe par SonoWalk (/rest/scrobble), arrive à Navidrome et compte dans le bilan."""
+    vide = enfant_nav.get("/api/moi/bilan").json()
+    assert vide["ecoutes"] == 0
+    for _ in range(3):
+        r = enfant_nav.get("/rest/scrobble", params=sub("", id=ETAT["titre"], submission="true"))
+        assert r.status_code == 200 and r.json()["subsonic-response"]["status"] == "ok", r.text
+        time.sleep(1.1)                      # instants différents : trois écoutes distinctes
+    r = enfant_nav.get("/rest/scrobble", params=sub("", id=ETAT["titre"], submission="false"))   # « en cours » : pas une écoute
+    assert r.status_code == 200
+    faux = enfant_nav.get("/rest/scrobble", params={**sub("", id=ETAT["titre"]), "t": "0" * 32})   # mauvais jeton : refusé, pas noté
+    assert faux.json()["subsonic-response"]["status"] == "failed"
+    for _ in range(20):
+        b = enfant_nav.get("/api/moi/bilan").json()
+        if b.get("ecoutes") == 3:
+            break
+        time.sleep(0.5)
+    assert b["ecoutes"] == 3, b
+    assert b["profil"] == "Léo"
+    assert b["top_titres"][0]["titre"] == "Premier" and b["top_titres"][0]["ecoutes"] == 3
+    assert b["top_artistes"][0]["artiste"] == "Artiste Test"
+    assert b["minutes"] == 0 and b["titres_differents"] == 1          # 3 × 5 s
+    n = enfant_nav.get("/rest/getSong", params=sub("", id=ETAT["titre"])).json()["subsonic-response"]["song"]
+    assert n.get("playCount") == 3, n                                 # Navidrome a bien reçu les écoutes
+
+
 def test_deconnexion(enfant_nav):
     assert enfant_nav.post("/api/deconnexion").status_code == 200
     assert enfant_nav.get("/api/moi").status_code == 401

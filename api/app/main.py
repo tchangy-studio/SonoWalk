@@ -29,6 +29,7 @@ from . import bibliotheque as bi
 from . import egalise as eg
 from . import spectre as sp
 from . import import_playlists as ip
+from . import ecoutes as ec
 
 log = logging.getLogger("sonowalk")
 # nos messages d'information (reprises de diffusion, égaliseur, radios) vont dans le journal du conteneur
@@ -76,6 +77,7 @@ async def _demarrage():
     import anyio
     anyio.to_thread.current_default_thread_limiter().total_tokens = 200
     pf.initialiser()
+    ec.initialiser()
     ra.initialiser()
 
 
@@ -1282,6 +1284,62 @@ def tele_recherche(s: str, q: str):
             "albums": [_album_tele(p["id"], a) for a in r.get("album") or []],
             "titres": [_titre_tele(t) | {"image": _image(p["id"], t.get("coverArt"), 120)} for t in r.get("song") or []],
             "radios": [{"id": x["id"], "nom": x["nom"], "genre": ra.infos(x)} for x in radios_]}
+
+
+# ---------------------------------------------------------------- écoutes et bilan de l'année (18/12)
+def _completer_ecoutes() -> None:
+    """Infos des titres écoutés (titre, artiste, album…), prises à Navidrome juste après l'écoute."""
+    for l in ec.sans_infos():
+        try:
+            s = _sub(l["profil_id"], "getSong", id=l["titre_id"]).get("song") or {}
+            if s:
+                ec.completer(l["id"], s)
+        except Exception:  # noqa: BLE001 — titre disparu : on réessaiera, il restera hors du bilan
+            pass
+
+
+@app.api_route("/api/relais/scrobble", methods=["GET", "POST"])
+async def relais_scrobble(request: Request):
+    """nginx envoie ici /rest/scrobble : on transmet tel quel à Navidrome et, si Navidrome dit « ok », on note l'écoute."""
+    import asyncio
+    corps = await request.body()
+    requete = request.url.query
+    entetes = {"Content-Type": request.headers.get("content-type", "application/x-www-form-urlencoded")} if corps else {}
+    xff = request.headers.get("x-forwarded-for")
+    if xff:
+        entetes["X-Forwarded-For"] = xff
+
+    def transmettre():
+        req = urllib.request.Request(f"{nd.ND}/rest/scrobble?{requete}", data=corps or None, headers=entetes,
+                                     method=request.method)
+        try:
+            with urllib.request.urlopen(req, timeout=20) as r:
+                return r.status, r.headers.get("Content-Type", "application/json"), r.read()
+        except urllib.error.HTTPError as e:
+            return e.code, e.headers.get("Content-Type", "text/plain"), e.read()
+    statut, type_, contenu = await asyncio.to_thread(transmettre)
+    try:
+        champs = urllib.parse.parse_qs(requete) | (urllib.parse.parse_qs(corps.decode()) if corps else {})
+        texte = contenu[:400].decode("utf-8", "ignore")
+        ok = statut == 200 and ('"status":"ok"' in texte.replace(" ", "") or 'status="ok"' in texte)
+        if ok and (champs.get("submission") or ["true"])[0].lower() != "false":
+            pid = ec.profil_du_compte((champs.get("u") or [""])[0])
+            if pid:
+                ids, temps = champs.get("id") or [], champs.get("time") or []
+                for i, tid in enumerate(ids):
+                    le = int(temps[i]) / 1000 if i < len(temps) and temps[i].isdigit() else time.time()
+                    ec.enregistrer(pid, tid, le)
+                threading.Thread(target=_completer_ecoutes, daemon=True).start()
+    except Exception as e:  # noqa: BLE001 — le journal ne doit jamais bloquer l'écoute
+        log.warning("journal des écoutes : %s", e)
+    return Response(content=contenu, status_code=statut, media_type=type_)
+
+
+@app.get("/api/moi/bilan")
+def mon_bilan(annee: int | None = None, p: dict = Depends(joueur)):
+    disponibles = ec.annees(p["id"])
+    a = annee or (disponibles[0] if disponibles else time.localtime().tm_year)
+    return {"profil": p["nom"], "annees": disponibles, **ec.bilan(p["id"], int(a))}
 
 
 # ---------------------------------------------------------------- import de playlists (18/12)
