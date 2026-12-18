@@ -158,6 +158,13 @@ def ranger(album_dir: Path) -> str:
         album_dir = ident.identifier(album_dir)
     ident.pochette(album_dir)
     flacs = sorted(album_dir.rglob("*.flac"))
+    try:   # album reconnu (par SonoWalk Rip ou ici) : son coffret servira à reconnaître le disque suivant
+        import mutagen
+        mbid = ((mutagen.File(flacs[0], easy=True) or {}).get("musicbrainz_albumid") or [""])[0]
+        if re.fullmatch(r"[0-9a-f-]{36}", mbid):
+            ident.retenir(mbid)
+    except Exception:  # noqa: BLE001
+        pass
     neufs = {f: _etiquettes(f) for f in flacs}
     e0 = next(iter(neufs.values()))
     album, artiste = e0["album"] or album_dir.name, e0["artiste"] or album_dir.parent.name
@@ -187,6 +194,26 @@ def ranger(album_dir: Path) -> str:
             couples.append((f, t))
     remplace = candidats and len(couples) >= max(1, len(flacs) // 2)
 
+    disques_neufs = {e["disque"] for e in neufs.values()}
+    if not remplace and candidats and not couples and disques_neufs.isdisjoint({int(t.get("discNumber") or 1) for t in candidats}):
+        # un autre disque du même album (CD 2 d'un coffret) : il rejoint le dossier du disque déjà là (18/12)
+        dossier = max({os.path.dirname(_chemin(t)) for t in candidats},
+                      key=lambda d: sum(os.path.dirname(_chemin(t)) == d for t in candidats))
+        cible = MUSIQUE / dossier
+        if not any((cible / f.relative_to(album_dir)).exists() for f in album_dir.rglob("*")
+                   if f.is_file() and f.suffix.lower() in AUDIO):
+            for f in list(album_dir.rglob("*")):
+                if not f.is_file():
+                    continue
+                dst = cible / f.relative_to(album_dir)
+                if dst.exists():      # pochette déjà là (celle du disque 1) : on garde la sienne
+                    _deplacer(f, CORBEILLE / time.strftime("%Y%m%d-%H%M") / dossier / f.name)
+                else:
+                    _deplacer(f, dst)
+            shutil.rmtree(album_dir, ignore_errors=True)
+            _nettoyer(album_dir.parent)
+            _scanner(_service())
+            return f"disque {sorted(disques_neufs)} ajouté à {dossier} ({len(flacs)} titres)"
     if not remplace:
         cible = _libre(MUSIQUE / album_dir.parent.name / album_dir.name)
         _deplacer(album_dir, cible)
