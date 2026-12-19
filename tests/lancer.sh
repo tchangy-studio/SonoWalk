@@ -22,6 +22,8 @@ docker run --rm --network none -v "$RACINE/app":/app:ro -v "$RACINE/tests/js":/t
   >> tests/dernier.txt 2>&1 || { cat tests/dernier.txt; echo "ÉCHEC : fondu enchaîné"; exit 1; }
 docker run --rm --network none -v "$RACINE/app":/app:ro -v "$RACINE/tests/js":/t:ro node:22-alpine node /t/vitesse.test.mjs \
   >> tests/dernier.txt 2>&1 || { cat tests/dernier.txt; echo "ÉCHEC : slowed / nightcore"; exit 1; }
+docker run --rm --network none -v "$RACINE/app":/app:ro -v "$RACINE/tests/js":/t:ro node:22-alpine node /t/soutiens.test.mjs \
+  >> tests/dernier.txt 2>&1 || { cat tests/dernier.txt; echo "ÉCHEC : liste des soutiens"; exit 1; }
 # 2) trois titres de test (5 s, tagués)
 mkdir -p "$TMP/musique/Artiste Test/Album Test" "$TMP/navidrome" "$TMP/api"
 docker run --rm -v "$TMP/musique":/m --entrypoint sh "$API_IMAGE" -c '

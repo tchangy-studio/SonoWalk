@@ -106,6 +106,10 @@ Fait en binôme avec Claude, sur le temps libre d'un papa de 4 enfants.
 Si SonoWalk te plaît, un café est toujours apprécié :
 [ko-fi.com/tchangystudio](https://ko-fi.com/tchangystudio) ☕
 
+Tu veux apparaître dans les remerciements de l'appli (menu du profil → « À propos et soutiens ») ?
+Écris « SonoWalk » dans ton message Ko-fi. Ton nom n'apparaît que dans SonoWalk, pas dans les autres
+applis Tchangy Studio, et il est retiré sur simple demande.
+
 ## Licence
 
 [MIT](LICENSE) © 2026 Tchangy Studio

@@ -11,6 +11,7 @@ import { Egaliseur, BANDES, NOMS_BANDES, PREREGLAGES, REGLAGE_DEFAUT, normaliser
 import { AudioWeb, doitFondre, appliquerVitesse } from './audio-web.js';
 import { Karaoke } from './karaoke.js';
 import { ouvrirBilan } from './bilan.js';
+import { ouvrirApropos } from './apropos.js';
 import { initParoles } from './paroles.js';
 import { NATIF, natif, AudioNatif, ApiTelephone, profilTelephone, garderProfilTelephone, demanderServeur, afficherBienvenue,
   completerProfils, completerMenu, afficherBoutique, carteFileGardee } from './natif.js';
@@ -411,7 +412,8 @@ function ouvrirMenuMoi() {
     <button type="button" class="menu-moi-item" data-m="profils"><span>⇄</span>Changer de profil</button>
     ${!p.local && !etat.horsLigne ? `<button type="button" class="menu-moi-item" data-m="bilan"><span>🎁</span>Mon bilan ${new Date().getFullYear()}</button>` : ''}
     ${p.type === 'parent' ? `<button type="button" class="menu-moi-item" data-m="gerer"><span>⚙</span>Gérer les profils et la maison</button>
-    <a class="menu-moi-item" href="/telecharger/SonoWalk-Rip.exe" download><span>💿</span>SonoWalk Rip pour Windows (rip des CD)</a>` : ''}`;
+    <a class="menu-moi-item" href="/telecharger/SonoWalk-Rip.exe" download><span>💿</span>SonoWalk Rip pour Windows (rip des CD)</a>` : ''}
+    <button type="button" class="menu-moi-item" data-m="apropos"><span>ℹ</span>À propos et soutiens</button>`;
   const pastille = zone.querySelector('.pastille');
   peindreAvatar(pastille, p);
   zone.querySelector('b').textContent = p.nom;
@@ -420,6 +422,7 @@ function ouvrirMenuMoi() {
   zone.querySelector('[data-m="profils"]').onclick = () => { d.close(); actions_profils(); };
   const bb = zone.querySelector('[data-m="bilan"]');
   if (bb) bb.onclick = () => { d.close(); ouvrirBilan({ api, fenetre, poserPochette, toast }); };
+  zone.querySelector('[data-m="apropos"]').onclick = () => { d.close(); ouvrirApropos({ fenetre }); };
   const g = zone.querySelector('[data-m="gerer"]');
   if (g) g.onclick = () => { d.close(); ouvrirGerer(); };
   if (p.type === 'parent' && !p.local) etatEmpreinte(etat.profils.find((x) => x.id === p.id) || p).then((actif) => {
