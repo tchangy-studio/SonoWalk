@@ -114,9 +114,57 @@ def _etiquettes(fichier: Path) -> dict:
         return {"titre": fichier.stem, "album": "", "artiste": "", "piste": 0, "disque": 1}
 
 
+def _propre_dossier(s: str) -> str:
+    s = re.sub(r'[\\/:*?"<>|]+', " ", unicodedata.normalize("NFC", s or "")).strip(" .")
+    return re.sub(r"\s+", " ", s)[:120]
+
+
+def _regrouper_vrac() -> list[str]:
+    """Fichiers posés « en vrac » (19/12/2026) : un titre acheté déposé directement dans Rips CD, ou un dossier
+    d'un seul niveau (« sia/ »). Le service n'attend que Artiste/Album/… : ces fichiers restaient là pour toujours.
+    On les range d'abord dans Artiste/Album d'après leurs étiquettes (artiste de l'album, album), une fois stables ;
+    la boucle normale s'en occupe ensuite. Sans artiste ni album dans les étiquettes, on n'y touche pas."""
+    if not ARRIVEE.is_dir():
+        return []
+    vrac = [f for f in ARRIVEE.iterdir() if f.is_file() and f.suffix.lower() in AUDIO]
+    for d in ARRIVEE.iterdir():
+        if d.is_dir():
+            vrac += [f for f in d.iterdir() if f.is_file() and f.suffix.lower() in AUDIO]
+    faits = []
+    for f in vrac:
+        try:
+            if time.time() - f.stat().st_mtime < STABLE_S:
+                continue
+            import mutagen
+            m = mutagen.File(f, easy=True) or {}
+            g = lambda k: ((m.get(k) or [""])[0] or "").strip()
+            artiste, album = _propre_dossier(g("albumartist") or g("artist")), _propre_dossier(g("album"))
+            if not artiste or not album:
+                continue
+            dest = ARRIVEE / artiste / album
+            dest.mkdir(parents=True, exist_ok=True)
+            cible = dest / f.name
+            if cible.exists():
+                continue
+            f.rename(cible)
+            faits.append(f"{f.relative_to(ARRIVEE)} -> {cible.relative_to(ARRIVEE)}")
+        except Exception as e:  # noqa: BLE001 — fichier illisible : on le laisse, on réessaiera
+            log.warning("vrac : %s (%s)", f, e)
+    for d in [x for x in ARRIVEE.iterdir() if x.is_dir()]:
+        try:
+            if not any(d.iterdir()):
+                d.rmdir()
+        except OSError:
+            pass
+    for x in faits:
+        log.info("vrac rangé : %s", x)
+    return faits
+
+
 def _albums_prets() -> list[Path]:
     if not ARRIVEE.is_dir():
         return []
+    _regrouper_vrac()
     prets = []
     for artiste in ARRIVEE.iterdir():
         if not artiste.is_dir():
