@@ -1,0 +1,9 @@
+# Image « sonowalk-maj » : la mise à jour en un clic de l'installation neuve (voir maj/maj.py).
+#   docker build -f deploy/installation/Dockerfile.maj -t sonowalk-maj .
+FROM alpine:3.20
+RUN apk add --no-cache python3 openssh-keygen docker-cli docker-cli-compose
+COPY deploy/installation/maj/maj.py /maj.py
+# clés qui signent les versions : figées dans l'image, c'est elles que l'on croit
+COPY deploy/installation/maj/signataires /signataires
+EXPOSE 8097
+CMD ["python3", "-u", "/maj.py"]

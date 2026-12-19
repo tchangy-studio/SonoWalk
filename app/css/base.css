@@ -587,3 +587,6 @@ body.mode-telephone #onglets [data-ecran="upgrade"], body.mode-telephone #garder
 .acheter-manquant { display: grid; gap: 10px; }
 .acheter-manquant .rangee-boutons { flex-wrap: wrap; }
 .acheter-manquant a.bouton { text-decoration: none; }
+
+/* 19/12 : nouvelle version disponible (écran Gérer) */
+.maj-banniere { display: grid; gap: 6px; padding: 12px; margin-bottom: 12px; border-radius: 12px; background: var(--surface); border: 1px solid var(--accent, #4a7bd4); }

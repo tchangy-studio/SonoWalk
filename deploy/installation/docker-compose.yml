@@ -27,6 +27,7 @@ services:
       SONOWALK_NAVIDROME: http://navidrome:4533
       SONOWALK_API_PORT: "8095"
       SONOWALK_URL_LAN: ${SONOWALK_URL_LAN:-}
+      SONOWALK_MAJ: http://sonowalk-maj:8097
     volumes:
       - sonowalk-data:/data
     depends_on:
@@ -40,6 +41,18 @@ services:
     depends_on:
       - navidrome
       - sonowalk-api
+
+  # mise à jour en un clic (écran « Gérer ») : regarde s'il y a une version signée plus récente, télécharge les images,
+  # redémarre SonoWalk, et remet l'ancienne version si la nouvelle ne répond pas. Aucun port ouvert sur la maison.
+  sonowalk-maj:
+    image: ${SONOWALK_IMAGES:-ghcr.io/tchangy-studio}/sonowalk-maj:${SONOWALK_VERSION:-latest}
+    restart: unless-stopped
+    environment:
+      MAJ_SIGNATURE: ${MAJ_SIGNATURE:-oui}
+    volumes:
+      - .:/installation
+      - sonowalk-data:/data:ro
+      - /var/run/docker.sock:/var/run/docker.sock
 
 volumes:
   navidrome-data:

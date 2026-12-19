@@ -5,6 +5,7 @@ se retrouve sur tous les appareils. Chaque profil a son compte Navidrome, créé
 """
 import ipaddress
 import json
+import os
 import secrets
 import pathlib
 import re
@@ -81,6 +82,7 @@ async def _demarrage():
     ec.initialiser()
     mq.initialiser()
     ra.initialiser()
+    _secret_maj()
 
 
 # ---------------------------------------------------------------- outils
@@ -147,6 +149,53 @@ def _subsonic(pid: str) -> dict:
     if not c:
         raise nd.ErreurNavidrome("Ce profil n'a pas encore de compte Navidrome.")
     return {"utilisateur": c["utilisateur"], **nd.jeton_subsonic(c["mot_de_passe"])}
+
+
+# ---------------------------------------------------------------- mise à jour en un clic (installation neuve, 19/12/2026)
+# Le service sonowalk-maj (deploy/installation) fait le travail ; on lui parle avec un secret partagé dans /data.
+MAJ_URL = os.environ.get("SONOWALK_MAJ", "").rstrip("/")
+
+
+def _secret_maj() -> str:
+    if not MAJ_URL:
+        return ""
+    import secrets as _s
+    f = pf.DATA / "maj_secret"
+    if not f.exists():
+        f.write_text(_s.token_urlsafe(32))
+    return f.read_text().strip()
+
+
+def _maj(methode: str, chemin: str) -> tuple[int, dict]:
+    req = urllib.request.Request(f"{MAJ_URL}{chemin}", method=methode, data=b"" if methode == "POST" else None,
+                                 headers={"X-Secret": _secret_maj()})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return r.status, json.loads(r.read() or b"{}")
+    except urllib.error.HTTPError as e:
+        return e.code, json.loads(e.read() or b"{}")
+
+
+@app.get("/api/gerer/maj")
+def gerer_maj(forcer: int = 0, p: dict = Depends(adulte_gerer)):
+    """Y a-t-il une version plus récente ? (installation neuve seulement ; à la maison, SonoWalk est construit sur place)"""
+    if not MAJ_URL:
+        return {"geree": False}
+    try:
+        code, d = _maj("GET", "/etat?force" if forcer else "/etat")
+    except Exception as e:  # noqa: BLE001
+        return {"geree": True, "erreur": f"service de mise à jour injoignable ({type(e).__name__})"}
+    return {"geree": True, **d} if code == 200 else {"geree": True, "erreur": d.get("erreur") or f"erreur {code}"}
+
+
+@app.post("/api/gerer/maj")
+def gerer_maj_lancer(p: dict = Depends(adulte_gerer)):
+    if not MAJ_URL:
+        raise HTTPException(404, "Mise à jour en un clic non disponible sur cette installation.")
+    code, d = _maj("POST", "/lancer")
+    if code != 202:
+        raise HTTPException(409, d.get("erreur") or "Mise à jour impossible.")
+    return d
 
 
 # ---------------------------------------------------------------- profils et connexion

@@ -20,3 +20,12 @@ Home Assistant, eux, restent proposés).
 
 **Avant la mise en ligne publique** : rendre le dépôt public, puis publier les images (`sh deploy/installation/publier-images.sh 0.3.0`,
 amd64 + arm64 pour les Raspberry Pi). D'ici là, ces commandes ne marchent que de l'intérieur de la maison.
+
+## Mises à jour
+
+**En un clic** : menu du profil → **Gérer les profils** (code d'un adulte). Quand une nouvelle version existe, un bandeau
+l'annonce avec un bouton **Mettre à jour**. Le service `sonowalk-maj` télécharge les images, redémarre SonoWalk, et
+remet l'ancienne version toute seule si la nouvelle ne démarre pas. Il n'installe que les versions **signées** par
+Tchangy Studio (`MAJ_SIGNATURE=non` dans `.env` pour une copie modifiée).
+
+**À la main** : `docker compose pull && docker compose up -d` dans le dossier de l'installation.

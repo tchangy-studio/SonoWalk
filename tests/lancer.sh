@@ -49,6 +49,16 @@ docker run --rm --network none -v "$RACINE/tests/api":/t:ro --entrypoint python 
   >> tests/dernier.txt 2>&1 || { cat tests/dernier.txt; echo "ÉCHEC : égaliseur stable à toutes les fréquences"; exit 1; }
 docker run --rm --network none -v "$RACINE/tests/api":/t:ro --entrypoint python ${P}-sonowalk-api /t/test_pochette_compil.py \
   >> tests/dernier.txt 2>&1 || { cat tests/dernier.txt; echo "ÉCHEC : pochettes des compilations"; exit 1; }
+# mise à jour en un clic (installation neuve) : image sonowalk-maj, signature des tags
+git cat-file tag v0.3.3 > "$TMP/tag-v0.3.3.txt" 2>/dev/null || true
+cp tests/maj/test_maj.py "$TMP/test_maj.py"
+docker build -q -f deploy/installation/Dockerfile.maj -t sonowalk-maj-test . >/dev/null 2>>tests/dernier.txt \
+  && docker run --rm --network none -v "$TMP":/t:ro --entrypoint python3 sonowalk-maj-test /t/test_maj.py \
+  >> tests/dernier.txt 2>&1 || { cat tests/dernier.txt; echo "ÉCHEC : mise à jour en un clic"; exit 1; }
+# l'image API de l'installation neuve démarre (mêmes paquets que celle de la maison)
+docker build -q -f deploy/installation/Dockerfile.api -t sonowalk-api-installation-test . >/dev/null 2>>tests/dernier.txt \
+  && docker run --rm --network none --entrypoint python -e SONOWALK_DATA=/tmp sonowalk-api-installation-test -c "import app.main; print('image API de l installation : démarre')" \
+  >> tests/dernier.txt 2>&1 || { cat tests/dernier.txt; echo "ÉCHEC : image API de l'installation"; exit 1; }
 # 3) la pile jetable, puis les tests depuis son réseau
 docker compose -p $P -f tests/compose.test.yml up -d > "$TMP/up.txt" 2>&1 || { cat "$TMP/up.txt" >> tests/dernier.txt; echo "ÉCHEC : démarrage de la pile de test (garde-compose ?)" | tee -a tests/dernier.txt; exit 2; }
 mkdir -p /var/cache/sonowalk-tests-pip

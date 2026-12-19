@@ -209,7 +209,7 @@ export async function gerer(toast, apres) {
   const r = await api('/api/gerer/profils');
   if (!r.ok) { toast(r.data.detail || 'Accès refusé.'); return; }
   let brouillon = r.data.profils.map((p) => ({ ...p }));
-  const zone = el(`<div class="gerer"><p class="discret">Chaque profil a son compte Navidrome (créé automatiquement), ses playlists,
+  const zone = el(`<div class="gerer"><div class="maj-banniere" data-maj hidden></div><p class="discret">Chaque profil a son compte Navidrome (créé automatiquement), ses playlists,
     son thème et son skin, sur tous les appareils. Les enfants peuvent avoir un code image, ou aucun code.</p>
     <div class="liste-gerer grille-profils"></div>
     <p class="discret">Touche une personne pour ouvrir sa fiche. Les changements sont pris en compte avec « Enregistrer ».</p>
@@ -237,6 +237,7 @@ export async function gerer(toast, apres) {
     b.classList.toggle('ok', ok);
   };
   const d = fenetre('Gérer les profils', zone);
+  montrerMaj($('[data-maj]', zone));
   api('/api/gerer/diffusion').then((h) => {
     if (!h.ok) return;
     $('[data-ha-url]', zone).value = h.data.url || '';
@@ -365,4 +366,35 @@ export async function gerer(toast, apres) {
   $('[data-fermer]', zone).onclick = () => d.close();
   $('[data-enregistrer]', zone).onclick = async () => { if (await enregistrer()) { toast('Profils enregistrés.'); d.close(); } };
   dessiner();
+}
+
+// Mise à jour en un clic (19/12/2026) : seulement sur une installation neuve (images toutes prêtes, service sonowalk-maj).
+async function montrerMaj(boite) {
+  const r = await api('/api/gerer/maj');
+  if (!r.ok || !r.data.geree || !r.data.nouvelle) return;
+  const v = r.data;
+  boite.hidden = false;
+  boite.innerHTML = `<b></b><p class="discret"></p><p class="discret maj-etape"></p>
+    <div class="rangee"><button type="button" class="bouton petit" data-maj-ok>Mettre à jour</button></div>`;
+  $('b', boite).textContent = `Nouvelle version : SonoWalk ${v.disponible}`;
+  $('p', boite).textContent = `${v.message ? `${v.message} · ` : ''}installée : ${v.installee}. Version signée Tchangy Studio ; si elle ne démarre pas, l'ancienne revient toute seule.`;
+  $('[data-maj-ok]', boite).onclick = async (ev) => {
+    if (!confirm(`Installer SonoWalk ${v.disponible} ? La musique s'arrête une minute.`)) return;
+    ev.target.disabled = true;
+    const etape = $('.maj-etape', boite);
+    const l = await api('/api/gerer/maj', { methode: 'POST' });
+    if (!l.ok) { etape.textContent = l.data.detail || 'Mise à jour impossible.'; ev.target.disabled = false; return; }
+    const suivre = async () => {
+      const e = await api('/api/gerer/maj').catch(() => null);
+      const m = e && e.ok ? e.data.maj : null;
+      if (m && m.etape) etape.textContent = m.etape;
+      if (m && !m.en_cours && m.resultat) {
+        if (m.resultat.ok) { etape.textContent = `SonoWalk ${m.resultat.version} installé : rechargement…`; setTimeout(() => location.reload(), 2500); }
+        else { etape.textContent = `Échec (${m.resultat.erreur}) : la version ${m.resultat.version} a été remise.`; ev.target.disabled = false; }
+        return;
+      }
+      setTimeout(suivre, 3000);            // pendant le redémarrage le serveur ne répond pas : on réessaie
+    };
+    setTimeout(suivre, 3000);
+  };
 }
