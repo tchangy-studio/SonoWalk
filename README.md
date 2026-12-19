@@ -2,6 +2,8 @@
 
 # SonoWalk
 
+[![Licence](https://img.shields.io/badge/licence-PolyForm%20Noncommercial-blue)](LICENSE.md)
+
 **Ta musique du NAS, dans un lecteur qui a du style.**
 Profils pour toute la famille, mixes générés depuis ta bibliothèque, partage de
 playlists… et des skins comme à la grande époque.
@@ -112,7 +114,9 @@ applis Tchangy Studio, et il est retiré sur simple demande.
 
 ## Licence
 
-[MIT](LICENSE) © 2026 Tchangy Studio
+[PolyForm Noncommercial 1.0.0](LICENSE.md) © 2026 Tchangy Studio : SonoWalk est libre pour un usage **non commercial** :
+chacun peut l'installer chez soi, le modifier et le partager gratuitement. Le vendre, ou l'utiliser dans un produit ou un
+service payant, demande l'accord de Tchangy Studio.
 
 Traduction : moteur et modèles [Firefox Translations](https://github.com/mozilla/firefox-translations-models)
 (Mozilla, projet Bergamot), sous licence [MPL 2.0](https://mozilla.org/MPL/2.0/), dans `app/vendor/bergamot`.

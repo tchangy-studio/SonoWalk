@@ -6,7 +6,7 @@
 - **Éditeur** : Tchangy Studio
 - **Catégorie** : Musique
 - **Prix** : gratuit
-- **Licence** : MIT (code source : dépôt SonoWalk de Tchangy Studio)
+- **Licence** : PolyForm Noncommercial 1.0.0 (code source : dépôt SonoWalk de Tchangy Studio)
 
 ## Description courte
 Ta musique sur les enceintes du Player, depuis ton serveur SonoWalk.
