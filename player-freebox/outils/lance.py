@@ -7,13 +7,13 @@ Même protocole que le greffon officiel de Free (github.com/fbx/freebox-qtcreato
   3. le Player donne deux ports où lire ce que l'appli écrit (console.log, erreurs QML) : on les recopie ici.
 L'appli vit tant que ce serveur tourne : le Player relit ses fichiers chez nous.
 
-  fbx-lance.py <dossier> [--player 10.0.0.91] [--port 8765] [--entree main] [--duree 0] [--servir-seulement]
+  fbx-lance.py <dossier> [--player 192.168.1.30] [--port 8765] [--entree main] [--duree 0] [--servir-seulement]
 """
 import argparse, functools, http.server, json, socket, sys, threading, time, urllib.request
 
 p = argparse.ArgumentParser()
 p.add_argument("dossier")
-p.add_argument("--player", default="10.0.0.91")
+p.add_argument("--player", default="192.168.1.30")
 p.add_argument("--port", type=int, default=8765)
 p.add_argument("--entree", default="main")
 p.add_argument("--duree", type=int, default=0, help="secondes avant d'arrêter (0 = jusqu'à l'interruption)")

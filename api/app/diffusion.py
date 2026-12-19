@@ -26,7 +26,7 @@ from . import profils as pf
 from . import egalise as eg
 from . import spectre as sp
 log = logging.getLogger("sonowalk.diffusion")
-URL_LAN = os.environ.get("SONOWALK_URL_LAN", "").rstrip("/")   # ex. http://10.0.0.86:8090
+URL_LAN = os.environ.get("SONOWALK_URL_LAN", "").rstrip("/")   # ex. http://192.168.1.20:8090
 SUPPORT_PLAY_MEDIA = 512
 
 

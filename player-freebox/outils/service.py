@@ -8,14 +8,14 @@ Il fait trois choses, pour que l'appli du Player se gère toute seule :
   3. il garde une ligne ouverte vers SonoWalk (« lanceur ») : quand quelqu'un choisit le Player dans « Diffuser » alors
      que l'appli est fermée, SonoWalk le dit ici et le service la lance sur le Player (mode développeur, « debug_qml_app »).
 
-  service.py --appli ~/sonowalk-player [--sonowalk http://10.0.0.86:8090] [--player 10.0.0.91] [--id freebox-salon] [--nom "Freebox Player (salon)"]
+  service.py --appli ~/sonowalk-player [--sonowalk http://192.168.1.20:8090] [--player 192.168.1.30] [--id freebox-salon] [--nom "Freebox Player (salon)"]
 """
 import argparse, functools, http.server, json, signal, socket, threading, time, urllib.error, urllib.parse, urllib.request
 
 p = argparse.ArgumentParser()
 p.add_argument("--appli", required=True, help="dossier de l'appli (manifest.json, main.qml…)")
-p.add_argument("--sonowalk", default="http://10.0.0.86:8090")
-p.add_argument("--player", default="10.0.0.91")
+p.add_argument("--sonowalk", default="http://192.168.1.20:8090")
+p.add_argument("--player", default="192.168.1.30")
 p.add_argument("--id", default="freebox-salon")
 p.add_argument("--nom", default="Freebox Player (salon)")
 p.add_argument("--port-fichiers", type=int, default=8765)

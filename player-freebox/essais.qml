@@ -12,7 +12,7 @@ Application {
         { nom: "MP3 servi par la maison", detail: "Daft Punk – Get Lucky", url: Qt.resolvedUrl("essai.mp3") },
         { nom: "FLAC servi par la maison", detail: "X Ambassadors – BOOM", url: Qt.resolvedUrl("essai.flac") },
         { nom: "Radio sur internet", detail: "FIP, flux MP3", url: "http://icecast.radiofrance.fr/fip-midfi.mp3" },
-        { nom: "MP3 pris directement sur le réseau de la maison", detail: "serveur 10.0.0.53, sans passer par le relais", url: "http://10.0.0.53:8480/essai.mp3" }
+        { nom: "MP3 pris directement sur le réseau de la maison", detail: "serveur 192.168.1.20, sans passer par le relais", url: "http://192.168.1.20:8480/essai.mp3" }
     ]
     property int choix: 0
     property int enCours: -1

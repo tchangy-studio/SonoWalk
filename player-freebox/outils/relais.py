@@ -6,13 +6,13 @@ propres requêtes (ordres, pochettes) ; la VM de la Freebox, elle, le joint. Ce 
 tout ce qui arrive ici part vers le serveur SonoWalk de la maison, et la réponse revient telle quelle.
 La musique elle-même ne passe pas par ici : le lecteur du Player va la chercher directement.
 
-  relais.py [--port 8766] [--vers http://10.0.0.86:8090]
+  relais.py [--port 8766] [--vers http://192.168.1.20:8090]
 """
 import argparse, http.server, sys, time, urllib.error, urllib.request
 
 p = argparse.ArgumentParser()
 p.add_argument("--port", type=int, default=8766)
-p.add_argument("--vers", default="http://10.0.0.86:8090")
+p.add_argument("--vers", default="http://192.168.1.20:8090")
 a = p.parse_args()
 AUTORISES = ("/api/recepteur/", "/rest/getCoverArt")      # rien d'autre ne passe
 

@@ -128,7 +128,7 @@ c'est le serveur qui enchaîne les titres. « Revenir ici » ramène la musique 
 - **Autour de toi** : Chromecast (mDNS) et appareils DLNA/UPnP (SSDP) trouvés sur le réseau.
 
 Pour la découverte, `sonowalk-api` tourne sur le réseau de l'hôte (`SONOWALK_API_PORT`, 8095 par défaut)
-et `SONOWALK_URL_LAN` doit donner l'adresse HTTP du serveur vue par les appareils (ex. `http://10.0.0.86:8090`).
+et `SONOWALK_URL_LAN` doit donner l'adresse HTTP du serveur vue par les appareils (ex. `http://192.168.1.20:8090`).
 Le partage de lien d'écoute est dans le menu « ⋯ ».
 
 ### Freebox Player
