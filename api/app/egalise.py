@@ -59,7 +59,10 @@ def chaine(eq, karaoke: bool = False) -> str:
     """Filtres ffmpeg équivalents à ceux du navigateur : étagère basse à 60 Hz, 8 cloches (Q 1,4), étagère haute à 16 kHz.
     Les dix bandes sont toujours là, même à 0 dB, et nommées (@pre, @b0…@b9) pour pouvoir être réglées en cours de route."""
     pre, gains = _valeurs(eq)
-    f = [f"volume@pre={pre:.1f}dB"]
+    # 19/12 : tout passe d'abord en 48 kHz. Un fichier à 32 kHz (vieux MP3) a sa fréquence limite à 16 kHz, pile sur
+    # l'étagère haute : le filtre devenait instable, le son enflait sans fin et le limiteur l'écrasait (le son « baissait »
+    # tout seul, System Of A Down — Deer Dance). L'appli Android borne déjà les bandes à 0,45 × la fréquence du fichier.
+    f = ["aresample=48000", f"volume@pre={pre:.1f}dB"]
     for i, (hz, g) in enumerate(zip(BANDES, gains)):
         if i == 0:
             f.append(f"lowshelf@b{i}=f={hz}:g={g:.1f}:t=q:w=0.7")
