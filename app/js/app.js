@@ -773,7 +773,7 @@ async function compilationsArtiste(g, cle, gen) {
     coverArt: titres[0].coverArt, ids: [], extra: titres });
   $('#grille-albums .tete-artiste')?.after(carte);
 }
-// Tous les titres de l'artiste sous ses albums (demande de Jérémy, 28/11) : même ligne que dans un album (menu au toucher,
+// Tous les titres de l'artiste sous ses albums (demande de Tchangy Studio, 28/11) : même ligne que dans un album (menu au toucher,
 // « + » pour la file, radio à partir du titre), précédée de « Tout lire ».
 async function titresArtiste(g, gen) {
   const albums = g.albums.slice(0, 40);
@@ -1278,7 +1278,7 @@ async function composerMix(type) {
   const detail = await Promise.all(albums.map((a) => etat.api.album(a.id)));
   return detail.flatMap((a) => a.song || []).sort(() => Math.random() - 0.5).slice(0, 40);
 }
-// Mixes préparés à l'ouverture et montrés sur leur tuile (4 pochettes + quelques artistes, demande de Jérémy le 28/11) :
+// Mixes préparés à l'ouverture et montrés sur leur tuile (4 pochettes + quelques artistes, demande de Tchangy Studio le 28/11) :
 // on voit ce qu'on va écouter, et c'est bien cette file-là qui part au toucher.
 const mixesPrets = {};
 async function preparerMixes() {
@@ -1551,7 +1551,7 @@ function lireMaintenant(t) {
   afficher('lecteur');
 }
 // Titre touché : on propose, comme sur la télé (28/11) — lire maintenant, lire ensuite, ou ajouter à la fin.
-// « Lire maintenant » remplace la file (demande de Jérémy, 28/11) : par l'album ou la liste d'où vient le titre, à partir
+// « Lire maintenant » remplace la file (demande de Tchangy Studio, 28/11) : par l'album ou la liste d'où vient le titre, à partir
 // de lui, sinon par ce seul titre. « Lire ensuite » et « Ajouter » gardent la file.
 function menuTitre(t, liste = null, rang = 0) {
   const boutons = [['Lire maintenant', 'bouton', () => (liste ? lireFile(liste, rang) : lireFile([t], 0))],

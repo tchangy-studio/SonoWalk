@@ -1,4 +1,4 @@
-"""Titres d'une playlist importée qui ne sont pas (encore) dans la bibliothèque (19/12/2026, demande de Jérémy).
+"""Titres d'une playlist importée qui ne sont pas (encore) dans la bibliothèque (19/12/2026, demande de Tchangy Studio).
 
 Navidrome ne peut ranger dans une playlist que des titres qu'il connaît : les absents sont gardés ici, avec leur place
 (« apres » = nombre de vrais titres de la playlist avant eux). Le lecteur les montre en rouge à cette place, avec des liens

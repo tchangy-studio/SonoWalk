@@ -558,16 +558,16 @@ class PiloteRecepteur(Pilote):
     def changer_egaliseur(self, eq):
         """Réglage changé sur le téléphone pendant la diffusion : à chaud, sans couper le son. Le titre n'est redemandé
         (là où il en est) que si son flux n'existe plus. Essai du 28/11 : redemander le titre donnait le nouveau son en
-        1 à 2 s mais coupait — refusé par Jérémy (« ça doit pas couper »)."""
+        1 à 2 s mais coupait — refusé par Tchangy Studio (« ça doit pas couper »)."""
         avant = eg.chaine(self.eq) if eg.utile(self.eq) else ""
         self.eq = eq
         apres = eg.chaine(eq) if eg.utile(eq) else ""
         if not self.url or avant == apres:
             return
         if eg.regler(self.jeton, eq):
-            # pas de coupure (exigence de Jérémy, 28/11) : ffmpeg change de réglage en cours de route ; on l'entend après
+            # pas de coupure (exigence de Tchangy Studio, 28/11) : ffmpeg change de réglage en cours de route ; on l'entend après
             # l'avance de musique déjà envoyée au Player (3 s depuis le 28/11, voir egalise.py)
-            # l'écran de la télé ne change qu'au moment où le nouveau son arrive (demande de Jérémy, 28/11) : ce qu'on lit
+            # l'écran de la télé ne change qu'au moment où le nouveau son arrive (demande de Tchangy Studio, 28/11) : ce qu'on lit
             # est toujours ce qu'on entend. Délai = avance de musique du Player + le temps qu'ffmpeg prenne les réglages.
             nom = (eq.get("nom") or "perso") if eg.utile(eq) else ""
             jeton = self.jeton

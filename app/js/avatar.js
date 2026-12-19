@@ -4,7 +4,7 @@ export const AVATARS = {
   animaux: ['🦊', '🐱', '🐻', '🐼', '🐨', '🐶', '🐰', '🦁', '🐯', '🐸', '🐵', '🦄', '🐧', '🐙', '🦉', '🐢'],
   musique: ['🎧', '📻', '🎸', '🎹', '🥁', '🎷', '🎺', '🎻', '💿', '🎤', '🎵', '📼'],
 };
-// avatars illustrés (planches fournies par Jérémy, découpées en ronds) : app/avatars/<famille>-NN.webp
+// avatars illustrés (planches fournies par Tchangy Studio, découpées en ronds) : app/avatars/<famille>-NN.webp
 export const IMAGES_AVATAR = {
   personnages: Array.from({ length: 12 }, (_, i) => `perso-${String(i + 1).padStart(2, '0')}`),
   animaux: Array.from({ length: 12 }, (_, i) => `animal-${String(i + 1).padStart(2, '0')}`),

@@ -347,7 +347,7 @@ Application {
             var s = sel; piles[4] = [pageProfil()]; montrer(piles[4][0]); sel = s;
         } else activerSuite(l);
     }
-    // ---- OK sur un titre ou un album : lire maintenant, lire ensuite, ou ajouter à la fin (demande de Jérémy, 28/11)
+    // ---- OK sur un titre ou un album : lire maintenant, lire ensuite, ou ajouter à la fin (demande de Tchangy Studio, 28/11)
     property var choixLigne: null
     property int choixSel: 0
     property string zoneAvantChoix: "liste"
@@ -681,7 +681,7 @@ Application {
             var chiffre = (k >= Qt.Key_0 && k <= Qt.Key_9) ? k - Qt.Key_0 : -1;
             var z = appli.zone, n, i;
             // 28/11 : les touches de lecture de la télécommande (<<  ▶‖  >>) pilotent la musique, les flèches ne servent
-            // qu'à naviguer (demande de Jérémy). P+ / P- font défiler les listes de 10 en 10, la loupe ouvre la recherche.
+            // qu'à naviguer (demande de Tchangy Studio). P+ / P- font défiler les listes de 10 en 10, la loupe ouvre la recherche.
             var pause = k === Qt.Key_MediaTogglePlayPause || k === Qt.Key_MediaPlay || k === Qt.Key_MediaPause || k === Qt.Key_Play || k === Qt.Key_Pause;
             var suivant = k === Qt.Key_MediaNext || k === Qt.Key_AudioForward || k === Qt.Key_Forward;
             var precedent = k === Qt.Key_MediaPrevious || k === Qt.Key_AudioRewind;
@@ -785,7 +785,7 @@ Application {
         // =================== fenêtre du lecteur ===================
         Rectangle {
             id: fenetre
-            // veille (03/12, demande de Jérémy) : c'est l'écran du lecteur lui-même qui passe au centre, en grand
+            // veille (03/12, demande de Tchangy Studio) : c'est l'écran du lecteur lui-même qui passe au centre, en grand
             x: appli.veille ? (appli.width - width) / 2 : 40 * u
             y: appli.veille ? (appli.height - height) / 2 : 40 * u
             width: 660 * u; height: 600 * u

@@ -40,7 +40,7 @@ export function lireLrc(texte) {
   return { lignes: lignes.filter((l) => !(synchro && l.t === null)), synchro };
 }
 
-// Mots : seulement quand le fichier donne le temps de chaque mot (LRC enrichi). Pas d'estimation (choix de Jérémy,
+// Mots : seulement quand le fichier donne le temps de chaque mot (LRC enrichi). Pas d'estimation (choix de Tchangy Studio,
 // 17/12 : « on ne fait pas d'approximation, on reste pro ») : sans temps par mot, c'est la ligne entière qui s'allume.
 // Un mot sans temps dans une ligne enrichie prend celui du mot précédent (jamais un temps inventé).
 export function tempsDesMots(lignes) {

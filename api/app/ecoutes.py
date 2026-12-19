@@ -1,4 +1,4 @@
-"""Journal des écoutes et bilan de l'année par profil (18/12/2026, demande de Jérémy : « bilan annuel »).
+"""Journal des écoutes et bilan de l'année par profil (18/12/2026, demande de Tchangy Studio : « bilan annuel »).
 
 Chaque écoute validée (scrobble « submission ») passe par SonoWalk avant d'aller à Navidrome (nginx : /rest/scrobble →
 /api/relais/scrobble). On garde l'instant et une copie des infos du titre (titre, artiste, album, durée, genre) :

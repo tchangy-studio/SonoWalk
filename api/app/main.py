@@ -1230,7 +1230,7 @@ def tele_artiste(s: str, id: str):
     p = _tele(s)
     a = _sub(p["id"], "getArtist", id=id).get("artist") or {}
     albums = a.get("album") or []
-    # tous les titres de l'artiste sous ses albums (demande de Jérémy, 28/11) : albums lus en parallèle, dans l'ordre
+    # tous les titres de l'artiste sous ses albums (demande de Tchangy Studio, 28/11) : albums lus en parallèle, dans l'ordre
     from concurrent.futures import ThreadPoolExecutor
     def chansons(x):
         try:

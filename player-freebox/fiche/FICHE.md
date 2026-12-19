@@ -43,7 +43,7 @@ Captures faites avec des données d'exemple (profils et titres fictifs, pas de p
 - Réseau : seulement le réseau local (`net_lan`), vers l'adresse saisie.
 - Aucune donnée personnelle collectée, aucun compte en ligne.
 
-## Envoi (par Jérémy)
+## Envoi (par Tchangy Studio)
 1. Créer le compte développeur sur Free Factory (particulier).
 2. Téléverser `player-freebox/dist/SonoWalk-Player-<date>.tar.gz`.
 3. Recopier cette fiche, ajouter l'icône et les captures.

@@ -1,4 +1,4 @@
-"""Import de playlists venues d'ailleurs (18/12, demande de Jérémy).
+"""Import de playlists venues d'ailleurs (18/12, demande de Tchangy Studio).
 
 Sources :
 - fichiers : M3U / M3U8, XSPF, CSV (Exportify, TuneMyMusic, Soundiiz…), TXT « Artiste - Titre » ;
