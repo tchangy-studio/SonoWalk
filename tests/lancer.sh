@@ -47,6 +47,8 @@ docker run --rm --network none -v "$RACINE/tests/api":/t:ro --entrypoint python 
   >> tests/dernier.txt 2>&1 || { cat tests/dernier.txt; echo "ÉCHEC : rips en vrac"; exit 1; }
 docker run --rm --network none -v "$RACINE/tests/api":/t:ro --entrypoint python ${P}-sonowalk-api /t/test_egalise_32k.py \
   >> tests/dernier.txt 2>&1 || { cat tests/dernier.txt; echo "ÉCHEC : égaliseur stable à toutes les fréquences"; exit 1; }
+docker run --rm --network none -v "$RACINE/tests/api":/t:ro --entrypoint python ${P}-sonowalk-api /t/test_pochette_compil.py \
+  >> tests/dernier.txt 2>&1 || { cat tests/dernier.txt; echo "ÉCHEC : pochettes des compilations"; exit 1; }
 # 3) la pile jetable, puis les tests depuis son réseau
 docker compose -p $P -f tests/compose.test.yml up -d > "$TMP/up.txt" 2>&1 || { cat "$TMP/up.txt" >> tests/dernier.txt; echo "ÉCHEC : démarrage de la pile de test (garde-compose ?)" | tee -a tests/dernier.txt; exit 2; }
 mkdir -p /var/cache/sonowalk-tests-pip

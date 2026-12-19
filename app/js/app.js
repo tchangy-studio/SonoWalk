@@ -582,7 +582,7 @@ function poserPochette(img, coverArt, taille, nom, artiste = '', plus = {}) {
   if (sansNom && !String(coverArt || '').startsWith('mf-')) coverArt = null;
   const vide = pochetteVide(sansNom && plus.titre ? plus.titre : nom);
   // v : à changer quand le serveur corrige ses recherches de pochettes (sinon le téléphone garde l'ancienne image en cache)
-  const quoi = { artiste: artiste || '', album: nom, ...(plus.titre ? { titre: plus.titre } : {}), ...(plus.id ? { id: plus.id } : {}), v: '4',
+  const quoi = { artiste: artiste || '', album: nom, ...(plus.titre ? { titre: plus.titre } : {}), ...(plus.id ? { id: plus.id } : {}), v: '5',
     ...(choisie ? { c: String(Math.round(choisie)) } : {}) };
   const enLigne = !etat.horsLigne && nom && !plus.image ? `/api/pochette?${new URLSearchParams(quoi)}` : null;
   const essais = [plus.image, coverArt ? etat.api.pochette(coverArt, taille) : null, enLigne, vide].filter(Boolean);
@@ -1178,7 +1178,7 @@ async function ouvrirAlbum(id, pret = null) {
   if (!a.coverArt && a.name === 'Titres sans album' && premier) {
     // pas d'album : l'image du premier morceau, retrouvée par le serveur d'après son artiste et son titre
     poserPochette(zone.querySelector('img'), premier.coverArt, 600, '[Unknown Album]', premier.artist, { titre: premier.title });
-  } else poserPochette(zone.querySelector('img'), a.coverArt, 600, a.name, a.artist, { albumId: id });
+  } else poserPochette(zone.querySelector('img'), a.coverArt, 600, a.name, a.artist, { albumId: id, id });   // id : même recherche que la carte (19/12)
   // pochette fausse ou absente : un adulte choisit parmi plusieurs propositions (18/12)
   if (etat.profil?.type === 'parent' && !etat.horsLigne && a.name !== 'Titres sans album' && !a.melange) {
     const b = document.createElement('button');
@@ -1389,7 +1389,7 @@ async function fileNative() {
       pochette: t.image || (c ? etat.api.pochette(c, 600) : ''), cle: c ? (c.startsWith('tel-a') ? `tel:${c.slice(5)}` : `srv:${c}`) : '',
       // pas d'image dans le fichier : la pochette trouvée par le serveur, comme dans la page (07/12, notification Android)
       secours: !t.radio && !c.startsWith('tel-a') && (t.album || t.title)
-        ? `/api/pochette?${new URLSearchParams({ artiste: t.artist || '', album: t.album || t.title, ...(t.title ? { titre: t.title } : {}), v: '4' })}` : '',
+        ? `/api/pochette?${new URLSearchParams({ artiste: t.artist || '', album: t.album || t.title, ...(t.title ? { titre: t.title } : {}), v: '5' })}` : '',
       js: JSON.stringify(t) };
   });
 }

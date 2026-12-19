@@ -232,6 +232,19 @@ def chercher(artiste: str, album: str, titre: str = "") -> Path | None:
     return None
 
 
+def chercher_album(artiste: str, album: str, premier: dict | None) -> Path | None:
+    """Carte ou page d'un album sans image (19/12/2026). On réessaie avec son premier morceau :
+    - album d'artiste : pochette de l'album de ce morceau (comme avant) ;
+    - compilation (« Various Artists ») : on ne prend JAMAIS la pochette du morceau (Maxi Dance 1 affichait le single
+      d'Ice MC) ; on cherche l'album par son nom seul, et il doit contenir ce morceau."""
+    chemin = chercher(artiste, album)
+    if chemin or not premier:
+        return chemin
+    if not _artiste(artiste):
+        return chercher("", album, premier.get("title") or "")
+    return chercher(premier.get("artist") or artiste, album, premier.get("title") or "")
+
+
 def prechauffer(lister_albums, premier_titre=None) -> None:
     """Cherche en tâche de fond les pochettes de tous les albums qui n'en ont pas (une fois par jour)."""
     def boucle():

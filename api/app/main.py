@@ -847,11 +847,10 @@ def trad_fichier(paire: str, nom: str):
 
 @app.get("/api/pochette")
 def pochette(artiste: str = "", album: str = "", titre: str = "", id: str = "", p: dict = Depends(joueur)):
-    chemin = po.chercher(artiste, album, titre)
-    if not chemin and not titre and id:          # carte d'album : on réessaie avec son premier morceau
-        t = _premier_titre(id, p["id"])
-        if t:
-            chemin = po.chercher(t.get("artist") or artiste, album, t.get("title") or "")
+    if not titre and id:                         # carte ou page d'album : son premier morceau aide (pas pour une compilation)
+        chemin = po.chercher_album(artiste, album, _premier_titre(id, p["id"]) if not po.chercher(artiste, album) else None)
+    else:
+        chemin = po.chercher(artiste, album, titre)
     if not chemin:
         return Response(status_code=404, headers={"Cache-Control": "max-age=86400"})
     return FileResponse(chemin, media_type="image/jpeg", headers={"Cache-Control": "max-age=2592000"})
