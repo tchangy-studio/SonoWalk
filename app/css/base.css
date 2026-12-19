@@ -578,3 +578,12 @@ body.mode-telephone #onglets [data-ecran="upgrade"], body.mode-telephone #garder
 /* Jam familial (18/12) : même bandeau que la reprise, un peu plus haut pour ne pas le recouvrir */
 .bandeau-jam { bottom: calc(140px + env(safe-area-inset-bottom)); background: linear-gradient(135deg, #8e2de2, #d76d77); color: #fff; }
 .bandeau-jam button[data-action="jam-non"] { background: transparent; color: inherit; padding: 7px 8px; opacity: .8; }
+
+/* 19/12 : titres importés absents de la bibliothèque, en rouge dans la playlist */
+.pistes .piste-manquante .piste { color: #e5484d; }
+.pistes .piste-manquante .piste span { display: grid; gap: 2px; min-width: 0; }
+.pistes .piste-manquante .piste b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pistes .piste-manquante .piste small { color: #e5484d; opacity: .75; font-size: .8em; }
+.acheter-manquant { display: grid; gap: 10px; }
+.acheter-manquant .rangee-boutons { flex-wrap: wrap; }
+.acheter-manquant a.bouton { text-decoration: none; }

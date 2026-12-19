@@ -922,14 +922,12 @@ async function importerPlaylist() {
     const x = r.data;
     const titre = document.createElement('p');
     titre.innerHTML = '<b></b>';
-    titre.querySelector('b').textContent = x.playlist
-      ? `« ${x.nom} » : ${x.trouves} titre${x.trouves > 1 ? 's' : ''} sur ${x.total} retrouvé${x.trouves > 1 ? 's' : ''} dans ta bibliothèque.`
-      : `Aucun des ${x.total} titres n'est dans ta bibliothèque : pas de playlist créée.`;
+    titre.querySelector('b').textContent = `« ${x.nom} » : ${x.trouves} titre${x.trouves > 1 ? 's' : ''} sur ${x.total} retrouvé${x.trouves > 1 ? 's' : ''} dans ta bibliothèque.`;
     res.append(titre);
     if (x.absents.length) {
       const p = document.createElement('p');
       p.className = 'discret';
-      p.textContent = `Absents (${x.absents.length}) — à racheter ou ripper :`;
+      p.textContent = `Absents (${x.absents.length}) : ils sont dans la playlist, en rouge. Touche-en un pour l'acheter ; une fois dans la bibliothèque, il prend sa place tout seul.`;
       const ul = document.createElement('ul');
       ul.className = 'absents-import';
       for (const a of x.absents.slice(0, 300)) {
@@ -968,19 +966,21 @@ async function ouvrirPlaylist(p) {
   if (!rangee) return;
   const b = document.createElement('button');
   b.className = 'bouton secondaire'; b.type = 'button'; b.textContent = 'Supprimer';
+  rangee.append(b);
   b.onclick = async () => {
     if (!confirm(`Supprimer la playlist « ${d.name || p.name} » ? Les titres restent dans la bibliothèque.`)) return;
     try { await etat.api.appel('deletePlaylist', { id: p.id }); } catch (e) { toast(`Suppression impossible : ${e.message}`); return; }
+    api(`/api/playlists/${encodeURIComponent(p.id)}/manquants`, { methode: 'DELETE' });
     toast('Playlist supprimée');
     etat.tri = 'playlists';
     document.querySelectorAll('[data-tri]').forEach((x) => x.classList.toggle('actif', x.dataset.tri === 'playlists'));
     afficher('biblio');
     chargerAlbums();
   };
-  rangee.append(b);
   // retirer un titre de la playlist (07/12) : petite croix au bout de chaque ligne
   const entrees = d.entry || [];
-  $('#detail-album .pistes').querySelectorAll(':scope > li').forEach((li, i) => {
+  const lignes = [...$('#detail-album .pistes').querySelectorAll(':scope > li')];
+  lignes.forEach((li, i) => {
     const x = document.createElement('button');
     x.className = 'retirer-titre'; x.type = 'button';
     x.setAttribute('aria-label', 'Retirer de la playlist'); x.title = 'Retirer de la playlist';
@@ -995,6 +995,62 @@ async function ouvrirPlaylist(p) {
     };
     li.append(x);
   });
+  montrerManquants(p, lignes);
+}
+// Titres importés absents de la bibliothèque (19/12) : en rouge à leur place ; un toucher pour l'acheter.
+// À chaque ouverture, le serveur regarde si certains sont arrivés (achetés, rippés) et les range dans la playlist.
+async function montrerManquants(p, lignes) {
+  const r = await api(`/api/playlists/${encodeURIComponent(p.id)}/manquants`);
+  if (!r.ok || !$('#detail-album .pistes')) return;
+  if (r.data.resolus) {
+    toast(`${r.data.resolus} titre${r.data.resolus > 1 ? 's' : ''} arrivé${r.data.resolus > 1 ? 's' : ''} dans la bibliothèque : ajouté${r.data.resolus > 1 ? 's' : ''} à la playlist`);
+    ouvrirPlaylist(p);
+    return;
+  }
+  const liste = $('#detail-album .pistes');
+  for (const m of r.data.manquants) {
+    const li = document.createElement('li');
+    li.className = 'piste-manquante';
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'piste';
+    b.innerHTML = '<span><b></b><small>Pas dans la bibliothèque · toucher pour l’acheter</small></span>';
+    b.querySelector('b').textContent = m.artiste ? `${m.artiste} — ${m.titre}` : m.titre;
+    b.onclick = () => acheterManquant(m, p);
+    li.append(b);
+    const apres = lignes[m.apres - 1];
+    if (m.apres <= 0) liste.prepend(li);
+    else if (apres) apres.after(li);
+    else liste.append(li);
+    lignes.splice(Math.min(m.apres, lignes.length), 0, li);   // les absents suivants au même endroit restent dans l'ordre
+  }
+}
+function acheterManquant(m, p) {
+  const q = [m.artiste, m.titre].filter(Boolean).join(' ');
+  const zone = document.createElement('div');
+  zone.className = 'acheter-manquant';
+  zone.innerHTML = `<p><b></b></p>
+    <p class="discret">Achète-le (de préférence en FLAC), puis range-le dans la musique de la maison : à la prochaine ouverture de la playlist, il prend sa place tout seul.</p>
+    <div class="rangee-boutons">
+      <a class="bouton" data-b="qobuz" target="_blank" rel="noopener">Qobuz</a>
+      <a class="bouton secondaire" data-b="bandcamp" target="_blank" rel="noopener">Bandcamp</a>
+      <a class="bouton secondaire" data-b="7digital" target="_blank" rel="noopener">7digital</a></div>
+    <div class="rangee-boutons"><button type="button" class="bouton secondaire" data-b="copier">Copier « artiste titre »</button>
+      <button type="button" class="bouton secondaire" data-b="retirer">Retirer de la playlist</button></div>`;
+  zone.querySelector('b').textContent = m.artiste ? `${m.artiste} — ${m.titre}` : m.titre;
+  const e = encodeURIComponent(q);
+  zone.querySelector('[data-b="qobuz"]').href = `https://www.qobuz.com/fr-fr/search?q=${e}`;
+  zone.querySelector('[data-b="bandcamp"]').href = `https://bandcamp.com/search?q=${e}&item_type=t`;
+  zone.querySelector('[data-b="7digital"]').href = `https://fr.7digital.com/search?q=${e}`;
+  const d = fenetre('Titre absent', zone);
+  zone.querySelector('[data-b="copier"]').onclick = async () => {
+    try { await navigator.clipboard.writeText(q); toast('Copié'); } catch { toast('Copie impossible'); }
+  };
+  zone.querySelector('[data-b="retirer"]').onclick = async () => {
+    if (!confirm(`Retirer « ${m.titre} » de la playlist ?`)) return;
+    const r = await api(`/api/playlists/manquants/${m.id}`, { methode: 'DELETE' });
+    if (!r.ok) { toast('Impossible pour l’instant'); return; }
+    d.close(); toast('Titre retiré'); ouvrirPlaylist(p);
+  };
 }
 async function chargerAlbums() {
   const grille = $('#grille-albums');

@@ -19,6 +19,7 @@ from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from . import diffusion as df
 from . import pochettes as po
 from . import paroles as pa
+from . import manquants as mq
 from . import traduction as tr
 from . import upgrade as up
 from . import navidrome as nd
@@ -78,6 +79,7 @@ async def _demarrage():
     anyio.to_thread.current_default_thread_limiter().total_tokens = 200
     pf.initialiser()
     ec.initialiser()
+    mq.initialiser()
     ra.initialiser()
 
 
@@ -1434,18 +1436,70 @@ def import_playlist(corps: dict = Body(...), p: dict = Depends(joueur)):
     with ThreadPoolExecutor(6) as ex:
         trouves = list(ex.map(un, titres))
     ids = [c["id"] for c in trouves if c]
-    absents = [t for t, c in zip(titres, trouves) if not c]
-    pl = None
-    if ids:
-        d = _sub(p["id"], "createPlaylist", name=nom, songId=ids[:100])
-        pl = (d.get("playlist") or {}).get("id")
-        if not pl:                                    # vieux serveurs : createPlaylist ne rend rien
-            l = _sub(p["id"], "getPlaylists").get("playlists", {}).get("playlist") or []
-            pl = next((x["id"] for x in sorted(l, key=lambda x: str(x.get("created") or ""), reverse=True) if x.get("name") == nom), None)
-        for i in range(100, len(ids), 100):
-            _sub(p["id"], "updatePlaylist", playlistId=pl, songIdToAdd=ids[i:i + 100])
+    absents, avant = [], 0                            # chaque absent garde sa place : nombre de vrais titres avant lui
+    for t, c in zip(titres, trouves):
+        if c:
+            avant += 1
+        else:
+            absents.append((avant, t))
+    # 19/12 : la playlist est créée même si tout manque ; les absents y apparaissent en rouge, à leur place
+    d = _sub(p["id"], "createPlaylist", name=nom, songId=ids[:100])
+    pl = (d.get("playlist") or {}).get("id")
+    if not pl:                                        # vieux serveurs : createPlaylist ne rend rien
+        l = _sub(p["id"], "getPlaylists").get("playlists", {}).get("playlist") or []
+        pl = next((x["id"] for x in sorted(l, key=lambda x: str(x.get("created") or ""), reverse=True) if x.get("name") == nom), None)
+    for i in range(100, len(ids), 100):
+        _sub(p["id"], "updatePlaylist", playlistId=pl, songIdToAdd=ids[i:i + 100])
+    if pl and absents:
+        mq.ajouter(pl, p["id"], absents)
     return {"nom": nom, "playlist": pl, "total": len(titres), "trouves": len(ids),
-            "absents": [{"artiste": t["artiste"], "titre": t["titre"], "album": t["album"]} for t in absents]}
+            "absents": [{"artiste": t["artiste"], "titre": t["titre"], "album": t["album"]} for _, t in absents]}
+
+
+def _sub_post(pid: str, methode: str, **params) -> dict:
+    """Comme _sub, mais en POST : pour réécrire une longue playlist (des centaines d'identifiants ne tiennent pas dans une URL)."""
+    sub = _subsonic(pid)
+    corps = urllib.parse.urlencode({"u": sub["utilisateur"], "t": sub["t"], "s": sub["s"], "v": "1.16.1", "c": "sonowalk", "f": "json",
+                                    **params}, doseq=True).encode()
+    req = urllib.request.Request(f"{nd.ND}/rest/{methode}", data=corps, headers={"Content-Type": "application/x-www-form-urlencoded"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        d = json.loads(r.read())["subsonic-response"]
+    if d.get("status") != "ok":
+        raise nd.ErreurNavidrome((d.get("error") or {}).get("message") or "Navidrome a refusé.")
+    return d
+
+
+@app.get("/api/playlists/{pl}/manquants")
+def playlist_manquants(pl: str, verifier: int = 1, p: dict = Depends(joueur)):
+    """Titres importés absents de la bibliothèque, à leur place. Avec verifier=1, ceux qui sont arrivés depuis
+    (achetés, rippés) entrent dans la playlist : « resolus » dit combien."""
+    if not mq.lister(pl, p["id"]):
+        return {"manquants": [], "resolus": 0}
+    resolus = 0
+    if verifier:
+        try:
+            ids = [e["id"] for e in (_sub(p["id"], "getPlaylist", id=pl).get("playlist") or {}).get("entry") or []]
+        except nd.ErreurNavidrome:                    # playlist supprimée ailleurs : ses absents partent avec elle
+            mq.oublier_playlist(pl, p["id"])
+            return {"manquants": [], "resolus": 0}
+
+        def chercher(q):
+            r = _sub(p["id"], "search3", query=q[:80], songCount=15, albumCount=0, artistCount=0).get("searchResult3") or {}
+            return r.get("song") or []
+        resolus = mq.reessayer(pl, p["id"], ids, chercher, lambda nouveaux: _sub_post(p["id"], "createPlaylist", playlistId=pl, songId=nouveaux))
+    return {"manquants": [{k: m[k] for k in ("id", "apres", "artiste", "titre", "album")} for m in mq.lister(pl, p["id"])], "resolus": resolus}
+
+
+@app.delete("/api/playlists/manquants/{mid}")
+def playlist_manquant_retirer(mid: int, p: dict = Depends(joueur)):
+    if not mq.retirer(mid, p["id"]):
+        raise HTTPException(404, "Titre introuvable.")
+    return {"ok": True}
+
+
+@app.delete("/api/playlists/{pl}/manquants")
+def playlist_manquants_oublier(pl: str, p: dict = Depends(joueur)):
+    return {"retires": mq.oublier_playlist(pl, p["id"])}
 
 
 @app.get("/api/recepteur/radios")
