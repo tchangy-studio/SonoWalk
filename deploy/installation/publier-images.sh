@@ -1,6 +1,6 @@
 #!/bin/sh
 # Construit et publie les images de l'installation neuve (PC, NAS : amd64 ; Raspberry Pi : arm64).
-# À lancer depuis la racine du dépôt, une fois connecté au registre : docker login ghcr.io
+# Normalement inutile : GitHub publie les images tout seul à chaque tag (.github/workflows/images.yml). À la main : docker login ghcr.io, puis
 #   sh deploy/installation/publier-images.sh 0.3.0
 set -eu
 VERSION="${1:?version, ex. 0.3.0}"
