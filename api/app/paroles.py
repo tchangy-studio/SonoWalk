@@ -54,6 +54,8 @@ def chercher(artiste: str, titre: str, album: str = "", duree: str = "") -> dict
     artiste, titre = (artiste or "").strip(), (titre or "").strip()
     if not artiste or not titre:
         return {}
+    if _cle_titre(artiste, titre) in _lire_refusees():      # signalées fausses par un adulte : on n'affiche plus rien
+        return {"trouve": False, "refuse": True}
     cle = hashlib.sha1(f"{_norm(artiste)}|{_norm(titre)}".encode()).hexdigest()
     f = DOSSIER / f"{cle}.json"
     if f.exists():
@@ -131,3 +133,34 @@ def regler_decalage(artiste: str, titre: str, valeur: float) -> float:
         tmp.write_text(json.dumps(d), encoding="utf-8")
         tmp.replace(_DECALAGES)
     return v
+
+
+# ---------------------------------------------------------------- paroles fausses (19/12)
+# LRCLIB est rempli par des bénévoles : parfois les paroles d'une autre chanson sont rangées sous un titre
+# (Quench — Dreams avait celles de « Bye Bye Love »). Un adulte les signale dans le lecteur : on ne les affiche plus,
+# pour tout le monde, et on n'interroge plus LRCLIB pour ce titre. Réversible (fausses = False).
+_REFUSEES = DOSSIER / "refusees.json"
+
+
+def _lire_refusees() -> dict:
+    try:
+        return json.loads(_REFUSEES.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def signaler_fausses(artiste: str, titre: str, fausses: bool = True) -> bool:
+    if not (artiste or "").strip() or not (titre or "").strip():
+        raise ValueError("Titre inconnu.")
+    with _verrou_decalages:
+        d = _lire_refusees()
+        cle = _cle_titre(artiste, titre)
+        if fausses:
+            d[cle] = {"artiste": artiste.strip()[:200], "titre": titre.strip()[:200], "le": int(time.time())}
+        else:
+            d.pop(cle, None)
+        DOSSIER.mkdir(parents=True, exist_ok=True)
+        tmp = _REFUSEES.with_suffix(".tmp")
+        tmp.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
+        tmp.replace(_REFUSEES)
+    return bool(fausses)

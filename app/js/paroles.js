@@ -78,10 +78,12 @@ async function chercher(titre, api) {
         if (lrc?.lignes.length) res = { ...lrc, source: 'LRCLIB' };
         else if (!res && d.texte) res = { synchro: false, lignes: d.texte.split(/\r?\n/).map((x) => ({ t: null, texte: x.trim() })), source: 'LRCLIB' };
         else if (!res && d.instrumental) res = { synchro: false, lignes: [], instrumental: true, source: 'LRCLIB' };
+        else if (!res && d.refuse) res = { synchro: false, lignes: [], refuse: true, source: 'LRCLIB' };
       }
     } catch { /* hors ligne ou serveur ancien */ }
   }
   res = res || { synchro: false, lignes: [] };
+  res.artiste = titre.artist || ''; res.titre = titre.title || '';
   if (res.synchro) tempsDesMots(res.lignes);
   if (res.synchro) {                                   // décalage réglé pour ce titre (paroles en avance / en retard)
     try {
@@ -116,6 +118,7 @@ export function detecterLangue(lignes) {
 }
 
 export function initParoles({ audio, etat, panneau, liste, info, boutonTrad }) {
+  const oublierParoles = () => { cache.forEach((v, k) => { if (v === donnees) cache.delete(k); }); };
   let courant = null, donnees = null, actuelle = -1, motActuel = -1, chargement = 0, traduire = false;
 
   function afficher(d) {
@@ -129,11 +132,30 @@ export function initParoles({ audio, etat, panneau, liste, info, boutonTrad }) {
     boutonTrad.title = traduisible ? 'Traduire en français (sur cet appareil)'
       : NOMS_LANGUE[d.langue] ? `Paroles en ${NOMS_LANGUE[d.langue]} : traduction pas encore disponible` : 'Traduction impossible sur cet appareil';
     if (!d.lignes.length) {
-      info.textContent = d.instrumental ? 'Morceau instrumental' : 'Pas de paroles trouvées pour ce titre';
+      info.textContent = d.instrumental ? 'Morceau instrumental' : d.refuse ? 'Paroles masquées : signalées fausses pour ce titre'
+        : 'Pas de paroles trouvées pour ce titre';
       return;
     }
     const exacts = d.lignes.some((l) => l.mots?.some((m) => m.exact));
     info.textContent = d.synchro ? `Synchronisées${exacts ? ' au mot près' : ''} · ${d.source}` : `Paroles · ${d.source}`;
+    // Paroles d'une autre chanson (LRCLIB se trompe parfois) : un adulte peut les masquer pour ce titre (19/12)
+    if (d.source === 'LRCLIB' && etat.profil?.type === 'parent' && !etat.profil?.local) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'paroles-fausses'; b.textContent = 'Pas les bonnes paroles ?';
+      b.onclick = async () => {
+        if (!confirm(`Masquer ces paroles pour « ${d.titre} » ? Elles ne s'afficheront plus, pour personne.`)) return;
+        try {
+          const r = await fetch('/api/paroles/fausses', { method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ artiste: d.artiste, titre: d.titre, fausses: true }) });
+          if (!r.ok) throw new Error();
+          oublierParoles();
+          liste.replaceChildren();
+          info.textContent = 'Paroles masquées : signalées fausses pour ce titre';
+          boutonTrad.hidden = true;
+        } catch { b.textContent = 'Impossible pour l’instant, réessaie'; }
+      };
+      info.append(' · ', b);
+    }
     d.lignes.forEach((l) => {
       const li = document.createElement('li');
       const vo = document.createElement('span');

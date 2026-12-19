@@ -806,6 +806,17 @@ def paroles_decalage_regler(corps: dict = Body(...), p: dict = Depends(joueur)):
         raise HTTPException(400, str(e))
 
 
+@app.put("/api/paroles/fausses")
+def paroles_fausses(corps: dict = Body(...), p: dict = Depends(joueur)):
+    """Paroles d'une autre chanson : un adulte les masque pour ce titre, pour tout le monde (fausses=false pour annuler)."""
+    if p.get("type") != "parent":
+        raise HTTPException(403, "Seul un adulte peut signaler des paroles.")
+    try:
+        return {"fausses": pa.signaler_fausses(str(corps.get("artiste") or ""), str(corps.get("titre") or ""), corps.get("fausses", True) is not False)}
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
 @app.get("/api/paroles")
 def paroles(artiste: str = "", titre: str = "", album: str = "", duree: str = "", p: dict = Depends(joueur)):
     """Paroles LRCLIB (en cache sur le serveur) quand Navidrome n'en a pas : voir paroles.py."""

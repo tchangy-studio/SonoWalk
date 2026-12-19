@@ -1879,8 +1879,9 @@ function dessinerSpectre() {
   } else if (NATIF && !audio.paused && !diffuse && (sn = natif.spectre())) {
     for (let i = 0; i < nb; i++) barres[i] = sn[3 + i] || 0;
     [b, m, a] = sn;
-  } else if (!audio.paused || diffuse) {
-    // pas de son sur le téléphone (musique sur la télé, ou navigateur sans Web Audio) : rythme simulé à ~120 battements/min
+  } else if (!audio.paused && !etat.diffusion) {
+    // navigateur sans Web Audio : rythme simulé à ~120 battements/min
+    // (19/12 : plus pendant une diffusion — le son est sur l'appareil, le téléphone n'a rien de vrai à montrer)
     const t = Date.now() / 1000, coup = Math.pow(Math.max(0, Math.sin(t * Math.PI * 2)), 6);
     for (let i = 0; i < nb; i++) barres[i] = Math.min(1, (i < 4 ? 90 + 160 * coup : 70 + 90 * Math.abs(Math.sin(t * (1.3 + i / 9) + i))) * (1 - i / 40) / 255);
     b = (barres[0] + barres[1] + barres[2] + barres[3]) / 4;
@@ -1888,6 +1889,7 @@ function dessinerSpectre() {
     a = barres.slice(13).reduce((x, y) => x + y, 0) / (nb - 13);
   }
   majVariablesSon(b, m, a);
+  canvas.style.visibility = etat.diffusion ? 'hidden' : '';
   c.clearRect(0, 0, w, h);
   const grad = c.createLinearGradient(0, h, 0, 0);
   grad.addColorStop(0, style.getPropertyValue('--spectre-bas').trim() || '#3BFF6B');

@@ -148,3 +148,6 @@
 .lecteur .eq-vitesse { display: flex; align-items: center; gap: 8px; margin-top: 10px; color: var(--l-titre); font: 11px var(--lcd-police); letter-spacing: .08em; }
 .lecteur .eq-vitesse > span { flex: 1; }
 .lecteur .eq-vitesse .eq-bouton[aria-pressed="true"] { outline: 2px solid currentColor; outline-offset: 1px; }
+
+/* 19/12 : signaler des paroles fausses (adultes) */
+.paroles-fausses { border: none; background: none; padding: 0; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; opacity: .8; }
