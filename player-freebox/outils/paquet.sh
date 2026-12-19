@@ -12,7 +12,7 @@ mkdir -p "$DIST" "$TMP/polices"
 cp "$ICI/main.qml" "$TMP/"
 cp "$ICI/manifest.store.json" "$TMP/manifest.json"
 cp "$ICI"/polices/*.ttf "$ICI"/polices/OFL-*.txt "$ICI"/polices/LISEZMOI.txt "$TMP/polices/"
-cp "$ICI/../LICENSE" "$TMP/LICENSE"
+cp "$ICI/../LICENSE.md" "$TMP/LICENSE"
 # contrôle : l'appli publiée ne doit contenir aucune adresse de la maison
 if grep -n "192\.168\.1\.9\|10\.0\.0\." "$TMP/main.qml"; then echo "Adresse de la maison trouvée dans main.qml : paquet refusé"; exit 1; fi
 python3 -c "import json,sys; m=json.load(open(sys.argv[1])); assert list(m['entryPoints'])==['main'], 'un seul point d entrée'" "$TMP/manifest.json"
