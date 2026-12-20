@@ -16,6 +16,11 @@ public static class Rip
     static readonly Regex NbPistes = new(@"Disc tracks:\s+(\d+)", RegexOptions.Compiled);
     static readonly Regex Decalage = new(@"Drive offset of ([+-]\d+) found", RegexOptions.Compiled);
     static readonly Regex Exacts = new(@"Tracks ripped accurately: (\d+)/(\d+)", RegexOptions.Compiled);
+    // 0.2.4 : reprise d'un rip interrompu
+    static readonly Regex DiscId = new(@"DiscID:\s+(\S+)", RegexOptions.Compiled);
+    static readonly Regex PisteOk = new(@"Track (\d+) ripped and encoded successfully", RegexOptions.Compiled);
+    const string FichierDisque = "disque.txt";      // ligne 1 : DiscID MusicBrainz, ligne 2 : nombre de pistes
+    const string FichierPistes = "pistes_ok.txt";   // une piste finie par ligne (écrite au fil du rip)
 
     public static string Local => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SonoWalk Rip");
 
@@ -104,8 +109,10 @@ public static class Rip
                     lock (tout) tout.AppendLine(t);
                     var mp = NbPistes.Match(t);
                     if (mp.Success) pistes = int.Parse(mp.Groups[1].Value);
+                    var mok = PisteOk.Match(t);
+                    if (mok.Success) try { File.AppendAllText(Path.Combine(dossier, FichierPistes), mok.Groups[1].Value + Environment.NewLine); } catch { }
                     var ma = Trouve.Match(t);
-                    if (ma.Success) suivi.Album?.Invoke(ma.Groups[2].Value.Trim(), ma.Groups[1].Value.Trim(), edition);
+                    if (ma.Success) suivi?.Album?.Invoke(ma.Groups[2].Value.Trim(), ma.Groups[1].Value.Trim(), edition);
                     if (edition == null && (t.StartsWith("1 (ID:") || t.Contains("Release ID", StringComparison.OrdinalIgnoreCase)))
                     {
                         var me = Edition.Match(t);
@@ -116,9 +123,9 @@ public static class Rip
                                                      System.Globalization.CultureInfo.InvariantCulture, out var pc))
                     {
                         var piste = int.Parse(m.Groups[1].Value);
-                        suivi.Piste?.Invoke(piste, pistes, pc);
-                        suivi.Progression?.Invoke(pistes > 0 ? (int)Math.Min(99, ((piste - 1) + pc / 100) * 100 / pistes) : null);
-                        suivi.Message?.Invoke(pistes > 0 ? $"Piste {piste}/{pistes}" : $"Piste {piste}");
+                        suivi?.Piste?.Invoke(piste, pistes, pc);
+                        suivi?.Progression?.Invoke(pistes > 0 ? (int)Math.Min(99, ((piste - 1) + pc / 100) * 100 / pistes) : null);
+                        suivi?.Message?.Invoke(pistes > 0 ? $"Piste {piste}/{pistes}" : $"Piste {piste}");
                     }
                 }
         }
@@ -147,8 +154,42 @@ public static class Rip
         try { Directory.CreateDirectory(dest); }
         catch (Exception e) { return new(false, false, "CD audio", "Dossier de la musique inaccessible : " + e.Message); }
 
-        var travail = Path.Combine(Local, "rips", DateTime.Now.ToString("yyyyMMdd-HHmmss"));
-        Directory.CreateDirectory(travail);
+        // 0.2.4 : identité du disque (DiscID, sans réseau) pour reprendre un rip interrompu de ce même CD
+        var info = Path.Combine(Local, "info");
+        Directory.CreateDirectory(info);
+        suivi.Message?.Invoke("Lecture du CD…");
+        var (_, sortieInfo) = await Lancer(exe, new[] { "-d", lettre, "-I", "-N", "-A", "-U", "-B" }, info, null, demarre);
+        var idDisque = DiscId.Match(sortieInfo) is { Success: true } mi ? mi.Groups[1].Value : null;
+        var totalDisque = NbPistes.Match(sortieInfo) is { Success: true } mt ? int.Parse(mt.Groups[1].Value) : 0;
+        string travail = null;
+        var faites = new SortedSet<int>();
+        if (idDisque != null)
+            foreach (var d in Directory.Exists(Path.Combine(Local, "rips")) ? Directory.GetDirectories(Path.Combine(Local, "rips")) : Array.Empty<string>())
+                if (LireDisque(d) is { } ld && ld.Id == idDisque) { travail = d; faites = PistesFaites(d); break; }
+        var reprise = travail != null && faites.Count > 0 && totalDisque > 0 && faites.Count < totalDisque;
+        if (travail == null || !reprise)
+        {
+            if (travail != null) try { Directory.Delete(travail, true); } catch { }
+            travail = Path.Combine(Local, "rips", DateTime.Now.ToString("yyyyMMdd-HHmmss"));
+            Directory.CreateDirectory(travail);
+            faites.Clear();
+            if (idDisque != null) File.WriteAllText(Path.Combine(travail, FichierDisque), $"{idDisque}{Environment.NewLine}{totalDisque}{Environment.NewLine}");
+        }
+        else
+        {   // les pistes finies attendent dans « rip-reprise » ; la piste coupée en cours de route est refaite
+            var attente = Path.Combine(travail, "rip-reprise");
+            Directory.CreateDirectory(attente);
+            foreach (var f in Directory.EnumerateFiles(travail, "*", SearchOption.AllDirectories).ToList())
+            {
+                if (Path.GetDirectoryName(f) == travail || f.StartsWith(attente + Path.DirectorySeparatorChar)) continue;
+                var garder = f.EndsWith(".flac", StringComparison.OrdinalIgnoreCase)
+                             && int.TryParse(Path.GetFileNameWithoutExtension(f), out var n) && faites.Contains(n);
+                try { if (garder) File.Move(f, Path.Combine(attente, Path.GetFileName(f)), true); else File.Delete(f); } catch { }
+            }
+            foreach (var d in Directory.GetDirectories(travail))
+                if (d != attente) try { Directory.Delete(d, true); } catch { }
+            Noter($"reprise du rip de ce CD : {faites.Count}/{totalDisque} pistes déjà faites ({string.Join(",", faites)})");
+        }
 
         // réglage du lecteur (décalage en échantillons) : cherché une fois, sur un CD connu d'AccurateRip
         if (config.Decalage == null)
@@ -163,7 +204,14 @@ public static class Rip
 
         // 0.1.5 : noms neutres côté cyanrip (il échoue sur certains caractères, ex. « … »), l'appli renomme ensuite
         var base_ = new List<string> { "-d", lettre, "-s", dec, "-o", "flac", "-D", "rip", "-F", "{track}", "-L", "rip", "-M", "rip" };
-        suivi.Message?.Invoke("Lecture du CD et recherche de l'album…");
+        if (reprise)
+        {   // seulement les pistes qui manquent ; le disque a déjà montré qu'il se lisait mal : moins de relectures par
+            // passage abîmé (3 au lieu de 10, paranoïa légère), sinon une rayure peut bloquer une piste pendant des heures
+            var restent = Enumerable.Range(1, totalDisque).Where(n => !faites.Contains(n)).ToList();
+            base_.AddRange(new[] { "-l", string.Join(",", restent), "-r", "3", "-P", "1" });
+            suivi.Message?.Invoke($"Reprise à la piste {restent[0]} ({faites.Count} pistes déjà faites)…");
+        }
+        else suivi.Message?.Invoke("Lecture du CD et recherche de l'album…");
         var (code, sortie) = await Lancer(exe, base_, travail, suivi, demarre);
         // 0.2.1 : MusicBrainz saturé (« Error fetching/requesting/auth », 503) : deux nouveaux essais avant de ripper sans titres
         for (int essai = 1; essai <= 2 && code != 0 && MusicBrainzEnPanne(sortie); essai++)
@@ -183,6 +231,27 @@ public static class Rip
             suivi.Message?.Invoke("Album inconnu de MusicBrainz : rip sans les titres…");
             (code, sortie) = await Lancer(exe, base_.Concat(new[] { "-N", "-a", $"album=CD du {DateTime.Now:yyyy-MM-dd HH'h'mm}:album_artist=Inconnu" }),
                                           travail, suivi, demarre);
+        }
+
+        // 0.2.4 : reprise : les pistes déjà faites rejoignent les nouvelles, un seul album
+        var enAttente = Path.Combine(travail, "rip-reprise");
+        if (Directory.Exists(enAttente))
+        {
+            var album = Directory.GetDirectories(travail).FirstOrDefault(d => d != enAttente && Directory.EnumerateFiles(d, "*.flac").Any());
+            if (album != null)
+            {
+                foreach (var f in Directory.GetFiles(enAttente)) try { File.Move(f, Path.Combine(album, Path.GetFileName(f)), false); } catch { }
+                try { Directory.Delete(enAttente, true); } catch { }
+            }
+        }
+        // 0.2.4 : rip incomplet (CD éjecté en cours de route…) : rien n'est déposé, on garde les pistes finies
+        faites = PistesFaites(travail);
+        if (idDisque != null && totalDisque > 0 && faites.Count < totalDisque && Directory.EnumerateFiles(travail, "*.flac", SearchOption.AllDirectories).Any())
+        {
+            var suivante = Enumerable.Range(1, totalDisque).First(n => !faites.Contains(n));
+            Noter($"rip interrompu : {faites.Count}/{totalDisque} pistes gardées pour la reprise");
+            return new(false, false, "CD audio",
+                $"Rip interrompu : {faites.Count}/{totalDisque} pistes gardées. Remets ce CD : le rip reprendra à la piste {suivante}.");
         }
 
         // dépôt sur le NAS
@@ -224,6 +293,28 @@ public static class Rip
         return string.Equals(nom, "_À trier", StringComparison.OrdinalIgnoreCase) ? Path.Combine(d, "Rips CD") : d;
     }
 
+    static (string Id, int Total)? LireDisque(string travail)
+    {
+        try
+        {
+            var l = File.ReadAllLines(Path.Combine(travail, FichierDisque));
+            return (l[0].Trim(), l.Length > 1 && int.TryParse(l[1], out var n) ? n : 0);
+        }
+        catch { return null; }
+    }
+
+    static SortedSet<int> PistesFaites(string travail)
+    {
+        var s = new SortedSet<int>();
+        try { foreach (var l in File.ReadAllLines(Path.Combine(travail, FichierPistes))) if (int.TryParse(l.Trim(), out var n)) s.Add(n); } catch { }
+        return s;
+    }
+
+    /// <summary>0.2.4 : rip interrompu, gardé pour reprendre quand on remet le même CD.</summary>
+    static bool EnAttenteDeReprise(string travail) =>
+        LireDisque(travail) is { } ld && ld.Total > 0 && PistesFaites(travail).Count < ld.Total
+        && Directory.GetCreationTime(travail) > DateTime.Now.AddDays(-30);
+
     /// <summary>Reprise au démarrage : dépose les rips restés en local (FLAC présents), retire les dossiers vides.</summary>
     public static string Reprendre(Config config)
     {
@@ -233,6 +324,7 @@ public static class Rip
         string fait = null;
         foreach (var travail in Directory.GetDirectories(racine))
         {
+            if (EnAttenteDeReprise(travail)) continue;     // 0.2.4 : attend que le même CD revienne
             var albums = Directory.GetDirectories(travail).Where(a => Directory.EnumerateFiles(a, "*.flac").Any()).ToList();
             if (albums.Count == 0)
             {
