@@ -59,7 +59,8 @@ Application {
     // Le Player ne remet pas toujours son compteur à zéro quand on lui donne un nouveau flux (vu le 28/11 : 181 s de reprise
     // + 183 s de l'ancien flux = 364 s affichées pour un titre de 4 min 45). On ne compte que ce qui a passé depuis.
     property real posZero: 0
-    property real pos: debut * 1000 + Math.max(0, lecteur.position - posZero)
+    property real vitesse: 1               // 20/12 : slowed (0,85) / nightcore (1,25), faits par le serveur : 1 s de flux = vitesse s de titre
+    property real pos: debut * 1000 + Math.max(0, lecteur.position - posZero) * vitesse
     property real dur: dureeConnue > 0 ? dureeConnue * 1000 : lecteur.duration
     property bool relie: false
     property bool fini: false
@@ -555,7 +556,7 @@ Application {
             if (c.profil) prendreProfil(c.profil); else if (session === "") demanderQui(null);
             if (zone === "profils" || zone === "code") zone = "lecteur";
             file = c.file || []; rang = c.rang || 0; total = c.total || 0;
-            debut = c.debut || 0; dureeConnue = c.duree || 0; eqNom = c.eq || "";
+            debut = c.debut || 0; dureeConnue = c.duree || 0; eqNom = c.eq || ""; vitesse = c.vitesse || 1;
             if ((c.spectre || "") !== cleSpectre) { partition = ""; cleSpectre = c.spectre || ""; essaisSpectre = 0; if (cleSpectre !== "") demanderSpectre(); }
             fini = false; erreur = "";
             lecteur.stop();
@@ -625,7 +626,7 @@ Application {
         onTriggered: {
             var v = [], ancien = appli.niveaux, t = Date.now() / 1000;
             // vrai spectre : l'image de la partition qui correspond à la position de lecture
-            var ici = appli.posVue + Math.min(1500, Date.now() - appli.posVueA);      // position fine, à la dizaine de millisecondes
+            var ici = appli.posVue + Math.min(1500, Date.now() - appli.posVueA) * appli.vitesse;      // position fine, à la dizaine de millisecondes
             var image = appli.partition !== "" ? Math.floor(ici / 1000 * appli.imagesParSeconde) * 24 : -1;
             var vrai = image >= 0 && image + 24 <= appli.partition.length;
             for (var i = 0; i < 24; i++) {

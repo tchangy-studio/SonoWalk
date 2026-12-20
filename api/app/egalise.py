@@ -55,7 +55,16 @@ KARAOKE = ("aformat=channel_layouts=stereo,asplit=2[kc][kb];"
            "[kcote][kbas]amix=inputs=2:normalize=0")
 
 
-def chaine(eq, karaoke: bool = False) -> str:
+def borne_vitesse(v) -> float:
+    """1 = normal ; slowed 0,85 et nightcore 1,25 (app.js) ; bornée entre 0,5 et 2."""
+    try:
+        v = float(v or 1)
+    except (TypeError, ValueError):
+        return 1.0
+    return 1.0 if abs(v - 1) < 0.01 else max(0.5, min(2.0, v))
+
+
+def chaine(eq, karaoke: bool = False, vitesse: float = 1.0) -> str:
     """Filtres ffmpeg équivalents à ceux du navigateur : étagère basse à 60 Hz, 8 cloches (Q 1,4), étagère haute à 16 kHz.
     Les dix bandes sont toujours là, même à 0 dB, et nommées (@pre, @b0…@b9) pour pouvoir être réglées en cours de route."""
     pre, gains = _valeurs(eq)
@@ -70,18 +79,23 @@ def chaine(eq, karaoke: bool = False) -> str:
             f.append(f"highshelf@b{i}=f={hz}:g={g:.1f}:t=q:w=0.7")
         else:
             f.append(f"equalizer@b{i}=f={hz}:t=q:w=1.4:g={g:.1f}")
+    v = borne_vitesse(vitesse)
+    if v != 1.0:
+        # 20/12 : slowed / nightcore, comme dans le navigateur et l'appli : vitesse et hauteur changent ensemble
+        # (on « relit » les échantillons plus vite ou plus lentement, puis on revient en 48 kHz)
+        f.append(f"asetrate={round(48000 * v)},aresample=48000")
     f.append("alimiter=limit=0.95")          # des bandes poussées ne doivent pas faire saturer
     return (KARAOKE + "," if karaoke else "") + ",".join(f)
 
 
-def preparer(source: str, eq: dict, debut: float = 0, video: bool = False, karaoke: bool = False) -> str:
+def preparer(source: str, eq: dict, debut: float = 0, video: bool = False, karaoke: bool = False, vitesse: float = 1.0) -> str:
     jeton = secrets.token_urlsafe(18)
     with _verrou:
         vieux = time.time() - 6 * 3600
         for k in [k for k, v in _flux.items() if v["le"] < vieux]:
             del _flux[k]
         _flux[jeton] = {"source": source, "eq": eq, "debut": max(0.0, float(debut or 0)), "le": time.time(), "proc": None,
-                        "video": bool(video), "karaoke": bool(karaoke)}
+                        "video": bool(video), "karaoke": bool(karaoke), "vitesse": borne_vitesse(vitesse)}
     return jeton
 
 
@@ -104,7 +118,7 @@ def ouvrir(jeton: str):
     # -readrate 1 : au rythme de la lecture, avec 3 s d'avance au départ. Cette avance est aussi le délai avant d'entendre
     # un réglage d'égaliseur changé à chaud (mesuré le 28/11 : le serveur n'a rien d'autre en réserve, vidéo ou pas).
     # Le temps de démarrage réel du Player est noté au journal (« Player : son parti … ») pour régler ce chiffre.
-    cmd = ["ffmpeg", "-loglevel", "error", "-readrate", "1", "-readrate_initial_burst", str(AVANCE)]
+    cmd = ["ffmpeg", "-loglevel", "error", "-readrate", f"{f.get('vitesse') or 1:g}", "-readrate_initial_burst", str(AVANCE)]
     if f["debut"] > 0.5:
         cmd += ["-ss", f"{f['debut']:.2f}"]
     cmd += ["-i", _direct(f["source"])]
@@ -114,9 +128,9 @@ def ouvrir(jeton: str):
         # « -fflags +shortest -max_interleave_delta 100M » coupe au ras du son (20,5 s).
         cmd += ["-f", "lavfi", "-i", "color=c=black:s=64x36:r=2", "-map", "1:v", "-map", "0:a:0", "-shortest", "-fflags", "+shortest", "-max_interleave_delta", "100M",
                 "-c:v", "libx264", "-preset", "ultrafast", "-tune", "stillimage", "-g", "4", "-pix_fmt", "yuv420p",
-                "-af", chaine(f["eq"], f.get("karaoke")), "-c:a", "libmp3lame", "-b:a", "320k", "-f", "mpegts", "pipe:1"]
+                "-af", chaine(f["eq"], f.get("karaoke"), f.get("vitesse") or 1), "-c:a", "libmp3lame", "-b:a", "320k", "-f", "mpegts", "pipe:1"]
     else:
-        cmd += ["-vn", "-map", "0:a:0", "-af", chaine(f["eq"], f.get("karaoke")), "-c:a", "libmp3lame", "-b:a", "320k", "-f", "mp3", "pipe:1"]
+        cmd += ["-vn", "-map", "0:a:0", "-af", chaine(f["eq"], f.get("karaoke"), f.get("vitesse") or 1), "-c:a", "libmp3lame", "-b:a", "320k", "-f", "mp3", "pipe:1"]
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     f["proc"] = proc
     return proc

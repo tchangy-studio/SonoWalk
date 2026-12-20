@@ -1063,6 +1063,7 @@ def diffusion_lancer(corps: dict = Body(...), p: dict = Depends(joueur)):
     try:
         flux, pochette = _urls(p["id"], format_mp3=cible.get("type") == "dlna")
         cible["karaoke"] = bool(corps.get("karaoke"))
+        cible["vitesse"] = corps.get("vitesse") or 1
         if cible.get("type") == "cast":
             cible["egaliseur"] = p.get("egaliseur")
         if cible.get("type") == "recepteur":

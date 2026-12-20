@@ -240,6 +240,7 @@ class PiloteCast(Pilote):
 
     eq = None
     karaoke = False
+    vitesse = 1.0       # slowed / nightcore (20/12), fait par le serveur
     jeton = ""
     debut = 0.0
     url = ""
@@ -248,14 +249,14 @@ class PiloteCast(Pilote):
 
     @property
     def par_serveur(self) -> bool:
-        return eg.utile(self.eq) or self.karaoke
+        return eg.utile(self.eq) or self.karaoke or self.vitesse != 1.0
 
     def charger(self, url, t, pochette, debut=0):
         # 18/12 : la Chromecast n'avait ni égaliseur ni karaoké (le titre partait tel quel) : quand il en faut, le son passe
         # par ffmpeg sur le serveur, comme pour l'appli de la télé ; `debut` = où reprendre dans le titre
         self.url, self.titre, self.pochette = url, t, pochette
         if self.par_serveur and not t.get("radio"):
-            self.jeton = eg.preparer(url, self.eq if eg.utile(self.eq) else None, debut, karaoke=self.karaoke)
+            self.jeton = eg.preparer(url, self.eq if eg.utile(self.eq) else None, debut, karaoke=self.karaoke, vitesse=self.vitesse)
             self.debut = float(debut or 0)
             url = f"{URL_LAN}/api/diffusion/egalise/{self.jeton}.mp3"
         else:
@@ -277,7 +278,17 @@ class PiloteCast(Pilote):
 
     def _ici(self) -> float:
         st = self.mc.status
-        return float(st.adjusted_current_time or 0) + (self.debut if self.jeton else 0)
+        if not self.jeton:
+            return float(st.adjusted_current_time or 0)
+        return self.debut + float(st.adjusted_current_time or 0) * self._v()   # temps du flux -> temps du titre
+
+    def _v(self) -> float:
+        return self.vitesse if self.jeton and not self.titre.get("radio") else 1.0
+
+    def changer_vitesse(self, v):
+        self.vitesse = eg.borne_vitesse(v)
+        if self.url and not self.titre.get("radio"):
+            self.charger(self.url, self.titre, self.pochette, debut=self._ici())
 
     def changer_egaliseur(self, eq):
         avant = eg.chaine(self.eq) if eg.utile(self.eq) else ""
@@ -297,7 +308,7 @@ class PiloteCast(Pilote):
     def etat(self):
         st = self.mc.status
         etat = {"PLAYING": "lecture", "BUFFERING": "lecture", "PAUSED": "pause"}.get(st.player_state, "arret")
-        return {"etat": etat, "position": (st.adjusted_current_time or 0) + (self.debut if self.jeton else 0),
+        return {"etat": etat, "position": self._ici(),
                 "duree": st.duration if not self.jeton else (self.titre.get("duration") or st.duration),
                 "volume": self.cc.status.volume_level if self.cc.status else None,
                 "fini": st.player_state == "IDLE" and st.idle_reason == "FINISHED"}
@@ -490,6 +501,7 @@ class PiloteRecepteur(Pilote):
         self.r, self.url, self.repli = r, "", False
         self.eq = None              # égaliseur du profil qui diffuse : appliqué par le serveur (egalise.py)
         self.karaoke = False        # voix retirée par le serveur (egalise.py)
+        self.vitesse = 1.0          # slowed / nightcore (20/12), par le serveur ; l'appli compte le temps du titre avec
         self.derniere = 0.0         # dernière position connue dans le titre, pour reprendre au même endroit
         self.jeton = ""             # flux égalisé en cours (vide si la musique part telle quelle)
         self.skin = ""              # skin du profil qui diffuse : l'appli s'habille pareil
@@ -507,7 +519,8 @@ class PiloteRecepteur(Pilote):
         egalise = eg.utile(self.eq)
         # le son passe toujours par ffmpeg sur le serveur, égaliseur ou pas, et part dans une vidéo noire minuscule :
         # le Player ne se met pas en veille pendant une vidéo. `debut` = où reprendre dans le titre.
-        self.jeton = eg.preparer(url, self.eq if egalise else None, debut, video=True, karaoke=self.karaoke and not t.get("radio"))
+        v = 1.0 if t.get("radio") else self.vitesse
+        self.jeton = eg.preparer(url, self.eq if egalise else None, debut, video=True, karaoke=self.karaoke and not t.get("radio"), vitesse=v)
         adresse = f"{URL_LAN}/api/diffusion/egalise/{self.jeton}.ts"
         self.r["n"] += 1
         self.r["charge_le"] = time.time()      # un compte rendu « au repos » parti juste avant ne doit pas faire croire à une relance
@@ -521,7 +534,7 @@ class PiloteRecepteur(Pilote):
                       profil=self.profil, radio=bool(t.get("radio")),
                       eq=(self.eq.get("nom") or "perso") if egalise else "",
                       titre=t.get("title") or "", artiste=t.get("artist") or "", album=t.get("album") or "",
-                      pochette=pochette or "", duree=t.get("duration") or 0,
+                      pochette=pochette or "", duree=t.get("duration") or 0, vitesse=v,
                       skin=self.skin, file=extrait, rang=index + 1, total=len(file))
 
     def _envoyer_lire(self, **c):
@@ -588,7 +601,18 @@ class PiloteRecepteur(Pilote):
 
     @property
     def par_serveur(self) -> bool:
-        return eg.utile(self.eq) or self.karaoke
+        return eg.utile(self.eq) or self.karaoke or self.vitesse != 1.0
+
+    def changer_vitesse(self, v):
+        """Slowed / nightcore pendant la diffusion : le titre est redonné là où il en est, à la nouvelle vitesse."""
+        self.vitesse = eg.borne_vitesse(v)
+        if not self.url or (self.titre or {}).get("radio"):
+            return
+        e = self.r.get("etat") or {}
+        ici = float(e.get("position") or 0) or self.derniere
+        if e.get("etat") == "lecture" and e.get("position"):
+            ici += max(0.0, min(5.0, time.time() - self.r.get("etat_le", time.time())))
+        self.charger(self.url, self.titre, self.pochette, self.repli, debut=ici)
 
     def changer_karaoke(self, actif: bool):
         """Karaoké allumé ou éteint pendant la diffusion : le titre est redonné là où il en est, voix retirée ou non."""
@@ -833,6 +857,7 @@ def lancer(profil_id: str, cible: dict, file: list, index: int, position: float,
         pilote = PiloteCast(_trouver_autour(cible["id"]))
         pilote.eq = cible.get("egaliseur")
         pilote.karaoke = bool(cible.get("karaoke"))
+        pilote.vitesse = eg.borne_vitesse(cible.get("vitesse"))
     elif cible.get("type") == "dlna":
         pilote = PiloteDLNA(_trouver_autour(cible["id"]))
     elif cible.get("type") == "recepteur":
@@ -840,6 +865,7 @@ def lancer(profil_id: str, cible: dict, file: list, index: int, position: float,
         pilote.skin = str(cible.get("skin") or "")
         pilote.eq = cible.get("egaliseur")
         pilote.karaoke = bool(cible.get("karaoke"))
+        pilote.vitesse = eg.borne_vitesse(cible.get("vitesse"))
         pilote.profil = cible.get("profil")
     else:
         raise ErreurDiffusion("Type d'appareil inconnu.")
@@ -910,6 +936,10 @@ def commande(profil_id: str, action: str, valeur=None) -> dict | None:
         if not hasattr(s.pilote, "changer_karaoke"):
             raise ErreurDiffusion("Le karaoké ne marche pas avec cet appareil.")
         s.pilote.changer_karaoke(bool(valeur))
+    elif action == "vitesse":
+        if not hasattr(s.pilote, "changer_vitesse"):
+            raise ErreurDiffusion("Slowed / Nightcore : pas avec cet appareil (seulement la télé SonoWalk et le Chromecast).")
+        s.pilote.changer_vitesse(valeur)
     elif action == "arreter":
         s.fermer()
         _sessions.pop(profil_id, None)

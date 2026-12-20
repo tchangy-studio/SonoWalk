@@ -1983,9 +1983,10 @@ const EFFETS_VITESSE = { normal: 1, slowed: 0.85, nightcore: 1.25 };
 let effetVitesse = 'normal';
 function choisirVitesse(nom) {
   if (!(nom in EFFETS_VITESSE)) nom = 'normal';
-  if (etat.diffusion && nom !== 'normal') { toast('Slowed / Nightcore : pas pendant une diffusion (pour l’instant)'); nom = 'normal'; }
   effetVitesse = nom;
   const r = EFFETS_VITESSE[nom];
+  etat.vitesse = r;
+  if (etat.diffusion) diffusion?.vitesse?.(r);      // 20/12 : pendant une diffusion, c'est le serveur qui change la vitesse
   if (NATIF) natif.vitesse(r);
   else if ('vitesse' in Object.getPrototypeOf(audio)) audio.vitesse = r;
   else appliquerVitesse([audio.element || audio], r);

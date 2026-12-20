@@ -34,7 +34,7 @@ export function initDiffusion({ etat, audio, toast, apresChangement }) {
     toast(`Envoi vers ${cible.nom}…`);
     const r = await api('/api/diffusion/lancer', { methode: 'POST', json: {
       cible: { type: cible.type, id: cible.id, nom: cible.nom }, file: titresPourServeur(),
-      index: Math.max(0, etat.index), position: audio.currentTime || 0, karaoke: !!etat.karaoke } });
+      index: Math.max(0, etat.index), position: audio.currentTime || 0, karaoke: !!etat.karaoke, vitesse: etat.vitesse || 1 } });
     if (!r.ok) { toast(r.data.detail || 'Diffusion impossible.'); return; }
     audio.pause();
     etat.diffusion = { ...r.data, cible };
@@ -50,7 +50,7 @@ export function initDiffusion({ etat, audio, toast, apresChangement }) {
     const cible = etat.diffusion?.cible;
     if (!cible) return;
     const r = await api('/api/diffusion/lancer', { methode: 'POST', json: {
-      cible: { type: cible.type, id: cible.id, nom: cible.nom }, file: titresPourServeur(), index: Math.max(0, index), position: 0, karaoke: !!etat.karaoke } });
+      cible: { type: cible.type, id: cible.id, nom: cible.nom }, file: titresPourServeur(), index: Math.max(0, index), position: 0, karaoke: !!etat.karaoke, vitesse: etat.vitesse || 1 } });
     if (!r.ok) { toast(r.data.detail || 'Diffusion impossible.'); return; }
     etat.diffusion = { ...r.data, cible };
     noterV(r.data);
@@ -150,5 +150,6 @@ export function initDiffusion({ etat, audio, toast, apresChangement }) {
   });
 
   const karaoke = (v) => commande('karaoke', !!v);
-  return { ouvrir, commande, revenir, nouvelleFile, majFile, karaoke };
+  const vitesse = (r) => commande('vitesse', Number(r) || 1);      // slowed / nightcore (20/12), fait par le serveur
+  return { ouvrir, commande, revenir, nouvelleFile, majFile, karaoke, vitesse };
 }
