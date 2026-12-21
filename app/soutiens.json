@@ -1,4 +1,12 @@
 {
   "_lisez_moi": "Soutiens Ko-fi qui ont demandé à apparaître DANS SONOWALK (et seulement ceux-là). Une entrée : {\"nom\": \"tel qu'il l'a choisi\", \"depuis\": \"AAAA-MM\"}. Retirer la ligne dès que la personne le demande.",
-  "soutiens": []
+  "soutiens": [],
+  "_lisez_moi_testeurs": "Testeurs qui ont fait avancer SonoWalk (bug remonté, idée) et qui sont d'accord pour apparaître. Une entrée : {\"nom\": \"prénom\", \"merci\": \"ce qu'il a trouvé\", \"version\": \"0.x.y\"}. Retirer sur simple demande.",
+  "testeurs": [
+    {
+      "nom": "Stéphane",
+      "merci": "les montres qui ne pilotaient pas la musique",
+      "version": "0.3.5"
+    }
+  ]
 }

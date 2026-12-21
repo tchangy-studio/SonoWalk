@@ -235,6 +235,7 @@ dialog.fenetre::backdrop { background: #0008; backdrop-filter: blur(4px); }
 .apropos h3 { margin: 10px 0 0; font-size: 1rem; }
 .apropos-kofi { justify-self: start; text-decoration: none; }
 .apropos-soutiens { margin: 0; padding-left: 1.2em; columns: 2; }
+.apropos-testeurs { margin: 0; padding-left: 1.2em; }
 .liste-gerer.grille-profils { max-height: none; overflow: visible; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); }
 .vignette-gerer span, .liste-gerer .profil.gerer span { width: 72px; height: 72px; border-radius: 22px; font-size: 28px; }
 .vignette-gerer.inactif { opacity: .5; }

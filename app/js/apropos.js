@@ -9,6 +9,12 @@ export function nomsSoutiens(donnees) {
   return l.map((s) => (s && typeof s.nom === 'string' ? s.nom.trim() : '')).filter(Boolean).slice(0, 500);
 }
 
+export function testeurs(donnees) {
+  const l = (donnees && Array.isArray(donnees.testeurs)) ? donnees.testeurs : [];
+  return l.filter((t) => t && typeof t.nom === 'string' && t.nom.trim())
+    .map((t) => ({ nom: t.nom.trim(), merci: typeof t.merci === 'string' ? t.merci.trim() : '' })).slice(0, 200);
+}
+
 export async function ouvrirApropos({ fenetre }) {
   const zone = document.createElement('div');
   zone.className = 'apropos';
@@ -17,12 +23,27 @@ export async function ouvrirApropos({ fenetre }) {
     <a class="bouton apropos-kofi" target="_blank" rel="noopener">☕ Soutenir sur Ko-fi</a>
     <h3>Merci à nos soutiens</h3>
     <ul class="apropos-soutiens"></ul>
-    <p class="discret apropos-comment">Pour apparaître ici, écris « SonoWalk » dans ton message Ko-fi. Ton nom n'apparaît que dans cette appli, et il est retiré sur simple demande.</p>`;
+    <p class="discret apropos-comment">Pour apparaître ici, écris « SonoWalk » dans ton message Ko-fi. Ton nom n'apparaît que dans cette appli, et il est retiré sur simple demande.</p>
+    <h3 class="apropos-titre-testeurs" hidden>Merci à nos testeurs</h3>
+    <ul class="apropos-testeurs" hidden></ul>`;
   zone.querySelector('.apropos-kofi').href = KOFI;
   fenetre('À propos', zone);
   const liste = zone.querySelector('.apropos-soutiens');
   let noms = [];
-  try { noms = nomsSoutiens(await (await fetch('soutiens.json', { cache: 'no-cache' })).json()); } catch { /* hors ligne sans copie : liste vide */ }
+  let donnees = null;
+  try { donnees = await (await fetch('soutiens.json', { cache: 'no-cache' })).json(); } catch { /* hors ligne sans copie : listes vides */ }
+  noms = nomsSoutiens(donnees);
+  const tests = testeurs(donnees);
+  if (tests.length) {
+    const ul = zone.querySelector('.apropos-testeurs');
+    for (const t of tests) {
+      const li = document.createElement('li');
+      li.textContent = t.merci ? `${t.nom} — ${t.merci}` : t.nom;  // textContent : rien n'est interprété
+      ul.append(li);
+    }
+    ul.hidden = false;
+    zone.querySelector('.apropos-titre-testeurs').hidden = false;
+  }
   if (!noms.length) {
     const li = document.createElement('li');
     li.className = 'discret';
