@@ -35,6 +35,7 @@ import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaLibraryService.LibraryParams
 import androidx.media3.session.MediaLibraryService.MediaLibrarySession
 import androidx.media3.session.MediaSession
+import androidx.media3.session.SessionCommands
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.CoroutineScope
@@ -62,6 +63,15 @@ class ServiceLecture : MediaLibraryService() {
             "com.google.android.googlequicksearchbox", "com.google.android.wearable.app",
             "com.google.android.apps.wearables.maestro.companion", "com.android.systemui", "com.android.bluetooth",
             "android.media.session.MediaController")
+
+        /** Ce qu'une télécommande inconnue (montre, bracelet) a le droit de faire. */
+        private val TELECOMMANDE = Player.Commands.Builder().addAll(
+            Player.COMMAND_PLAY_PAUSE, Player.COMMAND_STOP,
+            Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_PREVIOUS,
+            Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM, Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM,
+            Player.COMMAND_GET_CURRENT_MEDIA_ITEM, Player.COMMAND_GET_METADATA,
+            Player.COMMAND_GET_DEVICE_VOLUME, Player.COMMAND_ADJUST_DEVICE_VOLUME_WITH_FLAGS,
+            Player.COMMAND_SET_DEVICE_VOLUME_WITH_FLAGS).build()
     }
     private lateinit var lecteur: ExoPlayer
     private lateinit var session: MediaLibrarySession
@@ -346,9 +356,15 @@ class ServiceLecture : MediaLibraryService() {
     private inner class Rappels : MediaLibrarySession.Callback {
         // audit sécurité du 03/12 : sans ce filtre, n'importe quelle appli du téléphone pouvait parcourir la bibliothèque
         // (et lire les adresses du serveur) ou faire jouer n'importe quoi
+        // Montres et applis compagnon qui ne sont pas dans la liste (Galaxy Watch, Huawei, Garmin, Amazfit, Xiaomi…) :
+        // on les accepte en télécommande seulement — lecture/pause, piste suivante/précédente, titre en cours —
+        // sans parcours de la bibliothèque ni « joue ce que je te donne » (le but du filtre du 03/12 est gardé).
         override fun onConnect(s: MediaSession, c: MediaSession.ControllerInfo): MediaSession.ConnectionResult =
             if (c.packageName == packageName || c.isTrusted || c.packageName in CONTROLEURS_ADMIS) super.onConnect(s, c)
-            else MediaSession.ConnectionResult.reject()
+            else MediaSession.ConnectionResult.AcceptedResultBuilder(s)
+                .setAvailablePlayerCommands(TELECOMMANDE)
+                .setAvailableSessionCommands(SessionCommands.EMPTY)
+                .build()
 
         override fun onGetLibraryRoot(s: MediaLibrarySession, b: MediaSession.ControllerInfo, p: LibraryParams?): ListenableFuture<LibraryResult<MediaItem>> =
             com.google.common.util.concurrent.Futures.immediateFuture(LibraryResult.ofItem(biblio.dossier(Bibliotheque.RACINE, "SonoWalk"), p))
