@@ -93,6 +93,7 @@ class Pont(private val a: MainActivity) {
     @JavascriptInterface fun fondu(secondes: Int) { reglages.fondu = secondes }
     @JavascriptInterface fun karaoke(actif: Boolean) { Egaliseur.karaoke = actif }
     @JavascriptInterface fun vitesse(taux: Double) { Egaliseur.vitesse = taux.toFloat().coerceIn(0.5f, 2f) }
+    @JavascriptInterface fun favoris(): String = JSONArray(reglages.favorisTelephone.map { "tel-t$it" }).toString()
     @JavascriptInterface fun appareil(): String = reglages.appareil
     @JavascriptInterface fun spectre(): String = Egaliseur.spectre
     @JavascriptInterface fun etat(): String = a.etat

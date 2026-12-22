@@ -138,6 +138,18 @@ def test_recherche(enfant_nav):
     assert [s["title"] for s in d.get("song", [])] == ["Deuxième"]
 
 
+def test_titre_favori(enfant_nav):
+    """Le cœur (voiture, notification) : étoile de Navidrome, lue par l'onglet Favoris et par Android Auto."""
+    def rep(chemin, **p):
+        return enfant_nav.get(f"/rest/{chemin}", params=sub("", **p)).json()["subsonic-response"]
+    favoris = lambda: [t["id"] for t in rep("getStarred2")["starred2"].get("song", [])]
+    assert favoris() == []
+    assert rep("star", id=ETAT["titre"])["status"] == "ok"
+    assert favoris() == [ETAT["titre"]] and rep("getSong", id=ETAT["titre"])["song"].get("starred")
+    assert rep("unstar", id=ETAT["titre"])["status"] == "ok"
+    assert favoris() == [] and not rep("getSong", id=ETAT["titre"])["song"].get("starred")
+
+
 def test_paroles_synchronisees_navidrome(enfant_nav):
     """Le fichier .lrc posé à côté du morceau remonte en paroles synchronisées (lues par le lecteur, js/paroles.js)."""
     d = enfant_nav.get("/rest/getLyricsBySongId", params=sub("", id=ETAT["titre"])).json()["subsonic-response"]

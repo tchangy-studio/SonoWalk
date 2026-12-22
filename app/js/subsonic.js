@@ -93,6 +93,12 @@ export class Subsonic {
     return soigner(r.song);
   }
 
+  // titres favoris (étoilés) du profil : le cœur dans la voiture et sur la notification de l'appli Android
+  async titresFavoris() {
+    const r = await this.appel('getStarred2');
+    return soignerTous(r.starred2?.song);
+  }
+
   // titres proches (Navidrome s'appuie sur Last.fm s'il est configuré ; sinon la liste peut être vide)
   async similaires(id, n = 50) {
     const r = await this.appel('getSimilarSongs2', { id, count: n }).catch(() => null);

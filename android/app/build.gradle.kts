@@ -69,9 +69,9 @@ android {
         applicationId = "studio.tchangy.sonowalk"
         minSdk = 26
         targetSdk = 36
-        versionCode = 22
+        versionCode = 23
         buildConfigField("String", "CLE_BOUTIQUE", "\"$cleBoutique\"")
-        versionName = "0.3.6"
+        versionName = "0.3.7"
     }
     signingConfigs {
         if (cle.exists()) create("maison") {
@@ -105,6 +105,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
+    testOptions { unitTests { isIncludeAndroidResources = true } }
     // pas de rapport de dépendances chiffré dans l'APK : rien qui ressemble à un traçage
     dependenciesInfo { includeInApk = false; includeInBundle = false }
 }
@@ -125,4 +126,8 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("com.google.guava:guava:33.3.1-android")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-guava:1.9.0")
+    // essais sur l'ordinateur, sans téléphone (rien de tout ça n'entre dans l'APK)
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("androidx.test:core:1.6.1")
 }

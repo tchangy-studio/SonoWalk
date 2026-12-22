@@ -35,7 +35,11 @@ import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaLibraryService.LibraryParams
 import androidx.media3.session.MediaLibraryService.MediaLibrarySession
 import androidx.media3.session.MediaSession
+import androidx.media3.session.CommandButton
+import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionCommands
+import androidx.media3.session.SessionError
+import androidx.media3.session.SessionResult
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.CoroutineScope
@@ -75,6 +79,12 @@ class ServiceLecture : MediaLibraryService() {
             Player.COMMAND_SET_DEVICE_VOLUME_WITH_FLAGS, Player.COMMAND_ADJUST_DEVICE_VOLUME,
             Player.COMMAND_SET_DEVICE_VOLUME, Player.COMMAND_GET_VOLUME, Player.COMMAND_SET_VOLUME).build()
     }
+    // boutons ajoutés à côté de « suivant » (voiture, notification, écran verrouillé)
+    private val cmdFavori = SessionCommand("studio.tchangy.sonowalk.FAVORI", Bundle.EMPTY)
+    private val cmdAleatoire = SessionCommand("studio.tchangy.sonowalk.ALEATOIRE", Bundle.EMPTY)
+    private lateinit var favoris: Favoris
+    private var favori: Boolean? = null          // titre en cours : favori, pas favori, ou on ne sait pas (pas de bouton)
+    private var skinPose = ""
     private lateinit var lecteur: ExoPlayer
     private lateinit var session: MediaLibrarySession
     private lateinit var biblio: Bibliotheque
@@ -139,9 +149,12 @@ class ServiceLecture : MediaLibraryService() {
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), false)
             .build()
         reprise = Reprise(relais, biblio.reglages)
+        favoris = Favoris(biblio.reglages) { biblio.serveur }
         portee.launch {
             while (isActive) {
                 runCatching { surveillerFondu() }
+                // skin changé pendant l'écoute : la façade suit tout de suite, sans attendre le titre suivant
+                runCatching { if (skinPose.isNotEmpty() && skinPose != biblio.reglages.skin) lecteur.currentMediaItem?.let(::habiller) }
                 runCatching {
                     val v = Egaliseur.vitesse
                     if (lecteur.playbackParameters.speed != v) {
@@ -163,7 +176,9 @@ class ServiceLecture : MediaLibraryService() {
                     portee.launch { biblio.serveur.ecoute(avant.removePrefix("srv:t:")) }
                 precedent = item?.mediaId
                 if (item != null) habiller(item)
+                if (item?.mediaId != avant) relireFavori()
             }
+            override fun onShuffleModeEnabledChanged(actif: Boolean) { boutons(); garderLaFile() }
             override fun onIsPlayingChanged(joue: Boolean) { if (joue) erreursDeSuite = 0 }
             // reprise après une longue pause (15/12) : on repart d'une connexion neuve au lieu d'attendre l'ancienne
             override fun onPlayWhenReadyChanged(joue: Boolean, raison: Int) {
@@ -188,7 +203,45 @@ class ServiceLecture : MediaLibraryService() {
             }
         })
         val ouvrir = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-        session = MediaLibrarySession.Builder(this, lecteur, Rappels()).setSessionActivity(ouvrir).build()
+        session = MediaLibrarySession.Builder(this, lecteur, Rappels()).setSessionActivity(ouvrir).setCustomLayout(disposition()).build()
+    }
+
+    // ---------------------------------------------------------------- favori et aléatoire
+    private fun disposition(): ImmutableList<CommandButton> {
+        val l = ImmutableList.builder<CommandButton>()
+        val f = favori
+        if (f != null) l.add(CommandButton.Builder(if (f) CommandButton.ICON_HEART_FILLED else CommandButton.ICON_HEART_UNFILLED)
+            .setCustomIconResId(if (f) R.drawable.ic_coeur_plein else R.drawable.ic_coeur)
+            .setDisplayName(if (f) "Retirer des favoris" else "Ajouter aux favoris").setSessionCommand(cmdFavori).build())
+        val a = lecteur.shuffleModeEnabled
+        l.add(CommandButton.Builder(if (a) CommandButton.ICON_SHUFFLE_ON else CommandButton.ICON_SHUFFLE_OFF)
+            .setCustomIconResId(if (a) R.drawable.ic_aleatoire_actif else R.drawable.ic_aleatoire)
+            .setDisplayName(if (a) "Lecture dans l’ordre" else "Lecture aléatoire").setSessionCommand(cmdAleatoire).build())
+        return l.build()
+    }
+    private fun boutons() { if (::session.isInitialized) session.setCustomLayout(disposition()) }
+
+    /** Clé de favori du titre en cours ; rien pour une radio. */
+    private fun cleFavori(): String? = lecteur.currentMediaItem
+        ?.takeIf { it.mediaMetadata.mediaType != MediaMetadata.MEDIA_TYPE_RADIO_STATION }?.let { Favoris.cle(it.mediaId) }
+
+    private fun relireFavori() {
+        val cle = cleFavori()
+        if (favori != null) { favori = null; boutons() }
+        if (cle == null) return
+        portee.launch {
+            val f = favoris.est(cle)
+            if (cleFavori() == cle && f != favori) { favori = f; boutons() }
+        }
+    }
+
+    private suspend fun basculerFavori(): Boolean {
+        val cle = cleFavori() ?: return false
+        val voulu = !(favori ?: return false)
+        favori = voulu; boutons()                                   // le cœur répond tout de suite…
+        val fait = favoris.changer(cle, voulu)
+        if (!fait && cleFavori() == cle) { favori = !voulu; boutons() }     // … et revient si le serveur n'a pas suivi
+        return fait
     }
 
     /**
@@ -197,12 +250,18 @@ class ServiceLecture : MediaLibraryService() {
      */
     private fun garderLaFile() {
         avance?.cancel()
-        val uris = (0 until lecteur.mediaItemCount).mapNotNull { lecteur.getMediaItemAt(it).localConfiguration?.uri }
+        // dans l'ordre où les titres vont passer (l'aléatoire a le sien), en repartant du début une fois au bout
+        val tl = lecteur.currentTimeline
+        val indices = mutableListOf<Int>()
+        var i = lecteur.currentMediaItemIndex
+        while (!tl.isEmpty && i != C.INDEX_UNSET && indices.size < tl.windowCount) {
+            indices += i
+            i = tl.getNextWindowIndex(i, Player.REPEAT_MODE_ALL, lecteur.shuffleModeEnabled)
+        }
+        val ordre = indices.mapNotNull { lecteur.getMediaItemAt(it).localConfiguration?.uri }
             .filter { it.scheme == "http" || it.scheme == "https" }
-            .filter { relais.serveur.isNotBlank() && it.toString().startsWith(relais.serveur) && !it.path.orEmpty().startsWith("/api/radios") }
-        if (uris.isEmpty()) return
-        val depart = lecteur.currentMediaItemIndex.coerceAtLeast(0)
-        val ordre = (uris.indices.map { (depart + it) % uris.size }).map { uris[it] }.distinct()
+            .filter { relais.serveur.isNotBlank() && it.toString().startsWith(relais.serveur) && !it.path.orEmpty().startsWith("/api/radios") }.distinct()
+        if (ordre.isEmpty()) return
         val cles = ordre.map(::cleCache).toSet()
         val c = cache(this)
         (gardees - cles).forEach { k -> runCatching { c.removeResource(k) } }     // la file d'avant laisse la place
@@ -312,8 +371,9 @@ class ServiceLecture : MediaLibraryService() {
     /** Remplace la pochette du titre en cours par la pochette habillée du skin (Auto, écran verrouillé…). */
     private fun habiller(item: MediaItem) {
         val m = item.mediaMetadata
-        if (m.extras?.getBoolean("habille") == true) return
         val skin = biblio.reglages.skin
+        skinPose = skin
+        if (m.extras?.getString("habille") == skin) return
         portee.launch {
             val brute = Pochettes.charger(this@ServiceLecture, m.extras?.getString("pochette"), 600)
                 ?: Pochettes.charger(this@ServiceLecture, m.extras?.getString("image"), 600)
@@ -322,7 +382,7 @@ class ServiceLecture : MediaLibraryService() {
             val i = lecteur.currentMediaItemIndex
             if (i < 0 || i >= lecteur.mediaItemCount || lecteur.getMediaItemAt(i).mediaId != item.mediaId) return@launch
             val actuel = lecteur.getMediaItemAt(i)
-            val extras = Bundle(actuel.mediaMetadata.extras ?: Bundle()).apply { putBoolean("habille", true) }
+            val extras = Bundle(actuel.mediaMetadata.extras ?: Bundle()).apply { putString("habille", skin) }
             lecteur.replaceMediaItem(i, actuel.buildUpon().setMediaMetadata(actuel.mediaMetadata.buildUpon()
                 .setArtworkData(octets, MediaMetadata.PICTURE_TYPE_FRONT_COVER).setArtworkUri(null).setExtras(extras).build()).build())
         }
@@ -364,14 +424,28 @@ class ServiceLecture : MediaLibraryService() {
         // on les accepte en télécommande seulement — lecture/pause, piste suivante/précédente, titre en cours —
         // sans parcours de la bibliothèque ni « joue ce que je te donne » (le but du filtre du 03/12 est gardé).
         override fun onConnect(s: MediaSession, c: MediaSession.ControllerInfo): MediaSession.ConnectionResult =
-            if (c.packageName == packageName || c.isTrusted || c.packageName in CONTROLEURS_ADMIS) super.onConnect(s, c)
+            if (c.packageName == packageName || c.isTrusted || c.packageName in CONTROLEURS_ADMIS)
+                MediaSession.ConnectionResult.AcceptedResultBuilder(s)
+                    .setAvailableSessionCommands(MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
+                        .add(cmdFavori).add(cmdAleatoire).build()).build()
             else MediaSession.ConnectionResult.AcceptedResultBuilder(s)
                 .setAvailablePlayerCommands(TELECOMMANDE)
                 .setAvailableSessionCommands(SessionCommands.EMPTY)
                 .build()
 
+        override fun onCustomCommand(s: MediaSession, c: MediaSession.ControllerInfo, commande: SessionCommand, args: Bundle): ListenableFuture<SessionResult> =
+            portee.future {
+                val fait = when (commande.customAction) {
+                    cmdFavori.customAction -> basculerFavori()
+                    cmdAleatoire.customAction -> { lecteur.shuffleModeEnabled = !lecteur.shuffleModeEnabled; true }
+                    else -> false
+                }
+                SessionResult(if (fait) SessionResult.RESULT_SUCCESS else SessionError.ERROR_NOT_SUPPORTED)
+            }
+
         override fun onGetLibraryRoot(s: MediaLibrarySession, b: MediaSession.ControllerInfo, p: LibraryParams?): ListenableFuture<LibraryResult<MediaItem>> =
-            com.google.common.util.concurrent.Futures.immediateFuture(LibraryResult.ofItem(biblio.dossier(Bibliotheque.RACINE, "SonoWalk"), p))
+            com.google.common.util.concurrent.Futures.immediateFuture(LibraryResult.ofItem(biblio.dossier(Bibliotheque.RACINE, "SonoWalk"),
+                LibraryParams.Builder().setExtras(Bibliotheque.affichage(grille = false)).build()))
 
         override fun onGetChildren(s: MediaLibrarySession, b: MediaSession.ControllerInfo, parent: String, page: Int, taille: Int, p: LibraryParams?) =
             portee.future {

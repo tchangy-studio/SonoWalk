@@ -58,6 +58,9 @@ class Subsonic(private val r: Reglages) {
 
     suspend fun ecoute(id: String) = runCatching { appel("scrobble", mapOf("id" to id, "submission" to "true")) }
 
+    suspend fun favoris(): List<Titre> = liste(appel("getStarred2").optJSONObject("starred2"), "song").map(::titre)
+    suspend fun etoile(id: String, oui: Boolean) { appel(if (oui) "star" else "unstar", mapOf("id" to id)) }
+
     private fun liste(o: JSONObject?, cle: String): List<JSONObject> {
         val a: JSONArray = o?.optJSONArray(cle) ?: return emptyList()
         return (0 until a.length()).map { a.getJSONObject(it) }
@@ -68,7 +71,7 @@ class Subsonic(private val r: Reglages) {
 
     private fun titre(t: JSONObject) = Titre(Source.SERVEUR, t.getString("id"), t.optString("title"), t.optString("artist"),
         t.optString("album"), t.optString("albumId"), t.optLong("duration"), t.optInt("track").takeIf { it > 0 },
-        t.optString("coverArt").takeIf { it.isNotEmpty() }?.let { "srv:$it" })
+        t.optString("coverArt").takeIf { it.isNotEmpty() }?.let { "srv:$it" }, t.optString("starred").isNotEmpty())
 }
 
 /** Connexion à un serveur SonoWalk : choix du profil, puis le serveur donne le compte Subsonic du profil. */

@@ -75,6 +75,7 @@ export const natif = NATIF ? {
   telephone: (m, args = {}) => appel('telephone', { m, ...args }),
   empreinte: (args = {}) => appel('empreinte', args),            // empreinte d'Android (Empreinte.kt)
   garder: (id, url) => appel('garder', { id, url }),
+  favoris: () => { try { return JSON.parse(P.favoris?.() || '[]'); } catch { return []; } },   // titres du téléphone mis en favori (voiture, notification)
   oublierFichier: (id) => P.oublierFichier(String(id)),
   libre: () => Number(P.libre()),
   fileGardee: () => { try { return JSON.parse(P.fileGardee()); } catch { return null; } },
@@ -83,7 +84,8 @@ export const natif = NATIF ? {
 // ---------- le lecteur : mêmes propriétés et événements qu'un <audio>, le son est dans l'appli ----------
 // La file entière est confiée à l'appli (elle enchaîne les titres même écran éteint) ; la page suit :
 //  « transition » (detail = index joué), « fintitre » (detail = id terminé, pour les écoutes),
-//  « fileexterne » (la file a été changée ailleurs : Android Auto, casque…), « erreurtitre ».
+//  « fileexterne » (la file a été changée ailleurs : Android Auto, casque…), « erreurtitre »,
+//  « aleatoire » (detail = activé ou non, changé ailleurs que dans la page).
 export class AudioNatif extends EventTarget {
   constructor() {
     super();
@@ -107,7 +109,7 @@ export class AudioNatif extends EventTarget {
   pause() { P.pause(); }
   suivant() { P.suivant(); }
   precedent() { P.precedent(); }
-  modes(aleatoire, repetition) { P.modes(!!aleatoire, String(repetition || 'non')); }
+  modes(aleatoire, repetition) { this._alea = !!aleatoire; this._aleaLe = Date.now(); P.modes(!!aleatoire, String(repetition || 'non')); }
   // titres : [{ id, uri, titre, artiste, album, pochette, cle, duree, radio, js }]
   lireFile(titres, index, { position = 0, lecture = true, aleatoire = false, repetition = 'non' } = {}) {
     const sig = titres.map((t) => t.uri).join('\n');
@@ -150,6 +152,8 @@ export class AudioNatif extends EventTarget {
     } else if (e.index !== avant.index && e.index >= 0) this._emettre('transition', e.index);
     if (e.fin !== this._fin) { this._fin = e.fin; if (e.finId) this._emettre('fintitre', e.finId); }
     if (e.err !== this._err) { this._err = e.err; this._emettre('erreurtitre', e.errMsg || ''); }
+    // aléatoire touché dans la voiture ou sur la notification : la page suit
+    if (e.n && e.alea !== undefined && e.alea !== this._alea && Date.now() - (this._aleaLe || 0) > 1500) { this._alea = e.alea; this._emettre('aleatoire', e.alea); }
     if (s.pause !== avant.pause) this._emettre(s.pause ? 'pause' : 'play');
     if (isFinite(s.dur) && (!isFinite(avant.dur) || e.index !== avant.index)) this._emettre('loadedmetadata');
     if (!s.pause || s.pos !== avant.pos) this._emettre('timeupdate');
@@ -170,6 +174,7 @@ export class ApiTelephone {
   ping() { return Promise.resolve({ status: 'ok' }); }
   url() { return ''; }
   async albums(type = 'newest', taille = 60, decalage = 0) {
+    if (type === 'starred') return [];      // sur le téléphone, on met en favori des titres, pas des albums
     if (type === 'frequent' || type === 'recent') {
       const ecoutes = lire(CLE_ECOUTES, {});
       const tous = await this._t('albums', { type: 'newest', taille: 100000, decalage: 0 });
@@ -182,6 +187,7 @@ export class ApiTelephone {
   aleatoire(taille = 30) { return this._t('aleatoire', { taille }); }
   recherche(texte) { return this._t('recherche', { texte }); }
   titre(id) { return this._t('titre', { id }); }
+  titresFavoris() { return this._t('titres', { ids: natif.favoris() }); }
   similaires() { return Promise.resolve([]); }
   parGenre(genre, n = 200) { return this._t('genre', { genre, n }); }
   titresArtiste(id) { return this._t('artiste', { id }); }

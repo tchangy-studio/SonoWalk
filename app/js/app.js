@@ -1062,6 +1062,20 @@ async function chargerAlbums() {
   grille.replaceChildren();
   await albumsSuivants();
 }
+// Onglet Favoris : les titres mis en favori (cœur dans la voiture, sur la notification) dans une tuile, avant les albums (22/12)
+async function tuileTitresFavoris() {
+  const titres = await Promise.resolve(etat.api.titresFavoris?.()).catch(() => null);
+  if (!titres?.length) return null;
+  const nb = `${titres.length} titre${titres.length > 1 ? 's' : ''}`;
+  const b = document.createElement('button');
+  b.className = 'album';
+  b.innerHTML = '<img alt="" loading="lazy"><b></b><small></small>';
+  poserPochette(b.querySelector('img'), titres[0].coverArt, 300, 'Titres favoris', '');
+  b.querySelector('b').textContent = 'Titres favoris';
+  b.querySelector('small').textContent = nb;
+  b.onclick = () => ouvrirAlbum('favoris', { id: 'favoris', name: 'Titres favoris', artist: nb, coverArt: titres[0].coverArt, song: titres, melange: true });
+  return b;
+}
 async function albumsSuivants() {
   if (pageAlbums.fini || pageAlbums.enCours || etat.horsLigne || etat.tri === 'artistes' || etat.tri === 'playlists') return;
   const gen = pageAlbums.generation;
@@ -1069,10 +1083,13 @@ async function albumsSuivants() {
   try {
     const albums = (await tousLesAlbums(etat.tri)).slice(pageAlbums.decalage, pageAlbums.decalage + PAGE_ALBUMS);
     if (gen !== pageAlbums.generation) return;          // tri changé entre-temps
-    $('#grille-albums').append(...albums.map(carteAlbum));
+    const favoris = etat.tri === 'starred' && !pageAlbums.decalage ? await tuileTitresFavoris() : null;
+    if (gen !== pageAlbums.generation) return;
+    $('#grille-albums').append(...(favoris ? [favoris] : []), ...albums.map(carteAlbum));
     pageAlbums.decalage += albums.length;
     pageAlbums.fini = albums.length < PAGE_ALBUMS;
-    $('#etat-biblio').textContent = pageAlbums.decalage ? (pageAlbums.fini ? `${pageAlbums.decalage} albums` : '') : 'Aucun album pour l’instant.';
+    $('#etat-biblio').textContent = pageAlbums.decalage ? (pageAlbums.fini ? `${pageAlbums.decalage} albums` : '')
+      : (favoris ? '' : (etat.tri === 'starred' ? 'Aucun favori pour l’instant.' : 'Aucun album pour l’instant.'));
   } catch (e) {
     if (await verifierReseau()) $('#etat-biblio').textContent = `Erreur : ${e.message}`;
   } finally {
@@ -2046,6 +2063,8 @@ audio.addEventListener('fintitre', (e) => {
 });
 audio.addEventListener('erreurtitre', (e) => toast(e.detail || 'Titre illisible : on passe au suivant'));
 audio.addEventListener('fileexterne', reprendreFileNative);
+// aléatoire activé ou coupé depuis la voiture ou la notification (l'appli l'a déjà fait, on ne fait que l'afficher)
+audio.addEventListener('aleatoire', (e) => { etat.aleatoire = !!e.detail; $('[data-action=aleatoire]')?.setAttribute('aria-pressed', String(etat.aleatoire)); });
 function reprendreFileNative() {
   const f = audio.fileActuelle?.();
   if (!f) return false;

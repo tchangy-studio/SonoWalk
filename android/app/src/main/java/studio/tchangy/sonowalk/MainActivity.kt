@@ -187,7 +187,7 @@ class MainActivity : ComponentActivity() {
             .put("joue", c.playWhenReady && c.playbackState != Player.STATE_ENDED && c.mediaItemCount > 0)
             .put("index", if (c.mediaItemCount > 0) c.currentMediaItemIndex else -1).put("cle", cle).put("n", c.mediaItemCount)
             .put("fin", fin).put("finId", finId.removePrefix("app:")).put("err", err).put("errMsg", errMsg)
-            .put("fini", c.playbackState == Player.STATE_ENDED).toString()
+            .put("fini", c.playbackState == Player.STATE_ENDED).put("alea", c.shuffleModeEnabled).toString()
     }
 
     /** Couleur des barres d'Android, accordée au thème de la page. */

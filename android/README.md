@@ -12,7 +12,7 @@ compilation). La partie native s'occupe de ce qu'un navigateur ne sait pas faire
 | **Serveur (facultatif)** | `Relais.kt` : la page vit sur `https://appassets.androidplatform.net`. `/api`, `/rest` et `/share` sont relayés vers le serveur choisi, avec ses cookies. Les pochettes du serveur sont gardées pour être vues hors ligne. |
 | **Hors ligne** | Les morceaux sont gardés en fichiers de l'appli (plus dans IndexedDB). |
 | **Polices** | Celles de Google Fonts sont dans l'APK (`android/polices`, `outils-polices.py`) : aucune requête vers Google. |
-| **Android Auto** | `Bibliotheque.kt` : Ce téléphone, Serveur (profil ouvert dans l'appli), recherche vocale, pochette habillée du skin. |
+| **Android Auto** | `Bibliotheque.kt` : Ce téléphone, Serveur (profil ouvert dans l'appli), recherche vocale, boutons favori et aléatoire, albums en grille. `Facade.kt` : la pochette dans la façade du skin (un nouveau skin livré doit y avoir la sienne, le test le vérifie). |
 | **Boutique de skins** | `Achats.kt` + `android/boutique/` : achats intégrés Google Play, un produit par skin. |
 
 Le pont entre la page et l'appli :
@@ -44,6 +44,8 @@ Il faut le JDK 17 et le SDK Android (plateforme 36, outils 36.0.0).
 cd android && ./gradlew assembleRelease     # APK à installer à la main
 cd android && ./gradlew bundleRelease       # AAB pour le Play Store
 ```
+
+Essais sans téléphone : `./gradlew testReleaseUnitTest` (`SONOWALK_FACADES=<dossier>` garde les façades dessinées, pour les regarder).
 
 La signature est lue dans `android/signature.properties`, hors dépôt (`fichier`, `motdepasse`, `alias`). Garde précieusement la clé : sans elle, une nouvelle version ne peut pas remplacer l'ancienne.
 - Sur le Play Store, cette clé sert de **clé d'importation**.

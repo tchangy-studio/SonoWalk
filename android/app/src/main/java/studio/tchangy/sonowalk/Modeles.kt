@@ -22,4 +22,5 @@ data class Titre(
     val duree: Long = 0,           // secondes
     val piste: Int? = null,
     val pochette: String? = null,
+    val favori: Boolean = false,
 )
