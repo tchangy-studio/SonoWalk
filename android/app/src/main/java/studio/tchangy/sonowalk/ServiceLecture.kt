@@ -70,8 +70,10 @@ class ServiceLecture : MediaLibraryService() {
             Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_PREVIOUS,
             Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM, Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM,
             Player.COMMAND_GET_CURRENT_MEDIA_ITEM, Player.COMMAND_GET_METADATA,
+            // volume : la montre règle le volume du téléphone (demande de Stéphane, 22/12)
             Player.COMMAND_GET_DEVICE_VOLUME, Player.COMMAND_ADJUST_DEVICE_VOLUME_WITH_FLAGS,
-            Player.COMMAND_SET_DEVICE_VOLUME_WITH_FLAGS).build()
+            Player.COMMAND_SET_DEVICE_VOLUME_WITH_FLAGS, Player.COMMAND_ADJUST_DEVICE_VOLUME,
+            Player.COMMAND_SET_DEVICE_VOLUME, Player.COMMAND_GET_VOLUME, Player.COMMAND_SET_VOLUME).build()
     }
     private lateinit var lecteur: ExoPlayer
     private lateinit var session: MediaLibrarySession
@@ -338,7 +340,9 @@ class ServiceLecture : MediaLibraryService() {
         for (it in items) {
             // titre envoyé par la page : l'adresse du son est déjà là
             val u = it.requestMetadata.mediaUri
-            if (u != null) { res += it.buildUpon().setUri(u).build(); continue }
+            // l'adresse (avec le jeton) passe dans localConfiguration, qui ne sort jamais du processus ;
+            // la demande qui la portait est vidée pour ne pas être renvoyée aux applis branchées sur la session
+            if (u != null) { res += it.buildUpon().setUri(u).setRequestMetadata(MediaItem.RequestMetadata.EMPTY).build(); continue }
             val q = it.requestMetadata.searchQuery
             if (it.mediaId.isEmpty() && !q.isNullOrBlank()) {   // « Ok Google, mets … sur SonoWalk »
                 res += biblio.recherche(q).filter { r -> r.mediaMetadata.isPlayable == true }.mapNotNull(biblio::pret)

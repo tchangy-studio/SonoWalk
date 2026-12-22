@@ -124,7 +124,7 @@ class Pont(private val a: MainActivity) {
             FournisseurPochettes.depuisPage(p) ?: a.relais.reel(p).takeIf { u -> u.getQueryParameter("t") == null && u.getQueryParameter("p") == null }
         }
         val extras = Bundle().apply {
-            putString("cle", cle); putString("js", o.optString("js")); putString("uri", o.optString("uri"))
+            putString("cle", cle)   // « uri » et « js » vont au Coffre (jeton Subsonic : jamais dans les métadonnées partagées)
             o.optString("albumId").takeIf { it.isNotBlank() }?.let { putString("albumId", it) }   // fondu : même album ?
             putString("pochette", o.optString("cle").ifBlank { null })
             // pochette trouvée par le serveur (/api/pochette, sans jeton) : c'est elle que la page affiche, on la donne aussi
@@ -140,6 +140,7 @@ class Pont(private val a: MainActivity) {
             .setDurationMs(o.optLong("duree").takeIf { it > 0 }?.times(1000))
             .setExtras(extras).build()
         val uri = a.relais.reel(o.optString("uri"))
+        Coffre.ranger("app:" + o.optString("id"), o.optString("uri"), o.optString("js"))
         return MediaItem.Builder().setMediaId("app:" + o.optString("id")).setMediaMetadata(md)
             .setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(uri).setExtras(Bundle().apply { putString("cle", cle) }).build())
             .build()
@@ -168,7 +169,7 @@ class Pont(private val a: MainActivity) {
         val uris = mutableListOf<String>()
         val fait = CountDownLatch(1)
         a.principal.post {
-            runCatching { a.controleur?.let { p -> for (i in 0 until p.mediaItemCount) p.getMediaItemAt(i).mediaMetadata.extras?.getString("uri")?.let(uris::add) } }
+            runCatching { a.controleur?.let { p -> for (i in 0 until p.mediaItemCount) Coffre.uri(p.getMediaItemAt(i))?.let(uris::add) } }
             fait.countDown()
         }
         fait.await(1500, TimeUnit.MILLISECONDS)
@@ -202,8 +203,8 @@ class Pont(private val a: MainActivity) {
                         val it = p.getMediaItemAt(i)
                         val m = it.mediaMetadata
                         val x = m.extras
-                        val js = x?.getString("js")?.takeIf { s -> s.isNotBlank() } ?: jsDepuis(it)
-                        l.put(JSONObject().put("id", it.mediaId.removePrefix("app:")).put("uri", x?.getString("uri") ?: "")
+                        val js = Coffre.js(it)?.takeIf { s -> s.isNotBlank() } ?: jsDepuis(it)
+                        l.put(JSONObject().put("id", it.mediaId.removePrefix("app:")).put("uri", Coffre.uri(it) ?: "")
                             .put("titre", m.title?.toString() ?: "").put("artiste", m.artist?.toString() ?: "").put("album", m.albumTitle?.toString() ?: "")
                             .put("duree", (m.durationMs ?: 0) / 1000).put("js", js))
                     }

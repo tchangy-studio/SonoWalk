@@ -39,7 +39,7 @@ class Reprise(private val relais: Relais, private val reglages: Reglages) {
         for (k in debut until fin) {
             val it = p.getMediaItemAt(k)
             val m = it.mediaMetadata
-            val o = m.extras?.getString("js")?.takeIf { s -> s.isNotBlank() }?.let { s -> runCatching { JSONObject(s) }.getOrNull() }
+            val o = Coffre.js(it)?.takeIf { s -> s.isNotBlank() }?.let { s -> runCatching { JSONObject(s) }.getOrNull() }
                 ?: JSONObject().put("id", it.mediaId.removePrefix("app:")).put("title", m.title?.toString() ?: "")
                     .put("artist", m.artist?.toString() ?: "").put("album", m.albumTitle?.toString() ?: "")
             file.put(o)
