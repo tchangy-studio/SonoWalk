@@ -12,6 +12,8 @@ ce service range les albums dont l'écriture est finie :
    l'ancienne version sont reportés sur le FLAC (ordre des playlists conservé) ;
 4. l'album sort de l'onglet « À upgrader ».
 
+Un CD entièrement muet n'est pas rangé : il part dans `_à_supprimer/CD muets` et SonoWalk Rip l'affiche (23/12).
+
 Les écoutes (compteurs) des titres remplacés ne peuvent pas être reportées : Navidrome ne permet pas de les écrire.
 Journal : /data/rips.log. Lancement : `python -m app.rips` (voir deploy/docker-compose.yml).
 """
@@ -201,7 +203,30 @@ def _libre(p: Path) -> Path:
     return p.with_name(f"{p.name} ({int(time.time())})")
 
 
+def _est_muet(flacs: list[Path]) -> bool:
+    """Toutes les pistes sont du silence numérique : le lecteur a « lu » le disque sans erreur mais n'a rendu que des
+    zéros (CD du 22/12). Un FLAC de silence pèse ~200 octets par seconde ; la musique la plus calme, plus de 10 000."""
+    import mutagen
+    if not flacs:
+        return False
+    for f in flacs:
+        try:
+            m = mutagen.File(f)
+            octets = f.stat().st_size - sum(len(i.data) for i in getattr(m, "pictures", []))
+            if m.info.length <= 0 or octets / m.info.length >= 2000:
+                return False
+        except Exception:  # noqa: BLE001 — illisible : ce n'est pas à ce contrôle de trancher
+            return False
+    return True
+
+
 def ranger(album_dir: Path) -> str:
+    muets = sorted(album_dir.rglob("*.flac"))
+    if _est_muet(muets):
+        _deplacer(album_dir, _libre(CORBEILLE.parent / "CD muets" / f"{album_dir.parent.name} - {album_dir.name}"))
+        _nettoyer(album_dir.parent)
+        return (f"« CD muet, pas rangé » : aucun son sur les {len(muets)} pistes. Essuie le disque et repasse-le ; "
+                "s'il ressort muet, il est abîmé ou protégé contre la copie.")
     if ident.est_inconnu(album_dir):   # rip sans titres : rattrapage par la table des matières
         album_dir = ident.identifier(album_dir)
     ident.pochette(album_dir)

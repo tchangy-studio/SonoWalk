@@ -45,6 +45,8 @@ docker run --rm --network none -v "$RACINE/tests/api":/t:ro --entrypoint python 
   >> tests/dernier.txt 2>&1 || { cat tests/dernier.txt; echo "ÉCHEC : absents des playlists"; exit 1; }
 docker run --rm --network none -v "$RACINE/tests/api":/t:ro --entrypoint python ${P}-sonowalk-api /t/test_rips_vrac.py \
   >> tests/dernier.txt 2>&1 || { cat tests/dernier.txt; echo "ÉCHEC : rips en vrac"; exit 1; }
+docker run --rm --network none -v "$RACINE/tests/api":/t:ro --entrypoint python ${P}-sonowalk-api /t/test_rips_muet.py \
+  >> tests/dernier.txt 2>&1 || { cat tests/dernier.txt; echo "ÉCHEC : rip muet"; exit 1; }
 docker run --rm --network none -v "$RACINE/tests/api":/t:ro --entrypoint python ${P}-sonowalk-api /t/test_egalise_32k.py \
   >> tests/dernier.txt 2>&1 || { cat tests/dernier.txt; echo "ÉCHEC : égaliseur stable à toutes les fréquences"; exit 1; }
 docker run --rm --network none -v "$RACINE/tests/api":/t:ro --entrypoint python ${P}-sonowalk-api /t/test_vitesse_diffusion.py \
