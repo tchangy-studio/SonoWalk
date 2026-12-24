@@ -7,7 +7,7 @@
 name: sonowalk
 services:
   navidrome:
-    image: deluan/navidrome:0.64.2
+    image: deluan/navidrome:0.66.0
     restart: unless-stopped
     environment:
       ND_MUSICFOLDER: /music

@@ -29,3 +29,18 @@ remet l'ancienne version toute seule si la nouvelle ne démarre pas. Il n'instal
 Tchangy Studio (`MAJ_SIGNATURE=non` dans `.env` pour une copie modifiée).
 
 **À la main** : `docker compose pull && docker compose up -d` dans le dossier de l'installation.
+
+### Navidrome 0.66.0 (24/12/2026) : à faire à la main sur une installation d'avant
+
+Le bouton **Mettre à jour** ne change que SonoWalk, pas Navidrome (le moteur de musique, livré à côté). Les versions
+0.65 et 0.66 de Navidrome corrigent plusieurs failles de sécurité. Dans le dossier de l'installation (`~/sonowalk`) :
+
+```sh
+docker compose stop navidrome
+docker compose cp navidrome:/data ./navidrome-sauvegarde        # copie de sécurité
+sed -i 's|deluan/navidrome:0.64.2|deluan/navidrome:0.66.0|' docker-compose.yml
+docker compose up -d navidrome
+```
+
+Sous Windows ou sur un NAS : remplacer `0.64.2` par `0.66.0` dans `docker-compose.yml` avec un éditeur de texte.
+Navidrome convertit sa base au premier démarrage : pour revenir en arrière, il faut remettre la copie de sécurité.
