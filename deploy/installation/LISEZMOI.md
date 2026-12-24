@@ -30,17 +30,22 @@ Tchangy Studio (`MAJ_SIGNATURE=non` dans `.env` pour une copie modifiée).
 
 **À la main** : `docker compose pull && docker compose up -d` dans le dossier de l'installation.
 
-### Navidrome 0.66.0 (24/12/2026) : à faire à la main sur une installation d'avant
+### Navidrome (le moteur de musique)
 
-Le bouton **Mettre à jour** ne change que SonoWalk, pas Navidrome (le moteur de musique, livré à côté). Les versions
-0.65 et 0.66 de Navidrome corrigent plusieurs failles de sécurité. Dans le dossier de l'installation (`~/sonowalk`) :
+Depuis la version 0.3.8, il est mis à jour avec SonoWalk : la base est copiée d'abord (volume Docker
+`sonowalk-navidrome-sauvegarde-<ancienne version>`), et l'ancienne version revient toute seule si la nouvelle ne démarre pas.
+Si tu as choisi toi-même une autre image de Navidrome dans `docker-compose.yml`, elle n'est pas touchée.
+Après un échec, l'essai n'est pas recommencé tout seul (l'écran « Gérer » dit pourquoi). Pour réessayer : supprimer le
+fichier `.navidrome-0.66.0-echec` du dossier de l'installation, puis `docker compose restart sonowalk-maj`.
+
+### Installation faite avant la version 0.3.8 : une commande, une seule fois
+
+Le service de mise à jour de la 0.3.4 s'arrêtait après avoir servi. Dans le dossier de l'installation (`~/sonowalk`) :
 
 ```sh
-docker compose stop navidrome
-docker compose cp navidrome:/data ./navidrome-sauvegarde        # copie de sécurité
-sed -i 's|deluan/navidrome:0.64.2|deluan/navidrome:0.66.0|' docker-compose.yml
-docker compose up -d navidrome
+docker compose pull && docker compose up -d
 ```
 
-Sous Windows ou sur un NAS : remplacer `0.64.2` par `0.66.0` dans `docker-compose.yml` avec un éditeur de texte.
-Navidrome convertit sa base au premier démarrage : pour revenir en arrière, il faut remettre la copie de sécurité.
+SonoWalk passe à la dernière version, le bouton remarche, et Navidrome passe en 0.66.0 dans la minute qui suit
+(les versions 0.65 et 0.66 corrigent plusieurs failles de sécurité). Si `.env` contient une ligne `SONOWALK_VERSION=`,
+la supprimer avant.

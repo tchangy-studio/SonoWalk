@@ -5,6 +5,8 @@ Il ne fait que deux choses :
 - regarder, toutes les 6 heures, s'il existe une version plus récente (tags vX.Y.Z du dépôt GitHub) ;
 - sur demande d'un adulte (écran « Gérer »), télécharger les images de cette version et redémarrer SonoWalk.
   Si la nouvelle version ne répond pas, il remet celle d'avant tout seul.
+Puis, une fois remplacé lui-même par la nouvelle version, il met à jour Navidrome si cette version de SonoWalk en demande
+un plus récent (NAVIDROME ci-dessous) : copie de la base, changement de version, contrôle, retour arrière si besoin (0.3.8).
 
 Sécurité :
 - il pilote Docker (socket monté) mais n'a aucun port ouvert sur la maison : seul sonowalk-api le joint, sur le réseau
@@ -17,6 +19,9 @@ import hmac
 import json
 import os
 import re
+import shutil
+import signal
+import socket
 import subprocess
 import tempfile
 import threading
@@ -31,9 +36,12 @@ SANTE = os.environ.get("MAJ_SANTE", "http://sonowalk/api/profils")   # la page c
 SIGNATAIRES = os.environ.get("SIGNATAIRES", "/signataires")
 SERVICES = ["sonowalk-api", "sonowalk"]                             # la mise à jour de ce service-ci vient en dernier
 INTERVALLE = 6 * 3600
+NAVIDROME = "0.66.0"                                                # le même que dans docker-compose.yml (vérifié par les tests)
+PING_NAVIDROME = os.environ.get("MAJ_PING_NAVIDROME", "http://navidrome:4533/ping")
+LIGNE_NAVIDROME = re.compile(r"^(\s*image:\s*[\"']?(?:docker\.io/)?deluan/navidrome:)(\d+\.\d+\.\d+)([\"']?\s*(?:#.*)?)$", re.M)
 UA = {"User-Agent": "SonoWalk-maj (Tchangy Studio)", "Accept": "application/vnd.github+json"}
 
-ETAT = {"en_cours": False, "etape": None, "journal": [], "resultat": None, "fin": None}
+ETAT = {"en_cours": False, "etape": None, "journal": [], "resultat": None, "fin": None, "navidrome": None}
 CACHE = {"t": 0.0, "res": None}
 VERROU = threading.Lock()
 
@@ -162,6 +170,32 @@ def compose(*args, timeout=900):
     return sh("docker", "compose", "--project-directory", DOSSIER, *args, timeout=timeout)
 
 
+def dossier_hote() -> str | None:
+    """Le vrai dossier de l'installation sur la machine (ici il s'appelle /installation). Docker résout « . » du
+    docker-compose.yml depuis le dossier donné : sans le vrai chemin, ce service serait recréé avec un dossier vide."""
+    code, s = sh("docker", "inspect", "-f", '{{range .Mounts}}{{if eq .Destination "/installation"}}{{.Source}}{{end}}{{end}}', socket.gethostname())
+    chemin = s.strip() if code == 0 else ""
+    m = re.match(r"^([A-Za-z]):[\\/](.*)$", chemin)                   # Docker Desktop sous Windows
+    if m:
+        chemin = f"/run/desktop/mnt/host/{m.group(1).lower()}/" + m.group(2).replace("\\", "/")
+    return chemin if chemin.startswith("/") and chemin != "/installation" else None
+
+
+def relais(*args, image: str, attendre: bool = True) -> tuple[int, str]:
+    """« docker compose … » lancé depuis un conteneur à part, avec le vrai chemin de l'installation. Il survit au
+    remplacement de ce service (lancé d'ici, compose mourait avec lui et le laissait arrêté : corrigé en 0.3.8)."""
+    hote = dossier_hote()
+    if not hote:
+        return 1, "dossier de l'installation introuvable"
+    return sh("docker", "run", "--rm", *([] if attendre else ["-d"]), "-v", "/var/run/docker.sock:/var/run/docker.sock",
+              "-v", f"{hote}:{hote}", "-w", hote, "--entrypoint", "docker", image, "compose", "--project-directory", hote, *args)
+
+
+def mon_image() -> str:
+    code, s = sh("docker", "inspect", "-f", "{{.Config.Image}}", socket.gethostname())
+    return s.strip() if code == 0 else ""
+
+
 def noter(t: str) -> None:
     ETAT["journal"].append(f"{time.strftime('%H:%M:%S')} {t}")
     ETAT["etape"] = t
@@ -210,7 +244,161 @@ def mettre_a_jour(cible: str) -> None:
         # ce service-ci en dernier : docker le remplace, ce processus s'arrête ici
         noter("Mise à jour du service de mise à jour…")
         compose("pull", "-q", "sonowalk-maj")
-        subprocess.Popen(["docker", "compose", "--project-directory", DOSSIER, "up", "-d", "--no-deps", "sonowalk-maj"], cwd=DOSSIER)
+        code, s = relais("up", "-d", "--no-deps", "sonowalk-maj", image=mon_image(), attendre=False)
+        if code:
+            print("remplacement du service impossible :", s[-300:], flush=True)
+
+
+# ---------------------------------------------------------------- Navidrome (0.3.8)
+def fichier_compose() -> str | None:
+    for nom in ("docker-compose.yml", "docker-compose.yaml", "compose.yaml", "compose.yml"):
+        if os.path.isfile(os.path.join(DOSSIER, nom)):
+            return os.path.join(DOSSIER, nom)
+    return None
+
+
+def navidrome_ecrit(texte: str) -> str | None:
+    """Version de Navidrome écrite dans le docker-compose.yml. None : autre image, « latest »… réglé par l'utilisateur."""
+    m = LIGNE_NAVIDROME.findall(texte)
+    return m[0][1] if len(m) == 1 else None
+
+
+def reecrire(chemin: str, texte: str) -> None:
+    """Sur place (pas de fichier remplacé) : le propriétaire et les droits ne bougent pas."""
+    with open(chemin, "r+", encoding="utf-8", newline="") as f:
+        f.seek(0)
+        f.write(texte)
+        f.truncate()
+
+
+def conteneur(service: str) -> str:
+    code, projet = sh("docker", "inspect", "-f", '{{ index .Config.Labels "com.docker.compose.project" }}', socket.gethostname())
+    code, s = sh("docker", "ps", "-aq", "--filter", f"label=com.docker.compose.project={projet.strip()}",
+                 "--filter", f"label=com.docker.compose.service={service}")
+    return s.split()[0] if code == 0 and s.split() else ""
+
+
+def donnees_navidrome(cid: str) -> str:
+    """Le volume (ou le dossier) monté sur /data."""
+    code, s = sh("docker", "inspect", "-f", '{{range .Mounts}}{{if eq .Destination "/data"}}{{if .Name}}{{.Name}}{{else}}{{.Source}}{{end}}{{end}}{{end}}', cid)
+    return s.strip() if code == 0 else ""
+
+
+def copier(de: str, vers: str, image: str) -> tuple[int, str]:
+    """La base et les réglages, sans le cache (pochettes, conversions : il se refait tout seul)."""
+    return sh("docker", "run", "--rm", "--network", "none", "-v", f"{de}:/de:ro", "-v", f"{vers}:/vers", "--entrypoint", "sh", image, "-c",
+              "set -e; rm -f /vers/navidrome.db*; cd /de; for f in * .[!.]*; do [ -e \"$f\" ] || continue; [ \"$f\" = cache ] || cp -a \"$f\" /vers/; done; "
+              "test -s /vers/navidrome.db; sync")
+
+
+def navidrome_repond(essais: int = 150) -> bool:
+    for _ in range(essais):                                         # la conversion de la base peut prendre du temps
+        try:
+            with urllib.request.urlopen(PING_NAVIDROME, timeout=5) as r:
+                if r.status == 200:
+                    return True
+        except Exception:  # noqa: BLE001
+            pass
+        time.sleep(2)
+    return False
+
+
+def navidrome_a_faire() -> tuple[str, str, str] | None:
+    """(fichier, texte, version écrite) s'il faut mettre Navidrome à jour. Un essai raté n'est pas recommencé en boucle."""
+    f = fichier_compose()
+    if not f:
+        return None
+    texte = open(f, encoding="utf-8", newline="").read()
+    v = navidrome_ecrit(texte)
+    ETAT["navidrome"] = {"installe": v, "voulu": NAVIDROME, "ok": bool(v) and num(v) >= num(NAVIDROME)}
+    if not v or num(v) >= num(NAVIDROME):
+        return None
+    if os.path.exists(os.path.join(DOSSIER, f".navidrome-{NAVIDROME}-echec")):
+        ETAT["navidrome"]["erreur"] = "mise à jour de Navidrome déjà ratée : voir le mode d'emploi pour la faire à la main"
+        return None
+    return f, texte, v
+
+
+def mettre_navidrome_a_jour() -> bool | None:
+    a = navidrome_a_faire()
+    if not a:
+        return None
+    fichier, texte, avant = a
+    with VERROU:
+        if ETAT["en_cours"]:
+            return None
+        ETAT.update(en_cours=True, journal=[], resultat=None, fin=None)
+    image, moi = f"deluan/navidrome:{NAVIDROME}", mon_image()
+    cid, arrete, copie = conteneur("navidrome"), False, ""
+    try:
+        if not cid or not dossier_hote():
+            raise RuntimeError("installation non reconnue")
+        noter(f"Téléchargement de Navidrome {NAVIDROME}…")
+        code, s = sh("docker", "pull", "-q", image)
+        if code:
+            ETAT["navidrome"]["erreur"] = "téléchargement impossible, nouvel essai plus tard"
+            noter(f"Navidrome : téléchargement impossible ({s[-200:]})")
+            return False                                            # rien n'a bougé : on réessaiera
+        donnees = donnees_navidrome(cid)
+        if not donnees:
+            raise RuntimeError("données de Navidrome introuvables")
+        noter("Copie de sécurité de Navidrome…")
+        arrete = True
+        sh("docker", "stop", "-t", "30", cid)
+        copie = f"sonowalk-navidrome-sauvegarde-{avant}"
+        code, s = copier(donnees, copie, moi)
+        if code:
+            copie = ""
+            raise RuntimeError(f"copie de sécurité impossible : {s[-200:]}")
+        shutil.copyfile(fichier, fichier + f".avant-navidrome-{NAVIDROME}")
+        reecrire(fichier, LIGNE_NAVIDROME.sub(lambda m: m.group(1) + NAVIDROME + m.group(3), texte))
+        noter(f"Démarrage de Navidrome {NAVIDROME}…")
+        code, s = relais("up", "-d", "--no-deps", "navidrome", image=moi)
+        if code:
+            raise RuntimeError(f"démarrage impossible : {s[-300:]}")
+        if not navidrome_repond():
+            raise RuntimeError("le nouveau Navidrome ne répond pas")
+        sh("docker", "restart", "-t", "5", conteneur("sonowalk"))      # le serveur web garde l'adresse de l'ancien conteneur
+        if not repond():
+            raise RuntimeError("SonoWalk ne répond plus avec le nouveau Navidrome")
+        ETAT["navidrome"].update(installe=NAVIDROME, ok=True, sauvegarde=copie)
+        ETAT["resultat"] = {"ok": True, "version": version_installee(), "navidrome": NAVIDROME, "avant": avant}
+        noter(f"Navidrome {NAVIDROME} installé (l'ancienne base est gardée dans le volume {copie}).")
+        return True
+    except Exception as e:  # noqa: BLE001
+        noter(f"Navidrome : échec ({e}). Retour à la version {avant}…")
+        if arrete:
+            reecrire(fichier, texte)
+            c = conteneur("navidrome")
+            if c:
+                sh("docker", "stop", "-t", "30", c)
+            if copie:                                               # la base a pu être convertie : on remet la copie
+                copier(copie, donnees_navidrome(c or cid) or donnees, moi)
+            relais("up", "-d", "--no-deps", "navidrome", image=moi)
+            navidrome_repond(60)
+            sh("docker", "restart", "-t", "5", conteneur("sonowalk"))
+        try:
+            open(os.path.join(DOSSIER, f".navidrome-{NAVIDROME}-echec"), "w", encoding="utf-8").write(f"{e}\n")
+        except OSError:
+            pass
+        ETAT["navidrome"].update(ok=False, erreur=str(e)[:300])
+        ETAT["resultat"] = {"ok": False, "erreur": f"Navidrome : {e}"[:300], "version": version_installee()}
+        noter(f"Navidrome {avant} remis." if repond(30) else "Attention : SonoWalk ne répond plus, voir « docker compose logs ».")
+        return False
+    finally:
+        ETAT.update(en_cours=False, fin=int(time.time()))
+
+
+def veille() -> None:
+    """Au démarrage de ce service (donc juste après une mise à jour), puis toutes les 6 heures."""
+    verifier(force=True)
+    time.sleep(5)
+    while True:
+        try:
+            mettre_navidrome_a_jour()
+        except Exception as e:  # noqa: BLE001
+            print("navidrome :", e, flush=True)
+        time.sleep(INTERVALLE)
 
 
 # ---------------------------------------------------------------- HTTP (réseau interne Docker seulement)
@@ -261,7 +449,8 @@ class Gestion(BaseHTTPRequestHandler):
 
 
 def main():
-    threading.Thread(target=lambda: verifier(force=True), daemon=True).start()
+    signal.signal(signal.SIGTERM, lambda *a: os._exit(0))              # arrêt immédiat (sinon Docker attend 10 s)
+    threading.Thread(target=veille, daemon=True).start()
     ThreadingHTTPServer(("0.0.0.0", int(os.environ.get("MAJ_PORT", "8097"))), Gestion).serve_forever()
 
 

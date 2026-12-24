@@ -55,7 +55,7 @@ docker run --rm --network none -v "$RACINE/tests/api":/t:ro --entrypoint python 
   >> tests/dernier.txt 2>&1 || { cat tests/dernier.txt; echo "ÉCHEC : pochettes des compilations"; exit 1; }
 # mise à jour en un clic (installation neuve) : image sonowalk-maj, signature des tags
 git cat-file tag v0.3.3 > "$TMP/tag-v0.3.3.txt" 2>/dev/null || true
-cp tests/maj/test_maj.py "$TMP/test_maj.py"
+cp tests/maj/test_maj.py deploy/installation/docker-compose.yml "$TMP/"
 docker build -q -f deploy/installation/Dockerfile.maj -t sonowalk-maj-test . >/dev/null 2>>tests/dernier.txt \
   && docker run --rm --network none -v "$TMP":/t:ro --entrypoint python3 sonowalk-maj-test /t/test_maj.py \
   >> tests/dernier.txt 2>&1 || { cat tests/dernier.txt; echo "ÉCHEC : mise à jour en un clic"; exit 1; }

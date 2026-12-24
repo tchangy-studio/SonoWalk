@@ -371,8 +371,19 @@ export async function gerer(toast, apres) {
 // Mise à jour en un clic (19/12/2026) : seulement sur une installation neuve (images toutes prêtes, service sonowalk-maj).
 async function montrerMaj(boite) {
   const r = await api('/api/gerer/maj');
-  if (!r.ok || !r.data.geree || !r.data.nouvelle) return;
+  if (!r.ok || !r.data.geree) return;
   const v = r.data;
+  if (!v.nouvelle) {                       // rien à installer, mais quelque chose à dire (0.3.8)
+    const nv = v.navidrome || (v.maj && v.maj.navidrome) || {};
+    let texte = '';
+    if (v.maj && v.maj.en_cours) texte = `Mise à jour en cours : ${v.maj.etape || ''}`;
+    else if (nv.erreur) texte = `Navidrome (le moteur de musique) est resté en version ${nv.installe} : ${nv.erreur}.`;
+    else if (v.erreur && /injoignable/.test(v.erreur)) texte = 'Le service de mise à jour est arrêté. À faire une seule fois, dans le dossier de SonoWalk sur le serveur : docker compose pull && docker compose up -d';
+    boite.hidden = !texte;
+    if (texte) { boite.innerHTML = '<p class="discret"></p>'; $('p', boite).textContent = texte; }
+    if (v.maj && v.maj.en_cours) setTimeout(() => { if (boite.isConnected) montrerMaj(boite); }, 4000);
+    return;
+  }
   boite.hidden = false;
   boite.innerHTML = `<b></b><p class="discret"></p><p class="discret maj-etape"></p>
     <div class="rangee"><button type="button" class="bouton petit" data-maj-ok>Mettre à jour</button></div>`;
