@@ -43,9 +43,10 @@ fichier `.navidrome-0.66.0-echec` du dossier de l'installation, puis `docker com
 Le service de mise à jour de la 0.3.4 s'arrêtait après avoir servi. Dans le dossier de l'installation (`~/sonowalk`) :
 
 ```sh
-docker compose pull && docker compose up -d
+docker compose down && docker compose pull && docker compose up -d
 ```
 
+La musique, les profils et les playlists sont gardés (ne pas ajouter `-v` à `down`).
+
 SonoWalk passe à la dernière version, le bouton remarche, et Navidrome passe en 0.66.0 dans la minute qui suit
-(les versions 0.65 et 0.66 corrigent plusieurs failles de sécurité). Si `.env` contient une ligne `SONOWALK_VERSION=`,
-la supprimer avant.
+(les versions 0.65 et 0.66 corrigent plusieurs failles de sécurité).

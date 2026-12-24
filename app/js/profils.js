@@ -378,7 +378,7 @@ async function montrerMaj(boite) {
     let texte = '';
     if (v.maj && v.maj.en_cours) texte = `Mise à jour en cours : ${v.maj.etape || ''}`;
     else if (nv.erreur) texte = `Navidrome (le moteur de musique) est resté en version ${nv.installe} : ${nv.erreur}.`;
-    else if (v.erreur && /injoignable/.test(v.erreur)) texte = 'Le service de mise à jour est arrêté. À faire une seule fois, dans le dossier de SonoWalk sur le serveur : docker compose pull && docker compose up -d';
+    else if (v.erreur && /injoignable/.test(v.erreur)) texte = 'Le service de mise à jour est arrêté. À faire une seule fois, dans le dossier de SonoWalk sur le serveur (rien n’est perdu) : docker compose down && docker compose pull && docker compose up -d';
     boite.hidden = !texte;
     if (texte) { boite.innerHTML = '<p class="discret"></p>'; $('p', boite).textContent = texte; }
     if (v.maj && v.maj.en_cours) setTimeout(() => { if (boite.isConnected) montrerMaj(boite); }, 4000);
